@@ -116,10 +116,10 @@ jobs:
           [ -s "$KEYSTORE_PATH" ] || { echo "ERROR: Decoded keystore is empty."; exit 1; }
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           {
-            printf 'RELEASE_STORE_FILE=%s\\n' "$KEYSTORE_PATH"
-            printf 'RELEASE_STORE_PASSWORD=%s\\n' "$STORE_PASSWORD"
-            printf 'RELEASE_KEY_ALIAS=%s\\n' "$KEY_ALIAS"
-            printf 'RELEASE_KEY_PASSWORD=%s\\n' "$KEY_PASSWORD"
+            printf 'RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
           } >> gradle.properties
           echo "Shared DevMonitor release keystore verified."
 
@@ -144,11 +144,11 @@ jobs:
           import re, subprocess, sys
           signer, apk, expected = sys.argv[1:4]
           result = subprocess.run([signer, "verify", "--verbose", "--print-certs", apk], text=True, capture_output=True)
-          output = (result.stdout or "") + "\\n" + (result.stderr or "")
+          output = (result.stdout or "") + "\n" + (result.stderr or "")
           if result.returncode:
               print(output)
               raise SystemExit(result.returncode)
-          match = re.search(r"certificate\\s+SHA-1\\s+digest\\s*:\\s*([0-9a-fA-F:]+)", output, re.I)
+          match = re.search(r"certificate\s+SHA-1\s+digest\s*:\s*([0-9a-fA-F:]+)", output, re.I)
           if not match:
               print(output)
               raise SystemExit("Could not read APK signing SHA-1.")
