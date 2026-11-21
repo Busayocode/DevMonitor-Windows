@@ -15,6 +15,7 @@
     }
   ],
   "vars": {
-    "CORS_ORIGIN": "*"
+    "CORS_ORIGIN": "*",
+    "FIREBASE_PROJECT_ID": "fieldpulse-b3eb3"
   }
 }
