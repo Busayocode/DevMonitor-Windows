@@ -98,30 +98,80 @@ jobs:
           print(f"Firebase config verified for {expected}")
           PY
 
-      - name: Run Firebase authentication unit tests and build APK
+      - name: Prepare shared DevMonitor release signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_PULSE_RELEASE_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "ERROR: DevMonitor release keystore secret is missing."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "ERROR: RELEASE_STORE_PASSWORD is missing."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "ERROR: RELEASE_KEY_ALIAS is missing."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "ERROR: RELEASE_KEY_PASSWORD is missing."; exit 1; }
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/gateway-app/fieldpulse-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          [ -s "$KEYSTORE_PATH" ] || { echo "ERROR: Decoded keystore is empty."; exit 1; }
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          {
+            printf 'RELEASE_STORE_FILE=%s\\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\\n' "$STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\\n' "$KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\\n' "$KEY_PASSWORD"
+          } >> gradle.properties
+          echo "Shared DevMonitor release keystore verified."
+
+      - name: Run tests and build signed Gateway release
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon \
             :gateway-auth-android:testDebugUnitTest \
             :gateway-worker-core:test \
             :gateway-app:testDebugUnitTest \
-            :gateway-auth-android:assembleDebug \
-            :gateway-app:assembleDebug
+            :gateway-app:assembleRelease
 
-      - name: Upload Gateway debug APK
+      - name: Verify Gateway release certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="gateway-app/build/outputs/apk/release/gateway-app-release.apk"
+          [ -f "$APK" ] || { echo "ERROR: Signed Gateway release APK not produced."; exit 1; }
+          EXPECTED='8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36'
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          python3 - "$APKSIGNER" "$APK" "$EXPECTED" <<'PY'
+          import re, subprocess, sys
+          signer, apk, expected = sys.argv[1:4]
+          result = subprocess.run([signer, "verify", "--verbose", "--print-certs", apk], text=True, capture_output=True)
+          output = (result.stdout or "") + "\\n" + (result.stderr or "")
+          if result.returncode:
+              print(output)
+              raise SystemExit(result.returncode)
+          match = re.search(r"certificate\\s+SHA-1\\s+digest\\s*:\\s*([0-9a-fA-F:]+)", output, re.I)
+          if not match:
+              print(output)
+              raise SystemExit("Could not read APK signing SHA-1.")
+          actual = match.group(1).replace(":", "").lower()
+          if actual != expected.replace(":", "").lower():
+              raise SystemExit("Gateway APK certificate does not match the DevMonitor release certificate.")
+          print("Gateway release certificate matches DevMonitor release certificate.")
+          PY
+
+      - name: Upload signed Gateway release APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Gateway-5.0-debug
-          path: gateway-app/build/outputs/apk/debug/*.apk
+          name: DevMonitor-Gateway-5.0-release
+          path: gateway-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
-      - name: Publish directly downloadable Gateway APK
+      - name: Publish signed Gateway release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: gateway-5.0-latest
-          name: DevMonitor Gateway 5.0 — Latest build
+          tag_name: gateway-5.0-release-latest
+          name: DevMonitor Gateway 5.0 — Signed release
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: gateway-app/build/outputs/apk/debug/*.apk
+          files: gateway-app/build/outputs/apk/release/*.apk
