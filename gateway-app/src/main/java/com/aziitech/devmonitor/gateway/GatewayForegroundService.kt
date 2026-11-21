@@ -236,11 +236,16 @@ class GatewayForegroundService : Service() {
                 return "Job claim paused until SMS permissions, selected SIM readiness and validated network are ready."
             }
 
-            val claimed = controller.claimAndPersist(
+            val claim = controller.claimAndPersist(
                 gatewayId = stored.gatewayId,
                 ledger = ledger,
                 leaseTokens = leaseTokens
-            ) ?: return "No queued job is currently available. SMS sending remains disabled."
+            )
+            val claimed = claim.work ?: return when (claim.dispatchState) {
+                "INTER_USER_COOLDOWN" -> "Cooldown: another requester turn has finished. Waiting " + claim.retryAfterSeconds + "s before the next user can start."
+                "ACTIVE" -> "The current requester turn is still being processed by other eligible Gateway workers. No device is assigned to this phone yet."
+                else -> "No queued job is currently available. SMS sending remains disabled."
+            }
 
             return "Claimed and securely persisted one job (" + claimed.jobId +
                 "). It is not sent; waiting for the next guarded dispatch stage."
