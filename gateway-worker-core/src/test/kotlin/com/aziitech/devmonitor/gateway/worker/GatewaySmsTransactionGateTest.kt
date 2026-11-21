@@ -52,7 +52,7 @@ class GatewaySmsTransactionGateTest {
     }
 
 
-    @Test fun cancellationCooldownStartsOnlyAfterConfirmedSubmissionAndBlocksFourMinutes() {
+    @Test fun cancellationAfterSmsSentKeepsOriginalTransactionActiveUntilReply() {
         val store = InMemorySmsChannelStateStore()
         val g = GatewaySmsTransactionGate(store, Duration.ZERO)
         begin(g)
@@ -63,26 +63,23 @@ class GatewaySmsTransactionGateTest {
         assertFalse(g.recordCancellationAfterSubmission(
             "different-attempt", t0, androidSubmissionSucceeded = true
         ))
-        assertEquals(SmsChannelState.ACTIVE, g.state(t0))
-
         assertTrue(g.recordCancellationAfterSubmission(
             "attempt-tx-1", t0, androidSubmissionSucceeded = true
         ))
-        assertEquals(SmsChannelState.CANCELLATION_COOLDOWN, g.state(t0.plusSeconds(239)))
-        assertThrows(IllegalStateException::class.java) {
-            g.begin("tx-2", "job-2", "attempt-2", "GLO-GD-342F", "standard",
-                t0.plusSeconds(239), Duration.ofSeconds(120))
-        }
+        assertEquals(SmsChannelState.ACTIVE, g.state(t0.plusSeconds(30)))
+        assertEquals(t0, store.load().cancellationRequestedAt)
+        assertThrows(IllegalStateException::class.java) { begin(g, "tx-2") }
 
-        val delayed = g.on3030Message("delayed-old-reply", t0.plusSeconds(240), "TODAY=8;MTD=31")
-        assertTrue(delayed is InboundSmsDecision.Unassigned)
-        assertEquals(SmsChannelState.IDLE, g.state(t0.plusSeconds(240)))
+        val reply = g.on3030Message("delayed-old-reply", t0.plusSeconds(60), "TODAY=8;MTD=31")
+        assertTrue(reply is InboundSmsDecision.Accepted)
+        assertEquals("attempt-tx-1", (reply as InboundSmsDecision.Accepted).transaction.attemptId)
+        assertEquals(SmsChannelState.IDLE, g.state(t0.plusSeconds(60)))
         val next = g.begin("tx-2", "job-2", "attempt-2", "GLO-GD-342F", "standard",
-            t0.plusSeconds(240), Duration.ofSeconds(120))
+            t0.plusSeconds(60), Duration.ofSeconds(120))
         assertEquals("attempt-2", next.attemptId)
     }
 
-    @Test fun cancellationCooldownSurvivesGateRecreationAndKeepsPostReplyAtZero() {
+    @Test fun cancellationRequestFlagSurvivesWorkerProcessRecreation() {
         val store = InMemorySmsChannelStateStore()
         val firstProcess = GatewaySmsTransactionGate(store, Duration.ZERO)
         begin(firstProcess)
@@ -91,22 +88,36 @@ class GatewaySmsTransactionGateTest {
         ))
 
         val restartedProcess = GatewaySmsTransactionGate(store, Duration.ZERO)
-        assertEquals(SmsChannelState.CANCELLATION_COOLDOWN, restartedProcess.state(t0.plusSeconds(180)))
-        assertEquals(SmsChannelState.IDLE, restartedProcess.state(t0.plusSeconds(240)))
+        assertEquals(SmsChannelState.ACTIVE, restartedProcess.state(t0.plusSeconds(90)))
+        assertEquals("attempt-tx-1", store.load().transaction?.attemptId)
+        assertEquals(t0, store.load().cancellationRequestedAt)
     }
 
-    @Test fun controllerCancellationUsesExactServerDeadlineRatherThanLocalClock() {
+    @Test fun controllerCancellationPreservesInFlightReplyWindow() {
         val store = InMemorySmsChannelStateStore()
         val g = GatewaySmsTransactionGate(store, Duration.ZERO)
         begin(g)
-        val serverDeadline = Instant.parse("2026-11-15T10:07:31Z")
-        g.applyControllerCancellation("attempt-tx-1", "CANCELLED_AFTER_SEND", serverDeadline)
-        assertEquals(SmsChannelState.CANCELLATION_COOLDOWN, g.state(serverDeadline.minusSeconds(1)))
+        g.applyControllerCancellation("attempt-tx-1", "CANCEL_REQUESTED_IN_FLIGHT", null)
+        assertEquals(SmsChannelState.ACTIVE, g.state(t0.plusSeconds(60)))
+        assertEquals("attempt-tx-1", store.load().transaction?.attemptId)
         assertThrows(IllegalStateException::class.java) {
             g.begin("tx-2", "job-2", "attempt-2", "GLO-GD-342F", "standard",
-                serverDeadline.minusSeconds(1), Duration.ofSeconds(120))
+                t0.plusSeconds(60), Duration.ofSeconds(120))
         }
-        assertEquals(SmsChannelState.IDLE, g.state(serverDeadline))
+        val reply = g.on3030Message("cancelled-operation-reply", t0.plusSeconds(90), "TODAY=1;MTD=2")
+        assertTrue(reply is InboundSmsDecision.Accepted)
+    }
+
+    @Test fun controllerPreSendCancellationReleasesTheUnsentTransaction() {
+        val store = InMemorySmsChannelStateStore()
+        val g = GatewaySmsTransactionGate(store, Duration.ZERO)
+        begin(g)
+        g.applyControllerCancellation("attempt-tx-1", "CANCELLED_BEFORE_SEND", null)
+        assertEquals(SmsChannelState.IDLE, g.state(t0.plusSeconds(1)))
+        assertNull(store.load().transaction)
+        val next = g.begin("tx-2", "job-2", "attempt-2", "GLO-GD-342F", "standard",
+            t0.plusSeconds(1), Duration.ofSeconds(120))
+        assertEquals("attempt-2", next.attemptId)
     }
 
     @Test fun controllerUncertainCancellationQuarantinesTheChannel() {
