@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS dm_gateway_quality_events (
   gateway_id TEXT NOT NULL REFERENCES dm_gateways(id) ON DELETE CASCADE,
   tenant_id TEXT NOT NULL REFERENCES dm_tenants(id) ON DELETE CASCADE,
   job_id TEXT NOT NULL REFERENCES dm_check_jobs(id) ON DELETE CASCADE,
+  canonical_device_id TEXT NOT NULL,
+  query_profile TEXT NOT NULL,
   attempt_id TEXT NOT NULL UNIQUE REFERENCES dm_job_attempts(id) ON DELETE CASCADE,
   outcome TEXT NOT NULL CHECK(outcome IN ('VALID','INVALID')),
   reason TEXT,
