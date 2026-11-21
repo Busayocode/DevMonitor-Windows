@@ -300,18 +300,17 @@ class GatewayWorkerControllerClient(
             Instant.parse(response.getString("cooldown_until"))
         }
         val cooldownSeconds = response.optInt("cooldown_seconds", 0)
-        if (outcome == "CANCELLED_AFTER_SEND") {
-            check(cooldownUntil != null && cooldownSeconds == 240) {
-                "Controller returned an invalid cancellation cooldown"
+        if (outcome == "CANCEL_REQUESTED_IN_FLIGHT") {
+            check(cooldownUntil == null && cooldownSeconds == 0) {
+                "Controller must not return a local cooldown for an in-flight cancellation"
             }
         }
 
-        // Persist the server's exact deadline before reporting cancellation success.
         transactionGate.applyControllerCancellation(attemptId, outcome, cooldownUntil)
         withContext(Dispatchers.IO) {
             val (job, attempt) = requireLocalPair(ledger, jobId, attemptId)
             when (outcome) {
-                "CANCELLED_BEFORE_SEND", "CANCELLED_AFTER_SEND" -> {
+                "CANCELLED_BEFORE_SEND" -> {
                     ledger.saveJobAndAttempt(
                         job.copy(state = GatewayJobState.CANCELLED, updatedAt = Instant.now().toString()),
                         attempt.copy(
@@ -323,6 +322,16 @@ class GatewayWorkerControllerClient(
                         )
                     )
                     leaseTokens.remove(attemptId)
+                }
+                "CANCEL_REQUESTED_IN_FLIGHT" -> {
+                    ledger.saveJobAndAttempt(
+                        job.copy(updatedAt = Instant.now().toString()),
+                        attempt.copy(
+                            errorCode = outcome,
+                            errorMessage = "Cancellation requested; waiting for the original SMS reply or timeout.",
+                            updatedAt = Instant.now().toString()
+                        )
+                    )
                 }
                 "BLOCKED_QUARANTINED" -> {
                     ledger.saveJobAndAttempt(
