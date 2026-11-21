@@ -1,6 +1,6 @@
 # DevMonitor 5.0 — Master Development Sheet
 
-**Last updated:** 15 November 2026  
+**Last updated:** 22 November 2026
 **Project status:** Active development — foundation and prototypes exist; Gateway 5.0 is not release-ready.  
 **Primary repository:** `Busayocode/DevMonitor-Windows`
 
@@ -185,3 +185,70 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - No tenant data, production Firebase settings, infrastructure or SMS behavior was changed.
 
 **Next:** CI validation, then add tenant-boundary tests for queue snapshots, cancellation and gateway analytics, followed by a review of database constraints and runtime-role privileges.
+
+
+## 12. Approved adaptive Hybrid execution and Gateway reliability requirements — 22 November 2026
+
+**Status: Design approved; implementation not yet verified.** The following decisions are now part of the master requirements for the Full app, Gateway client, dedicated Gateway worker and controller.
+
+### 12.1 One workload across multiple phones
+
+- Hybrid Mode runs one operation across the user's local Full phone and eligible paired Gateway phones, with one operation ID, one combined progress view and one device-level assignment ledger.
+- Full using Gateway in either Gateway or Hybrid mode follows the same controller rules. Full local-only remains unchanged and is not subject to Gateway inter-user cooldown.
+- Multiple phones owned by one authenticated requester are workers for that requester's workload, not separate competing queue users.
+
+### 12.2 Equal initial allocation + adaptive redistribution
+
+- Start by dividing eligible unstarted devices as evenly as practical among ready workers.
+- Adapt continuously using readiness, current workload, SMS reply latency, timeouts, send failures and validated result quality. HQ reply arrival time is a major factor; send speed alone is not a valid performance measure.
+- An Idle worker can take unstarted work from the shared operation pool, including work initially allocated to another worker.
+- Rebalance unstarted work from slow, disconnected or suspended workers. Atomic server leases prevent duplicate assignment.
+- Never move an in-flight device to another worker until the original attempt is safely terminal under the 3030 ambiguity policy.
+
+### 12.3 Worker and operation controls
+
+- Provide per-worker Cancel, Move unstarted work to another route/worker, and Cancel entire operation.
+- A worker cancellation stops new assignments immediately but cannot recall an SMS already sent.
+- Preserve in-flight attempt identity, response window and state; do not send a duplicate query while the original outcome is uncertain.
+- If a worker disconnects, redistribute only its unstarted work immediately; retain its in-flight attempt for safe resolution.
+- Show worker-specific states and one aggregate operation status/results view.
+
+### 12.4 Two-minute Gateway inter-user cooldown
+
+- The controller enforces a server-authoritative 120-second quiet interval between different authenticated requester accounts' Gateway turns.
+- Each SMS attempt has up to 120 seconds to receive its expected reply.
+- After a successful final reply, wait 120 seconds before dispatching the next requester account.
+- If the final attempt times out, its 120-second response window completes first, followed by a separate 120-second quiet interval.
+- Cancellation cannot erase an already-sent attempt; safely resolve it, then enforce the inter-user quiet interval.
+- A user's multiple phones form one requester workload; do not multiply cooldown by worker count or treat those phones as separate queue users.
+- No Gateway inter-user cooldown is applied to Full local-only mode. The cooldown is not a delay between every device in the same requester's turn.
+
+### 12.5 Shared cache rules
+
+- Latest accepted device results are shared across all clients authorized for that device, regardless of which user or Gateway produced them.
+- Store canonical device identity, checked-at and received-at timestamps, source Gateway, job/attempt, parser version and validation status.
+- Cache retrieval is separate from fresh checking and must be visibly labelled CACHED/STALE, never FRESH.
+- Late results may update cache only when attributable to the original attempt and newer under the acceptance policy. Never misattribute them to a newer request or let older delayed data overwrite a newer accepted daily value.
+
+### 12.6 Automatic Gateway quality suspension and recovery
+
+- Score each worker using configurable rolling samples and minimum evidence thresholds; a single invalid result is not enough to suspend it.
+- Compare malformed, incomplete, unparseable or otherwise unusable results and send/receive failures against peer Gateways processing comparable work.
+- If one worker repeatedly fails while peers succeed, mark SUSPECT, stop new assignments, then suspend/quarantine when the threshold is met. Cancel its unstarted assignments and freshly redistribute them to healthy workers.
+- Preserve any in-flight SMS attempt until safely terminal; never duplicate an uncertain query.
+- If all Gateways show similar failures, investigate HQ/carrier/parser/shared-service causes. If one device fails across workers, classify it as device-specific rather than worker failure.
+- Re-entry requires a health/recovery check. Do not silently clear ambiguous late-reply quarantine. Audit evidence, suspension, reassignment and recovery.
+
+### 12.7 Implementation and acceptance checklist
+
+- [ ] Implement equal initial allocation and live adaptive redistribution.
+- [ ] Implement idle-worker work stealing from the shared unstarted pool.
+- [ ] Implement per-worker cancel/move and whole-operation cancellation.
+- [ ] Implement server-side requester-turn cooldown and test successful-final-reply and timeout paths.
+- [ ] Verify one user's multiple phones are one requester queue turn.
+- [ ] Implement shared-cache provenance and late-result ordering/attribution tests.
+- [ ] Implement configurable worker quality scoring, suspension, reassignment and recovery tests.
+- [ ] Test two/three workers with deliberately delayed HQ replies, invalid results, disconnects and cancellation.
+- [ ] Verify Full local-only regression and Full/Gateway-connected Hybrid parity.
+
+These are approved requirements, not completed implementation. Do not mark complete until source changes, CI, controller integration and physical-device tests provide evidence.
