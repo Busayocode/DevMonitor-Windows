@@ -19,7 +19,7 @@ class GatewayCancellationPolicyTest {
         )
     }
 
-    @Test fun confirmedSentAttemptRequiresControllerClosureAndCooldown() {
+    @Test fun confirmedSentAttemptRemainsInFlightUntilReplyOrTimeout() {
         val snapshot = GatewayCancellationSnapshot(
             controllerState = "AWAITING_REPLY",
             localJobState = "AWAITING_REPLY",
@@ -29,7 +29,7 @@ class GatewayCancellationPolicyTest {
             sentAt = "2026-11-16T10:00:02Z"
         )
         assertEquals(
-            GatewayCancellationDecision.REQUIRE_CONTROLLER_CLOSURE_AND_COOLDOWN,
+            GatewayCancellationDecision.KEEP_IN_FLIGHT_FOR_REPLY,
             GatewayCancellationPolicy.assess(snapshot)
         )
     }
