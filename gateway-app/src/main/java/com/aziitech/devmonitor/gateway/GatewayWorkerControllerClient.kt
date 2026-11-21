@@ -42,6 +42,13 @@ data class ClaimedGatewayWork(
     val leaseExpiresAt: String
 )
 
+data class GatewayClaimResult(
+    val work: ClaimedGatewayWork?,
+    val dispatchState: String?,
+    val quietUntil: String?,
+    val retryAfterSeconds: Int
+)
+
 /**
  * Gateway-worker transport for the reference controller contract.
  * Uses the dedicated opaque Gateway bearer credential, never a Firebase user token.
@@ -126,10 +133,16 @@ class GatewayWorkerControllerClient(
         gatewayId: String,
         ledger: SqliteSmsChannelStateStore,
         leaseTokens: AndroidGatewayLeaseTokenStore
-    ): ClaimedGatewayWork? {
+    ): GatewayClaimResult {
         requireUuid(gatewayId)
         val response = post("v1/gateway/jobs/claim", JSONObject(), allowEmpty = true)
-        val job = response.optJSONObject("job") ?: return null
+        val dispatch = response.optJSONObject("dispatch_state")
+        val job = response.optJSONObject("job") ?: return GatewayClaimResult(
+            work = null,
+            dispatchState = dispatch?.optString("state")?.takeIf(String::isNotBlank),
+            quietUntil = dispatch?.optString("quiet_until")?.takeIf(String::isNotBlank),
+            retryAfterSeconds = dispatch?.optInt("retry_after_seconds", 0) ?: 0
+        )
         val jobId = job.getString("job_id").also(::requireUuid)
         val attemptId = job.getString("attempt_id").also(::requireUuid)
         val leaseToken = job.getString("lease_token")
@@ -171,7 +184,12 @@ class GatewayWorkerControllerClient(
                 throw failure
             }
         }
-        return ClaimedGatewayWork(jobId, attemptId, deviceId, profile, attemptNumber, expiresAt)
+        return GatewayClaimResult(
+            work = ClaimedGatewayWork(jobId, attemptId, deviceId, profile, attemptNumber, expiresAt),
+            dispatchState = dispatch?.optString("state")?.takeIf(String::isNotBlank),
+            quietUntil = dispatch?.optString("quiet_until")?.takeIf(String::isNotBlank),
+            retryAfterSeconds = dispatch?.optInt("retry_after_seconds", 0) ?: 0
+        )
     }
 
     suspend fun markSending(
