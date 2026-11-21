@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "276884313547-8jemfkr26tnkkpe2ckhakk41a5m8m445.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aziitech.devmonitor.gateway",
+            "certificate_hash": "8ac31b96527df89683d584a6d599100d885df536"
+          }
+        },
+        {
           "client_id": "276884313547-io3of4dq1830bf9fmd514gf7qfb601ff.apps.googleusercontent.com",
           "client_type": 3
         }
