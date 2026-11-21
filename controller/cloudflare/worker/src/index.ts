@@ -63,12 +63,15 @@ async function gatewayQualityReady(db:D1Database,gatewayId:string){
  return !q||q.quality_state!=="SUSPENDED";
 }
 async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:string,jobId:string,attemptId:string,outcome:"VALID"|"INVALID",reason:string|null){
- const n=now();
- await run(db,"INSERT OR IGNORE INTO dm_gateway_quality_events(gateway_id,tenant_id,job_id,attempt_id,outcome,reason,created_at) VALUES(?,?,?,?,?,?,?)",gatewayId,tenantId,jobId,attemptId,outcome,reason,n);
+ const n=now(),job=await first(db,"SELECT canonical_device_id,query_profile FROM dm_check_jobs WHERE id=?",jobId);
+ if(!job)return {state:"UNKNOWN"};
+ await run(db,"INSERT OR IGNORE INTO dm_gateway_quality_events(gateway_id,tenant_id,job_id,canonical_device_id,query_profile,attempt_id,outcome,reason,created_at) VALUES(?,?,?,?,?,?,?,?,?)",gatewayId,tenantId,jobId,job.canonical_device_id,job.query_profile,attemptId,outcome,reason,n);
  const own=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE gateway_id=? ORDER BY created_at DESC,id DESC LIMIT 5",gatewayId);
- const peer=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,gatewayId);
+ const sameDevicePeers=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND canonical_device_id=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.canonical_device_id,gatewayId);
+ const peer=sameDevicePeers.length>=3?sameDevicePeers:await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND query_profile=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.query_profile,gatewayId);
+ const deviceFailureShared=sameDevicePeers.length>=3&&sameDevicePeers.every((x:any)=>x.outcome==="INVALID");
  const current=await first(db,"SELECT quality_state,consecutive_valid,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",gatewayId);
- if(shouldSuspendGateway(own.map((x:any)=>x.outcome),peer.map((x:any)=>x.outcome))){
+ if(!deviceFailureShared&&shouldSuspendGateway(own.map((x:any)=>x.outcome),peer.map((x:any)=>x.outcome))){
   const until=new Date(Date.now()+5*60_000).toISOString();
   await run(db,"INSERT INTO dm_gateway_quality_state(gateway_id,quality_state,suspended_until,consecutive_valid,updated_at) VALUES(?,'SUSPENDED',?,0,?) ON CONFLICT(gateway_id) DO UPDATE SET quality_state='SUSPENDED',suspended_until=excluded.suspended_until,consecutive_valid=0,updated_at=excluded.updated_at",gatewayId,until,n);
   await run(db,"UPDATE dm_check_batches SET assigned_gateway_id=NULL,assignment_updated_at=?,updated_at=? WHERE assigned_gateway_id=? AND NOT EXISTS(SELECT 1 FROM dm_check_jobs j WHERE j.batch_id=dm_check_batches.id AND j.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))",n,n,gatewayId);
