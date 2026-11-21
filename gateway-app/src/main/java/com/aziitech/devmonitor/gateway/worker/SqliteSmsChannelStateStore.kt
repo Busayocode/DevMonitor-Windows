@@ -298,6 +298,7 @@ class SqliteSmsChannelStateStore(context: Context) : SmsChannelStateStore {
             .put("state", snapshot.state.name)
             .put("drainUntil", snapshot.drainUntil?.toString() ?: JSONObject.NULL)
             .put("cancellationCooldownUntil", snapshot.cancellationCooldownUntil?.toString() ?: JSONObject.NULL)
+            .put("cancellationRequestedAt", snapshot.cancellationRequestedAt?.toString() ?: JSONObject.NULL)
             .put("lastResolutionNote", snapshot.lastResolutionNote ?: JSONObject.NULL)
             .put("seenMessageFingerprints", JSONArray(snapshot.seenMessageFingerprints.toList()))
 
@@ -343,6 +344,7 @@ class SqliteSmsChannelStateStore(context: Context) : SmsChannelStateStore {
             transaction = transaction,
             drainUntil = json.optNullableString("drainUntil")?.let(Instant::parse),
             cancellationCooldownUntil = json.optNullableString("cancellationCooldownUntil")?.let(Instant::parse),
+            cancellationRequestedAt = json.optNullableString("cancellationRequestedAt")?.let(Instant::parse),
             seenMessageFingerprints = fingerprints,
             lastResolutionNote = json.optNullableString("lastResolutionNote")
         )
