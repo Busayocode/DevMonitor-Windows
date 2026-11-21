@@ -6,13 +6,13 @@ describe("Gateway timing and cancellation safety", () => {
     expect(replyTimeoutSeconds("standard")).toBe(120);
     expect(replyTimeoutSeconds("Partner menu")).toBe(180);
   });
-  it("starts the four-minute cooldown only after confirmed SMS_SENT", () => {
-    expect(classifyCancellation({state:"AWAITING_REPLY",sendStartedAt:"2026-11-21T00:00:00.000Z",smsSentAt:"2026-11-21T00:00:01.000Z"},"AWAITING_REPLY")).toBe("CANCELLED_AFTER_SEND");
+  it("keeps a sent request in flight when cancellation is requested", () => {
+    expect(classifyCancellation({state:"AWAITING_REPLY",sendStartedAt:"2026-11-21T00:00:00.000Z",smsSentAt:"2026-11-21T00:00:01.000Z"},"AWAITING_REPLY")).toBe("CANCEL_REQUESTED_IN_FLIGHT");
     expect(classifyCancellation({state:"LEASED"},"LEASED")).toBe("CANCELLED_BEFORE_SEND");
     expect(classifyCancellation({state:"SENDING"},"SENDING")).toBe("BLOCKED_QUARANTINED");
   });
-  it("calculates a durable four-minute deadline", () => {
-    expect(cooldownExpiry(Date.parse("2026-11-21T00:00:00.000Z"))).toBe("2026-11-21T00:04:00.000Z");
+  it("calculates the independent two-minute requester quiet interval", () => {
+    expect(cooldownExpiry(Date.parse("2026-11-21T00:00:00.000Z"))).toBe("2026-11-21T00:02:00.000Z");
   });
   it("never automatically retries a possible-send state", () => {
     expect(maySafelyRetryExpiredAttempt("LEASED")).toBe(true);
