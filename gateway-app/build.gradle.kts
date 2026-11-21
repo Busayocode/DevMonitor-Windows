@@ -9,12 +9,30 @@ android {
     namespace = "com.aziitech.devmonitor.gateway"
     compileSdk = 35
 
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file(
+                providers.gradleProperty("RELEASE_STORE_FILE").get()
+            )
+            storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").get()
+            keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").get()
+            keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").get()
+        }
+    }
+
     defaultConfig {
         applicationId = "com.aziitech.devmonitor.gateway"
         minSdk = 23
         targetSdk = 35
         versionCode = 1
         versionName = "5.0.0-gateway-auth-prototype"
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
