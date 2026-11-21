@@ -370,8 +370,8 @@ class GatewayForegroundService : Service() {
                 when (decision) {
                     com.aziitech.devmonitor.gateway.worker.GatewayCancellationDecision.CANCEL_BEFORE_SEND ->
                         "Cancelling the exact leased job before SMS submission…"
-                    com.aziitech.devmonitor.gateway.worker.GatewayCancellationDecision.REQUIRE_CONTROLLER_CLOSURE_AND_COOLDOWN ->
-                        "Requesting controller closure of the confirmed-sent attempt and its four-minute cooldown…"
+                    com.aziitech.devmonitor.gateway.worker.GatewayCancellationDecision.KEEP_IN_FLIGHT_FOR_REPLY ->
+                        "The SMS is already sent. Keeping its original reply window active; the next user waits for the server-controlled two-minute quiet interval after this turn resolves…"
                     com.aziitech.devmonitor.gateway.worker.GatewayCancellationDecision.BLOCK_AND_QUARANTINE ->
                         "Attempt state is uncertain. Asking the controller to quarantine it; it will not be released."
                 }
@@ -387,8 +387,8 @@ class GatewayForegroundService : Service() {
             val message = when (result.outcome) {
                 "CANCELLED_BEFORE_SEND" ->
                     "Job cancelled before SMS submission. The controller confirmed closure; no SMS was sent."
-                "CANCELLED_AFTER_SEND" ->
-                    "Confirmed-sent attempt closed. Cooldown · four minutes from the controller deadline; no new query until it expires."
+                "CANCEL_REQUESTED_IN_FLIGHT" ->
+                    "Cancellation requested. The sent SMS cannot be recalled; its original reply window remains active. After the turn resolves, the server enforces a two-minute quiet interval before the next requester."
                 "BLOCKED_QUARANTINED" ->
                     "Cancellation was blocked because the attempt was uncertain. Controller and local channel are quarantined; operator reconciliation is required."
                 else -> "Controller returned an unrecognised cancellation outcome. Treat this attempt as unresolved."
