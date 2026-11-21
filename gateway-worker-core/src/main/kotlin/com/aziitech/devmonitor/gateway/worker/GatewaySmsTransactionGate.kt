@@ -21,7 +21,8 @@ data class SmsChannelSnapshot(
     val drainUntil: Instant? = null,
     val cancellationCooldownUntil: Instant? = null,
     val seenMessageFingerprints: Set<String> = emptySet(),
-    val lastResolutionNote: String? = null
+    val lastResolutionNote: String? = null,
+    val cancellationRequestedAt: Instant? = null
 )
 
 interface SmsChannelStateStore {
@@ -48,7 +49,6 @@ class GatewaySmsTransactionGate(
     private val postReplyQuietPeriod: Duration
 ) {
     companion object {
-        val CANCELLATION_COOLDOWN: Duration = Duration.ofMinutes(4)
     }
 
     init {
@@ -89,16 +89,17 @@ class GatewaySmsTransactionGate(
             transaction = transaction,
             drainUntil = null,
             cancellationCooldownUntil = null,
-            lastResolutionNote = null
+            lastResolutionNote = null,
+            cancellationRequestedAt = null
         ))
         return transaction
     }
 
 
     /**
-     * Starts the independent four-minute cancellation cooldown only when the
-     * exact active attempt has a confirmed successful Android SMS_SENT result.
-     * Callers must not infer submission from a button press or an uncertain callback.
+     * Records cancellation after a confirmed SMS_SENT callback without discarding
+     * the in-flight transaction. The original reply window must finish safely;
+     * the controller enforces the separate two-minute inter-user quiet interval.
      */
     @Synchronized
     fun recordCancellationAfterSubmission(
@@ -112,11 +113,8 @@ class GatewaySmsTransactionGate(
         val tx = current.transaction ?: return false
         if (current.state != SmsChannelState.ACTIVE || tx.attemptId != attemptId) return false
         store.save(current.copy(
-            state = SmsChannelState.CANCELLATION_COOLDOWN,
-            transaction = null,
-            drainUntil = null,
-            cancellationCooldownUntil = now.plus(CANCELLATION_COOLDOWN),
-            lastResolutionNote = "Cancelled after confirmed SMS submission; four-minute cooldown started."
+            cancellationRequestedAt = now,
+            lastResolutionNote = "Cancellation requested after SMS submission; awaiting the original reply or timeout."
         ))
         return true
     }
@@ -129,23 +127,30 @@ class GatewaySmsTransactionGate(
         cooldownUntil: Instant?
     ) {
         require(attemptId.isNotBlank())
+        val current = store.load()
         when (outcome) {
-            "CANCELLED_BEFORE_SEND" -> Unit
-            "CANCELLED_AFTER_SEND" -> {
-                val deadline = requireNotNull(cooldownUntil) {
-                    "Controller omitted the cancellation cooldown deadline"
-                }
-                val current = store.load()
+            "CANCELLED_BEFORE_SEND" -> {
                 val active = current.transaction
                 check(active == null || active.attemptId == attemptId) {
                     "A different local SMS attempt is active; cancellation result cannot be applied"
                 }
                 store.save(current.copy(
-                    state = SmsChannelState.CANCELLATION_COOLDOWN,
+                    state = SmsChannelState.IDLE,
                     transaction = null,
                     drainUntil = null,
-                    cancellationCooldownUntil = deadline,
-                    lastResolutionNote = "Controller confirmed cancellation after SMS submission; four-minute cooldown."
+                    cancellationCooldownUntil = null,
+                    cancellationRequestedAt = null,
+                    lastResolutionNote = "Cancelled before SMS transmission; no reply is outstanding."
+                ))
+            }
+            "CANCEL_REQUESTED_IN_FLIGHT", "CANCELLED_AFTER_SEND" -> {
+                val active = current.transaction
+                check(active != null && active.attemptId == attemptId && current.state == SmsChannelState.ACTIVE) {
+                    "The original in-flight SMS transaction is not present; refusing to clear its safety state"
+                }
+                store.save(current.copy(
+                    cancellationRequestedAt = current.cancellationRequestedAt ?: Instant.now(),
+                    lastResolutionNote = "Cancellation requested; original SMS reply window remains active. No local cooldown timer is started."
                 ))
             }
             "BLOCKED_QUARANTINED" -> quarantine(
@@ -187,6 +192,7 @@ class GatewaySmsTransactionGate(
                     store.save(current.copy(
                         state = SmsChannelState.DRAINING,
                         drainUntil = receivedAt.plus(postReplyQuietPeriod),
+                        cancellationRequestedAt = null,
                         seenMessageFingerprints = seen
                     ))
                     InboundSmsDecision.Accepted(tx, normalizedPayload)
