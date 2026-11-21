@@ -1,6 +1,11 @@
 name: Inspect DevMonitor v353 Source
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - inspection/v353-source-extraction
+    paths:
+      - .github/workflows/inspect-v353-source.yml
 
 permissions:
   contents: read
