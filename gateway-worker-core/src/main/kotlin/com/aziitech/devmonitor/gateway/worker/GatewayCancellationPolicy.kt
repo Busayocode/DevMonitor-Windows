@@ -4,12 +4,12 @@ package com.aziitech.devmonitor.gateway.worker
  * Pure guard for an operator cancellation request.
  *
  * This policy does not mutate local state or call the controller. In particular,
- * a sent SMS cannot be treated as cancelled until the controller acknowledges
- * closure of that exact attempt.
+ * a sent SMS cannot be recalled. Cancellation only stops future work; the exact
+ * in-flight attempt remains active until its reply or timeout is safely resolved.
  */
 enum class GatewayCancellationDecision {
     CANCEL_BEFORE_SEND,
-    REQUIRE_CONTROLLER_CLOSURE_AND_COOLDOWN,
+    KEEP_IN_FLIGHT_FOR_REPLY,
     BLOCK_AND_QUARANTINE
 }
 
@@ -42,7 +42,7 @@ object GatewayCancellationPolicy {
             !snapshot.sendStartedAt.isNullOrBlank() &&
             !snapshot.sentAt.isNullOrBlank()
         ) {
-            return GatewayCancellationDecision.REQUIRE_CONTROLLER_CLOSURE_AND_COOLDOWN
+            return GatewayCancellationDecision.KEEP_IN_FLIGHT_FOR_REPLY
         }
 
         // SENDING without a confirmed callback, mismatched states, missing
