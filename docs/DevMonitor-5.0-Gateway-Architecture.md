@@ -503,3 +503,60 @@ Test on the actual Android versions and manufacturers intended for deployment:
 8. Battery drain, data use and controller heartbeat accuracy during a long soak test.
 
 Success means the gateway remains visibly and honestly available under supported conditions, recovers safely when permitted, and never claims uninterrupted operation that Android cannot guarantee. Battery exemption improves the chance of timely background availability; it is not a guarantee against force-stop, OEM task killers, loss of connectivity, revoked permissions or OS policy changes.
+
+
+## 18. Approved adaptive Hybrid scheduling, requester cooldown and worker recovery — 22 November 2026
+
+This section records the agreed operating requirements. It is an architecture decision, not evidence that these features are implemented or deployed.
+
+### 18.1 Execution modes and one operation ledger
+
+- Full local-only remains direct-to-3030 and is not slowed by Gateway inter-user cooldown.
+- Full using Gateway, whether Gateway-only or Hybrid, follows this same controller protocol.
+- Hybrid distributes one operation across the local Full phone and eligible paired Gateway phones. The controller maintains one operation ID and an atomic per-device assignment/attempt ledger.
+- Multiple phones belonging to the same authenticated requester are workers of one requester workload. They do not create extra queue turns or compete as separate users.
+
+### 18.2 Equal start, adaptive execution
+
+Start with an even allocation of eligible unstarted devices across ready workers. Then continuously adapt using current workload, readiness, SMS reply latency, timeouts, send failures and validated result quality. Because HQ reply arrival time materially affects completion, do not use send speed alone as the performance score.
+
+An Idle worker may claim any eligible unstarted device from the operation's shared pool, including devices originally allocated to a busy worker. Rebalance unstarted work away from slow, disconnected or suspended workers. Atomic server-side leases prevent two workers from owning the same device in one operation. An in-flight device is never moved merely because another worker is Idle.
+
+### 18.3 Cancellation and route movement
+
+- Support independent cancel for each worker, move of its unstarted work to another eligible worker/route, and cancel-entire-operation.
+- Cancelling a worker stops new claims immediately. It cannot retract an SMS already sent to 3030.
+- Keep an already-sent attempt bound to its original worker/job until a valid reply or terminal timeout/ambiguity decision. Only then may a fresh attempt be assigned elsewhere under retry policy.
+- On worker disconnect, pause new claims and redistribute unstarted devices. Preserve active transaction state and lease/attempt provenance.
+- Show worker progress plus aggregate operation progress; all routes contribute to one result set.
+
+### 18.4 Server-controlled two-minute inter-user cooldown
+
+The controller enforces a 120-second quiet interval between different authenticated requester accounts' Gateway turns. Each outstanding SMS attempt has its 120-second response window. If the final request succeeds early, the next requester still waits 120 seconds after the turn ends. If the final request times out, its full 120-second response window completes and is followed by a separate 120-second quiet interval. Cancellation does not erase an already-sent SMS; resolve that attempt safely, then apply the quiet interval before dispatching another requester account.
+
+This is a requester-turn cooldown, not a delay between every device in one user's batch. A user's local phone and paired personal Gateway phones count as one requester workload. Full local-only operations do not use this shared cooldown. The controller is authoritative; client clocks/timers are display-only.
+
+### 18.5 Shared cache, fresh checks and late results
+
+The shared service exposes the latest accepted device result to every user authorized for that device, regardless of which Gateway produced it. Cache records retain canonical device ID, business date, checked-at and received-at timestamps, source gateway, source job/attempt, parser version and validation status. Cache reads are distinct from fresh-check jobs and must be labelled CACHED/STALE rather than FRESH. A late reply may update cache only if it can be safely attributed to its original attempt and passes timestamp/order checks. It must never be attached to a newer active request or overwrite a newer accepted daily value.
+
+### 18.6 Gateway reliability scoring and automatic reassignment
+
+Use a configurable rolling sample/minimum evidence threshold to detect persistent invalid or unusable results. Evaluate parsing/validation failures, incomplete or malformed responses, send/receive failures and timeouts against peer Gateways handling comparable work. One isolated invalid result must not trigger suspension.
+
+When one Gateway is persistently worse while peers return valid comparable results:
+1. Mark it SUSPECT and stop issuing it new work while evidence is evaluated.
+2. Once the threshold is met, suspend/quarantine it and cancel its unstarted assignments.
+3. Reassign those unstarted devices freshly to healthy workers.
+4. Keep any already-sent SMS bound to its original attempt until safe terminal resolution; never duplicate or misattribute it.
+5. Permit re-entry only after an explicit health/recovery check. Do not automatically clear an ambiguous late-reply quarantine.
+
+If all workers fail similarly, investigate HQ/carrier/parser/shared-service causes rather than suspending each Gateway. If one device fails across workers, classify it as device-specific. Audit all quality evidence, suspension, reassignment and recovery decisions.
+
+### 18.7 Safety invariants
+
+- One unresolved ambiguous 3030 transaction per physical phone/SIM unless correlation evidence changes.
+- No late/unsolicited reply is assigned to whichever job happens to be active.
+- No duplicate device assignment within an operation.
+- Cache access is authorization-scoped; shared availability is not public availability.
+- Existing Full direct-SMS workflow and established business rules remain unchanged.
