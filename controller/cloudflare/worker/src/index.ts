@@ -99,7 +99,21 @@ async function rebalance(db:D1Database){
   if(g){const assigned=await run(db,"UPDATE dm_check_batches SET assigned_gateway_id=?,assignment_updated_at=?,updated_at=? WHERE id=? AND assigned_gateway_id IS NULL",g.id,now(),now(),b.id);if(assigned.meta.changes)await run(db,"INSERT INTO dm_tenant_dispatch_state(tenant_id,last_served_at,updated_at) VALUES(?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET last_served_at=excluded.last_served_at,updated_at=excluded.updated_at",b.tenant_id,now(),now());}
  }
 }
+async function resolveExpiredReplyWindows(db:D1Database){
+ const n=now(),expired=await all(db,"SELECT a.id,a.job_id,a.gateway_id,j.batch_id,g.health_state gateway_health FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_gateways g ON g.id=a.gateway_id WHERE a.state='AWAITING_REPLY' AND a.reply_deadline_at<=? LIMIT 20",n);
+ for(const a of expired){
+  await db.batch([
+   db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code='REPLY_WINDOW_EXPIRED',completed_at=? WHERE id=? AND state='AWAITING_REPLY' AND reply_deadline_at<=?").bind(n,a.id,n),
+   db.prepare("UPDATE dm_check_jobs SET state='AMBIGUOUS',updated_at=? WHERE id=? AND state='AWAITING_REPLY' AND active_attempt_id=?").bind(n,a.job_id,a.id),
+   db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='Reply window expired; inbox correlation requires review',accept_pool_jobs=0,updated_at=? WHERE id=? AND health_state<>'QUARANTINED'").bind(n,a.gateway_id)
+  ]);
+  if(a.gateway_health!=="QUARANTINED")await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at) VALUES(?,?,?,?)",a.gateway_id,a.gateway_health,"QUARANTINED",n);
+  await refreshBatch(db,a.batch_id);
+ }
+ return expired.length;
+}
 async function claim(db:D1Database,gid:string){
+ await resolveExpiredReplyWindows(db);
  const g=await first(db,"SELECT * FROM dm_gateways WHERE id=? AND revoked_at IS NULL",gid);
  if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.telephony_ready||!g.network_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
  if(!await gatewayQualityReady(db,gid))return null;
