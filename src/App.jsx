@@ -44,45 +44,48 @@ function Overview() {
 
       <section className="metric-grid">
         <article className="metric-card">
-          <div className="metric-label">Registered gateways</div>
+          <div className="metric-label">Ready worker phones</div>
           <div className="metric-value">—</div>
-          <div className="metric-foot">Awaiting controller data</div>
+          <div className="metric-foot">Local + paired Gateway workers</div>
         </article>
         <article className="metric-card">
-          <div className="metric-label">Jobs in queue</div>
+          <div className="metric-label">Unstarted devices</div>
           <div className="metric-value">—</div>
-          <div className="metric-foot">No live queue connection</div>
+          <div className="metric-foot">Shared operation work pool</div>
         </article>
         <article className="metric-card">
-          <div className="metric-label">Active SMS attempt</div>
+          <div className="metric-label">Active requester turn</div>
           <div className="metric-value">—</div>
-          <div className="metric-foot">No attempt has been loaded</div>
+          <div className="metric-foot">One account; multiple worker phones</div>
         </article>
         <article className="metric-card">
-          <div className="metric-label">Dispatch safety</div>
-          <div className="metric-value safety-value">Locked</div>
-          <div className="metric-foot">Sending remains disabled</div>
+          <div className="metric-label">Inter-user quiet interval</div>
+          <div className="metric-value safety-value">2 min</div>
+          <div className="metric-foot">Starts after the prior turn resolves</div>
         </article>
       </section>
 
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading">
-            <div><h2>Gateway phones</h2><p>Phone-based SMS workers</p></div>
-            <span className="subtle-count">0 connected</span>
+            <div><h2>Hybrid worker allocation</h2><p>One operation shared across available phones</p></div>
+            <StatusPill>Adaptive</StatusPill>
           </div>
-          <EmptyState title="No gateway data yet" detail="Registered Android gateway phones will be listed here after the controller is connected." />
+          <div className="feature-list">
+            <div className="feature-row"><span className="feature-number">01</span><div><strong>Equal initial allocation</strong><p>Eligible local and paired Gateway phones receive an even starting share.</p></div></div>
+            <div className="feature-row"><span className="feature-number">02</span><div><strong>Live work stealing</strong><p>An Idle worker can claim unstarted devices from a busy, offline or suspended worker.</p></div></div>
+            <div className="feature-row"><span className="feature-number">03</span><div><strong>Safe device ownership</strong><p>An SMS already sent stays with its original attempt until reply or timeout.</p></div></div>
+          </div>
         </section>
         <section className="panel">
           <div className="panel-heading">
-            <div><h2>Current operation</h2><p>Active 3030 transaction</p></div>
-            <StatusPill>Idle</StatusPill>
+            <div><h2>Requester turn</h2><p>Server-controlled Gateway queue</p></div>
+            <StatusPill tone="success">120 sec</StatusPill>
           </div>
-          <div className="operation-empty">
-            <div className="operation-symbol">↗</div>
-            <strong>No active attempt</strong>
-            <p>There is no live SMS attempt to monitor or cancel.</p>
-            <button className="button button-disabled" disabled>Cancel active job</button>
+          <div className="feature-list">
+            <div className="feature-row"><span className="feature-number">A</span><div><strong>One account at a time</strong><p>A user's phones are workers for one turn, not separate competing users.</p></div></div>
+            <div className="feature-row"><span className="feature-number">B</span><div><strong>Reply window first</strong><p>Standard checks allow 120 seconds; Partner checks allow 180 seconds.</p></div></div>
+            <div className="feature-row"><span className="feature-number">C</span><div><strong>Then two minutes quiet</strong><p>The next account starts only after the previous turn resolves and the separate 120-second interval passes.</p></div></div>
           </div>
         </section>
       </div>
@@ -90,8 +93,8 @@ function Overview() {
       <section className="panel safety-panel">
         <div className="safety-icon">盾</div>
         <div className="safety-copy">
-          <strong>SMS transmission is protected</strong>
-          <p>The four-minute cancellation cooldown is enforced by the controller after a confirmed sent SMS is cancelled. The next query is blocked until that exact deadline. No post-reply waiting period is added.</p>
+          <strong>Shared results and automatic worker recovery</strong>
+          <p>Authorised users can read the latest device cache with its original timestamp. Repeated unusable results are compared with peer Gateways before a worker is suspended; its unstarted work is reassigned and recovery requires three consecutive valid results in probation.</p>
         </div>
         <StatusPill tone="success">Safety rules retained</StatusPill>
       </section>
@@ -101,10 +104,10 @@ function Overview() {
 
 function SectionPage({ section }) {
   const copy = {
-    jobs: ["SMS jobs", "Review queued, active, completed and quarantined 3030 checks.", "Job records will load when the controller is connected."],
-    gateways: ["Gateway devices", "Manage registered Android phones and their readiness.", "No gateway registrations are available in preview mode."],
-    activity: ["Activity log", "Review controller events, attempt transitions and safety decisions.", "The activity stream will appear after secure connection."],
-    settings: ["Controller settings", "Configure the secure connection between this console and the Gateway controller.", "The controller endpoint has not yet been provisioned."]
+    jobs: ["SMS jobs", "One operation can run across local and paired Gateway workers.", "No live job data is loaded. When connected, each operation will show per-worker progress, shared device results, in-flight protection, and separate worker or whole-operation cancellation."],
+    gateways: ["Gateway devices", "Manage readiness, result quality and recovery for each phone.", "No live Gateway registrations are loaded. Connected workers will show Ready, Busy, Suspect, Suspended or Probation status, with last heartbeat and recent result-quality evidence."],
+    activity: ["Activity log", "Review queue turns, reassignment, quality decisions and safety events.", "No live activity is loaded. The controller will record each turn start/end, two-minute quiet interval, worker suspension, device reassignment, late result and recovery check."],
+    settings: ["Controller settings", "Configure worker distribution and secure controller connection.", "The controller is not connected. The approved policy is equal initial allocation followed by adaptive balancing, with a server-controlled two-minute quiet interval between requester accounts."]
   }[section];
   return (
     <div className="page-heading">
