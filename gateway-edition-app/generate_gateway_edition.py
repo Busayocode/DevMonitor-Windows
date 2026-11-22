@@ -182,6 +182,19 @@ main = main.replace(
                                             else "The existing direct-SMS workflow remains the default.",""",
 )
 main = main.replace(
+    """Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)""",
+    """Text(if (BuildConfig.GATEWAY_EDITION) "GATEWAY MODE ENABLED" else if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)""",
+)
+main = main.replace(
+    """Text("Enable Hybrid Mode")""",
+    """Text(if (BuildConfig.GATEWAY_EDITION) "Enable Gateway Mode" else "Enable Hybrid Mode")""",
+)
+main = main.replace(
+    """message = "Hybrid Mode enabled. New runs will use local and selected Gateway workers." """.rstrip(),
+    """message = if (BuildConfig.GATEWAY_EDITION) "Gateway Mode enabled. All new checks will run through authorised Gateway workers." else "Hybrid Mode enabled. New runs will use local and selected Gateway workers." """.rstrip(),
+)
+
+main = main.replace(
     """                title = { Text("DevMonitor Hybrid Mode") },""",
     """                title = { Text(if (BuildConfig.GATEWAY_EDITION) "DevMonitor Gateway Mode" else "DevMonitor Hybrid Mode") },""",
 )
@@ -235,6 +248,11 @@ main = main.replace(
             }
             if (!permissionOk) {""",
 )
+
+if "remoteOnly = BuildConfig.GATEWAY_EDITION" not in main:
+    raise RuntimeError("Gateway Edition dispatch is not configured as remote-only.")
+if "var hybridMode by remember { mutableStateOf(true) }" not in main:
+    raise RuntimeError("Gateway Edition must not default to local-only mode.")
 
 # Catch any future changes that accidentally reintroduce native SMS permissions/APIs.
 for forbidden in (
