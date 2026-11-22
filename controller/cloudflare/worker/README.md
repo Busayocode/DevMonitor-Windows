@@ -29,14 +29,14 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 4. The server enforces a separate two-minute quiet interval between different requester accounts after the prior turn is resolved. It is not multiplied by the number of phones belonging to one requester.
 5. A timeout after a possible SMS send quarantines that physical Gateway; the next requester may proceed after the global quiet interval, but the quarantined phone cannot accept new work until safe recovery.
 6. Invalid results are retried on another eligible Gateway; repeated Gateway-specific failures trigger evidence-based suspension and probationary recovery.
-6. The backend never exposes a stored lease token through active-attempt recovery.
-7. A result must match the authenticated Gateway, exact job, exact attempt and hashed lease token.
+7. The backend never exposes a stored lease token through active-attempt recovery.
+8. A result must match the authenticated Gateway, exact job, exact attempt and hashed lease token.
 
 ## Important implementation differences from PostgreSQL
 
 The existing PostgreSQL controller has row-locked PL/pgSQL procedures. D1 uses SQLite transactions through atomic D1Database.batch() calls and conditional updates. The implementation is a port, not a SQL migration. Concurrency, idempotency and transition tests are required before production traffic is switched.
 
-D1 is single-threaded per database. The scheduler assigns whole batches and each Gateway has at most one active SMS attempt. If usage grows beyond free D1 limits or query throughput, reassess before scaling; do not silently upgrade to a paid plan.
+D1 is single-threaded per database. The batch is the requester operation envelope; individual device jobs are claimed atomically by eligible workers. Each physical Gateway has at most one active or ambiguous SMS attempt. If usage grows beyond free D1 limits or query throughput, reassess before scaling; do not silently upgrade to a paid plan.
 
 Scheduled recovery runs once per minute, not every 15 seconds. Claim/cooldown enforcement does not depend on Cron. A missed Cron run may delay stale status/queue maintenance, but must not release uncertain SMS attempts.
 
