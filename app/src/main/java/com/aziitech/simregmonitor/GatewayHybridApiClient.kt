@@ -1,0 +1,226 @@
+package com.aziitech.simregmonitor
+
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+
+data class GatewayHybridDeviceRequest(
+    val deviceId: String,
+    val queryProfile: String
+)
+
+data class GatewayHybridBatchCreated(
+    val batchId: String,
+    val status: String,
+    val totalJobs: Int,
+    val replayed: Boolean
+)
+
+/**
+ * Authenticated Full-edition client for the Cloudflare Gateway controller.
+ *
+ * It deliberately has no SMS APIs or worker credentials. Full-edition local
+ * SMS remains in MainActivity; this client only manages remote Gateway work.
+ * Tenant membership and device grants are checked again by the controller.
+ */
+class GatewayHybridApiClient(
+    baseUrl: String,
+    private val firebaseIdToken: suspend () -> String,
+    private val http: OkHttpClient = OkHttpClient()
+) {
+    private val root = requireNotNull(baseUrl.trim().toHttpUrlOrNull()) {
+        "Enter a valid Gateway controller URL"
+    }
+
+    init {
+        require(root.isHttps && root.username.isEmpty() && root.password.isEmpty() && root.fragment.isEmpty()) {
+            "Gateway controller must be an HTTPS URL without embedded credentials or a fragment"
+        }
+    }
+
+    suspend fun listPersonalGateways(): JSONObject =
+        request("GET", listOf("v1", "client", "gateways"))
+
+    suspend fun createCheckBatch(
+        tenantId: String,
+        devices: List<GatewayHybridDeviceRequest>,
+        gatewayIds: List<String>,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+        appVersion: String
+    ): GatewayHybridBatchCreated {
+        requireUuid(tenantId)
+        require(devices.isNotEmpty() && devices.size <= 100)
+        require(devices.all { it.deviceId.isNotBlank() && it.deviceId.length <= 128 })
+        require(devices.map { it.deviceId }.distinct().size == devices.size)
+        require(devices.all { it.queryProfile.isNotBlank() && it.queryProfile.length <= 64 })
+        require(gatewayIds.size <= 10 && gatewayIds.distinct().size == gatewayIds.size)
+        gatewayIds.forEach(::requireUuid)
+        require(idempotencyKey.length in 12..128)
+        require(appVersion.isNotBlank() && appVersion.length <= 40)
+
+        val body = JSONObject()
+            .put("tenant_id", tenantId)
+            .put("devices", JSONArray().apply {
+                devices.forEach { device ->
+                    put(JSONObject()
+                        .put("device_id", device.deviceId)
+                        .put("query_profile", device.queryProfile))
+                }
+            })
+            .put("app_version", appVersion)
+        if (gatewayIds.isNotEmpty()) {
+            body.put("gateway_ids", JSONArray().apply { gatewayIds.forEach(::put) })
+        }
+
+        val response = request(
+            method = "POST",
+            segments = listOf("v1", "client", "check-batches"),
+            body = body,
+            idempotencyKey = idempotencyKey
+        )
+        return GatewayHybridBatchCreated(
+            batchId = response.getString("batch_id").also(::requireUuid),
+            status = response.getString("status"),
+            totalJobs = response.getInt("total_jobs"),
+            replayed = response.optBoolean("replayed", false)
+        )
+    }
+
+    suspend fun getCheckBatch(
+        batchId: String,
+        tenantId: String,
+        includeQueue: Boolean = false
+    ): JSONObject {
+        requireUuid(batchId)
+        requireUuid(tenantId)
+        val segments = mutableListOf("v1", "client", "check-batches", batchId)
+        if (includeQueue) segments += "queue"
+        return request("GET", segments, query = mapOf("tenant_id" to tenantId))
+    }
+
+    suspend fun cancelCheckBatch(
+        batchId: String,
+        tenantId: String,
+        reason: String
+    ): JSONObject {
+        requireUuid(batchId)
+        requireUuid(tenantId)
+        require(reason.length <= 240)
+        return request(
+            "POST",
+            listOf("v1", "client", "check-batches", batchId, "cancel"),
+            query = mapOf("tenant_id" to tenantId),
+            body = JSONObject().put("reason", reason)
+        )
+    }
+
+    suspend fun cancelGatewayWork(batchId: String, gatewayId: String): JSONObject {
+        requireUuid(batchId)
+        requireUuid(gatewayId)
+        return request(
+            "POST",
+            listOf("v1", "client", "check-batches", batchId, "workers", gatewayId, "cancel"),
+            body = JSONObject()
+        )
+    }
+
+    suspend fun moveGatewayWork(
+        batchId: String,
+        sourceGatewayId: String,
+        targetGatewayId: String
+    ): JSONObject {
+        requireUuid(batchId)
+        requireUuid(sourceGatewayId)
+        requireUuid(targetGatewayId)
+        require(sourceGatewayId != targetGatewayId)
+        return request(
+            "POST",
+            listOf("v1", "client", "check-batches", batchId, "workers", sourceGatewayId, "move"),
+            body = JSONObject().put("target_gateway_id", targetGatewayId)
+        )
+    }
+
+    suspend fun latestDeviceResult(tenantId: String, deviceId: String): JSONObject {
+        requireUuid(tenantId)
+        require(deviceId.isNotBlank() && deviceId.length <= 128)
+        return request(
+            "GET",
+            listOf("v1", "client", "devices", deviceId, "latest"),
+            query = mapOf("tenant_id" to tenantId)
+        )
+    }
+
+    suspend fun deviceHistory(
+        tenantId: String,
+        deviceId: String,
+        from: String,
+        to: String
+    ): JSONObject {
+        requireUuid(tenantId)
+        require(deviceId.isNotBlank() && deviceId.length <= 128)
+        require(from.isNotBlank() && to.isNotBlank())
+        return request(
+            "GET",
+            listOf("v1", "client", "devices", deviceId, "history"),
+            query = mapOf("tenant_id" to tenantId, "from" to from, "to" to to)
+        )
+    }
+
+    private suspend fun request(
+        method: String,
+        segments: List<String>,
+        query: Map<String, String> = emptyMap(),
+        body: JSONObject? = null,
+        idempotencyKey: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val token = firebaseIdToken().takeIf(String::isNotBlank)
+            ?: throw IOException("Firebase sign-in is required for Gateway requests")
+        val url = root.newBuilder()
+            .addPathSegments(segments.joinToString("/") { Uri.encode(it) })
+            .apply { query.forEach { (key, value) -> addQueryParameter(key, value) } }
+            .build()
+        val builder = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+        if (!idempotencyKey.isNullOrBlank()) builder.header("Idempotency-Key", idempotencyKey)
+
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(
+                (body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA_TYPE)
+            )
+            else -> throw IllegalArgumentException("Unsupported controller method")
+        }
+
+        http.newCall(builder.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val detail = runCatching { JSONObject(text).optString("error") }
+                    .getOrDefault("")
+                throw IOException(
+                    "Gateway controller returned HTTP ${response.code}" +
+                        if (detail.isBlank()) "" else ": ${detail.take(200)}"
+                )
+            }
+            if (text.isBlank()) JSONObject() else JSONObject(text)
+        }
+    }
+
+    private fun requireUuid(value: String) {
+        require(runCatching { UUID.fromString(value) }.isSuccess) { "Invalid controller ID" }
+    }
+
+    private companion object {
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}
