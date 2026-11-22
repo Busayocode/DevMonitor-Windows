@@ -3006,7 +3006,9 @@ class MainActivity : ComponentActivity() {
                         val inFlight = cancellation.optInt("in_flight_devices")
                         val cooldownSeconds = cancellation.optInt("cooldown_seconds")
                         val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
-                        hybridRemoteSummary = "Gateway cancellation requested.$cooldownLabel Unstarted work was stopped; $inFlight already-sent or uncertain attempt(s) remain protected until safely resolved."
+                        val uncertain = cancellation.optInt("uncertain_attempts")
+                        val uncertainLabel = if (uncertain > 0) " $uncertain uncertain attempt(s) remain protected; their Gateway is quarantined." else ""
+                        hybridRemoteSummary = "Gateway cancellation requested.$cooldownLabel Unstarted work was stopped; $inFlight attempt(s) remain in flight.$uncertainLabel"
                         if (inFlight == 0) {
                             hybridActiveBatchId = null
                             store.setSetting("gateway_hybrid_active_batch_id", "")
@@ -8508,7 +8510,9 @@ class MainActivity : ComponentActivity() {
                                                         val result = api.cancelGatewayWork(batchId, gatewayId)
                                                         val cooldownSeconds = result.optInt("cooldown_seconds")
                                                         val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
-                                                        hybridRemoteSummary = "Gateway stopped: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; ${result.optInt("active_attempts_preserved")} in-flight attempt(s) preserved.$cooldownLabel"
+                                                        val uncertain = result.optInt("uncertain_attempts")
+                                                        val uncertainLabel = if (uncertain > 0) " $uncertain uncertain attempt(s) remain protected; source Gateway quarantined." else ""
+                                                        hybridRemoteSummary = "Gateway stopped: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; ${result.optInt("active_attempts_preserved")} in-flight attempt(s) preserved.$cooldownLabel$uncertainLabel"
                                                         val refreshed = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
                                                         hybridWorkerRows = buildList {
                                                             for (i in 0 until (refreshed?.length() ?: 0)) refreshed?.optJSONObject(i)?.let(::add)
@@ -8586,7 +8590,9 @@ class MainActivity : ComponentActivity() {
                                         val inFlight = result.optInt("in_flight_devices")
                                         val cooldownSeconds = result.optInt("cooldown_seconds")
                                         val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
-                                        hybridRemoteSummary = "Batch cancellation requested.$cooldownLabel $inFlight already-sent or uncertain attempt(s) remain protected."
+                                        val uncertain = result.optInt("uncertain_attempts")
+                                        val uncertainLabel = if (uncertain > 0) " $uncertain uncertain attempt(s) remain protected; their Gateways are quarantined." else ""
+                                        hybridRemoteSummary = "Batch cancellation requested.$cooldownLabel $inFlight attempt(s) remain in flight.$uncertainLabel"
                                         if (inFlight == 0) {
                                             hybridActiveBatchId = null
                                             store.setSetting("gateway_hybrid_active_batch_id", "")
