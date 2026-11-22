@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Validate and deploy Cloudflare controller
+    name: Validate, migrate and deploy Cloudflare controller
     if: github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' && (github.event_name == 'push' || inputs.confirm_production_deploy == 'DEPLOY')
     runs-on: ubuntu-latest
     defaults:
@@ -50,6 +50,14 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+      - name: Apply pending migrations to the existing production D1 database
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: controller/cloudflare/worker
+          command: d1 migrations apply devmonitor-gateway --remote
 
       - name: Deploy the controller to Cloudflare
         uses: cloudflare/wrangler-action@v3
