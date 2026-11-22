@@ -716,7 +716,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Rechecks the opt-in immediately before the irreversible SMS send path. Switching it OFF blocks new claims; it does not pretend to recall an SMS already submitted.
 - [x] Recovered leases are checked against the exact durable local job/attempt and Gateway identity before dispatch.
 - [x] The coordinator requires controller acceptance of SENDING, persists the transaction and response deadline before calling Android SMS, and correlates the attempt-specific Android send callback and 3030 reply.
-- [x] Enforces the agreed two-minute post-reply quiet interval on each Gateway SIM. Device queries use a two-minute response window; Partner queries use a three-minute response window.
+- [x] Keeps same-user work moving immediately after a valid reply; no per-reply quiet pause is imposed on a Gateway SIM. The controller alone enforces the two-minute quiet interval after a requester turn ends. Device queries use a two-minute response window; Partner queries use a three-minute response window.
 - [x] Added unit tests for the default-OFF fresh-lease permission and device/partner response-timeout policy.
 - [ ] No physical 3030 SMS was sent during source validation. Operator opt-in remains a deliberate action on the dedicated Gateway phone.
 
@@ -740,3 +740,10 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Full-app result merge checks exact job identity and a fresh checked_at timestamp before accepting a cached row.
 - [x] Added the same exact-job guard to the reusable Hybrid remote-run coordinator.
 - [ ] Latest Worker type-check/test/dry-run and Full/Gateway Android build/tests are running after these changes.
+
+
+## 50. Same-user Gateway throughput alignment — 22 Nov 2026
+
+- [x] Removed per-reply two-minute delays from the Gateway SIM transaction gate. Multiple device queries within the same requester's turn can proceed without an artificial inter-user pause.
+- [x] Preserved the controller's two-minute inter-user quiet interval after the requester's full turn ends.
+- [x] Preserved the separate four-minute cancellation safety barrier and the original in-flight/late-reply correlation protections.
