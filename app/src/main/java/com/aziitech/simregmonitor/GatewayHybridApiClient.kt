@@ -217,7 +217,10 @@ class GatewayHybridApiClient(
     }
 
     private fun requireUuid(value: String) {
-        require(runCatching { UUID.fromString(value) }.isSuccess) { "Invalid controller ID" }
+        val canonical = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
+        require(canonical.matches(value) && runCatching { UUID.fromString(value) }.isSuccess) {
+            "Invalid controller ID"
+        }
     }
 
     private companion object {
