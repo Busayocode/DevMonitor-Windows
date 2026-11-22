@@ -654,8 +654,8 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-        val hybridSelectedGatewayIds = remember { mutableStateListOf<String>() }
-        var hybridActiveBatchId by remember { mutableStateOf<String?>(null) }
+        val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
+        var hybridActiveBatchId by remember { mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null }) }
         var hybridRemoteSummary by remember { mutableStateOf("") }
         var hybridRemoteCompleted by remember { mutableIntStateOf(0) }
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
@@ -2499,7 +2499,7 @@ class MainActivity : ComponentActivity() {
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
                                 val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
                                 allJobsTerminal = jobs.length() > 0 && (0 until jobs.length()).all { index ->
-                                    jobs.optJSONObject(index)?.optString("state") in setOf("COMPLETED", "FAILED", "CANCELLED", "AMBIGUOUS")
+                                    jobs.optJSONObject(index)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED", "AMBIGUOUS")
                                 }
                                 for (index in 0 until jobs.length()) {
                                     val job = jobs.optJSONObject(index) ?: continue
@@ -2542,7 +2542,7 @@ class MainActivity : ComponentActivity() {
                                                     firstAttemptStatus = records[code]?.firstAttemptStatus
                                                 )
                                             )
-                                            val gatewayId = cached.optString("gateway_id").takeIf(String::isNotBlank) ?: "Gateway"
+                                            val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank) ?: "Gateway"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to "$gatewayId • $checkedAt")
                                             merged.add(code)
                                         }
@@ -8131,7 +8131,7 @@ class MainActivity : ComponentActivity() {
                                         if (deviceIds.isEmpty()) throw IllegalStateException("There are no devices in the current SMS Checker list.")
                                         val grant = api.grantDevices(hybridTenantId, deviceIds)
                                         hybridDevicesGranted = grant.optInt("granted_devices") == deviceIds.size
-                                        hybridSetupMessage = "Authorised $deviceIds.size device IDs for this workspace."
+                                        hybridSetupMessage = "Authorised ${deviceIds.size} device IDs for this workspace."
                                         store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
                                     } catch (failure: Exception) {
                                         hybridSetupMessage = "Device authorisation failed: " + (failure.message ?: "Unknown controller error")
