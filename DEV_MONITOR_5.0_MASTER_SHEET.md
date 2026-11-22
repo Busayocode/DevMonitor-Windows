@@ -643,3 +643,14 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added matching Full-app API client methods. No tenant or device grant is inferred from a local profile ID.
 - [ ] CI type-check/test/dry-run for these route changes is pending.
 - [ ] Tenant creation, membership provisioning and the initial authorized-device grant process are not yet exposed in the app. Existing controller batch submission remains blocked until a tenant and its explicit grants exist.
+
+
+## 43. Tenant onboarding and explicit device grants — 22 Nov 2026
+
+- [x] Added authenticated tenant creation: the signed-in Firebase account becomes the tenant OWNER; the caller cannot assign another user as owner.
+- [x] Added owner/admin-only activation of explicit device grants, limited to 1–500 validated device IDs per request.
+- [x] Added matching Full-app client methods for tenant creation and granting selected devices.
+- [x] Existing batch creation independently rechecks tenant membership and every active device grant; client-side checks are not treated as authority.
+- [ ] Latest Cloudflare Worker type-check/test/build and Android compile/test are pending.
+- [ ] MainActivity Hybrid Mode selection, tenant setup UI, Gateway selection, remote batch launch/polling and merged local/remote results are still not wired. No remote jobs are submitted automatically.
+- [ ] Tenant onboarding endpoint is source-only until the Worker is deployed with the required D1 schema/migration; no live schema or deployment has been changed.
