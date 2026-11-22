@@ -3,3 +3,4 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = "FieldPulsePublic"
 include(":app")
 include(":gateway-app", ":gateway-auth-android", ":gateway-worker-core")
+// Gateway 5.0 integration CI includes Full app, Gateway worker app, and shared modules.
