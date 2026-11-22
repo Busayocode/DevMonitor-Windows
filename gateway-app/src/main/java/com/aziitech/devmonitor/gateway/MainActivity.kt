@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private var controllerUrl by mutableStateOf(defaultControllerUrl)
     private var gatewayDisplayName by mutableStateOf(Build.MODEL.orEmpty().take(80).ifBlank { "DevMonitor Gateway phone" })
     private var gatewayId by mutableStateOf<String?>(null)
+    private var pairingCode by mutableStateOf<String?>(null)
+    private var pairingExpiresAt by mutableStateOf<String?>(null)
     private var busy by mutableStateOf(false)
     private var signedIn by mutableStateOf(false)
     private var workerState by mutableStateOf("STOPPED")
@@ -155,6 +157,8 @@ class MainActivity : ComponentActivity() {
                     controllerUrl = controllerUrl,
                     gatewayDisplayName = gatewayDisplayName,
                     gatewayId = gatewayId,
+                    pairingCode = pairingCode,
+                    pairingExpiresAt = pairingExpiresAt,
                     busy = busy,
                     workerState = workerState,
                     workerMessage = workerMessage,
@@ -186,7 +190,8 @@ class MainActivity : ComponentActivity() {
                     onSignIn = { beginGoogleSignIn() },
                     onVerifyToken = { verifyFirebaseToken() },
                     onTestController = { testControllerConnection() },
-                    onRegisterGateway = { registerGateway() }
+                    onRegisterGateway = { registerGateway() },
+                    onCreatePairingCode = { createGatewayPairingCode() }
                 )
             }
         }
@@ -541,6 +546,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun createGatewayPairingCode() {
+        if (gatewayId == null) {
+            status = "Enroll this phone as a community Gateway before requesting an account claim code."
+            return
+        }
+        lifecycleScope.launch {
+            busy = true
+            pairingCode = null
+            pairingExpiresAt = null
+            status = "Creating a short-lived physical pairing code…"
+            try {
+                val client = GatewayWorkerControllerClient(
+                    baseUrl = controllerUrl,
+                    gatewayTokenProvider = {
+                        withContext(Dispatchers.IO) {
+                            credentialStore.load()?.gatewayToken
+                                ?: throw IllegalStateException("This phone has no saved Gateway credential")
+                        }
+                    }
+                )
+                val pairing = client.createClaimPairing()
+                pairingCode = pairing.code
+                pairingExpiresAt = pairing.expiresAt
+                status = "Pairing code created. Enter it in the signed-in Full DevMonitor app or scan the QR. It expires in five minutes and can be used once."
+            } catch (error: Exception) {
+                status = "Could not create pairing code: " + (error.localizedMessage ?: "Unknown error")
+            } finally {
+                busy = false
+            }
+        }
+    }
     private fun registerGateway() {
         val baseUrl = controllerUrl.trim()
         val displayName = gatewayDisplayName.trim()
