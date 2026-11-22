@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - devmonitor-source-archive
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -30,7 +32,7 @@ jobs:
       - name: Checkout Android/Gateway integration source
         uses: actions/checkout@v4
         with:
-          ref: devmonitor-5.0-integration-work
+          ref: devmonitor-four-app-v354-preserved-work
           path: source-integration
           fetch-depth: 1
 
@@ -55,13 +57,19 @@ jobs:
           $v353Dest = Join-Path $root ("Android/" + $v353.Name)
           if (-not (Test-Path $v353Dest)) { Copy-Item $v353.FullName $v353Dest }
 
-          $pc = Get-ChildItem "source-pc" -File -Filter "DevMonitor-PC-v340*.zip" | Select-Object -First 1
-          if (-not $pc) { throw "Confirmed PC v340 source ZIP was not found." }
-          $pcDest = Join-Path $root ("PC/" + $pc.Name)
-          if (-not (Test-Path $pcDest)) { Copy-Item $pc.FullName $pcDest }
+          $pcFiles = @(Get-ChildItem "source-pc" -File -Filter "DevMonitor-PC-v*.zip" | Sort-Object Name)
+          if ($pcFiles.Count -eq 0) { throw "No versioned PC source ZIP was found." }
+          foreach ($pc in $pcFiles) {
+            $pcDest = Join-Path $root ("PC/" + $pc.Name)
+            if (-not (Test-Path $pcDest)) { Copy-Item $pc.FullName $pcDest }
+          }
 
           $integrationCommit = (git -C source-integration rev-parse HEAD).Trim()
           $shortCommit = $integrationCommit.Substring(0,12)
+          $appGradle = Get-Content "source-integration/app/build.gradle.kts" -Raw
+          $versionMatch = [regex]::Match($appGradle, "versionCode\\s*=\\s*(\\d+)")
+          if (-not $versionMatch.Success) { throw "Could not read Android versionCode from app/build.gradle.kts." }
+          $appVersion = $versionMatch.Groups[1].Value
 
           function New-SourceZip([string]$name, [string[]]$paths, [string]$folder, [string]$settingsOverride = "") {
             $destination = Join-Path $root ($folder + "/" + $name)
@@ -84,8 +92,8 @@ jobs:
             return $name
           }
 
-          $fullProject = "DevMonitor-An-v354-Full-Hybrid-Project-$shortCommit-SOURCE.zip"
-          $fullMedia = "DevMonitor-An-v354-Full-Media-$shortCommit-SOURCE.zip"
+          $fullProject = "DevMonitor-An-v$appVersion-Full-Hybrid-Project-$shortCommit-SOURCE.zip"
+          $fullMedia = "DevMonitor-An-v$appVersion-Full-Media-$shortCommit-SOURCE.zip"
           $gatewayWorker = "DevMonitor-Gateway-Worker-v5.0-$shortCommit-SOURCE.zip"
           $controller = "DevMonitor-Gateway-Controller-v5.0-$shortCommit-SOURCE.zip"
 
@@ -150,11 +158,11 @@ jobs:
           $pcCommit = (git -C source-pc rev-parse HEAD).Trim()
           $records = @(
             [pscustomobject]@{ file=$v353.Name; path="Android/$($v353.Name)"; platform="Android Full"; source_ref="devmonitor-v353-source-baseline"; source_commit=$v353Commit; validation="protected v353 source ZIP; baseline only" },
-            [pscustomobject]@{ file=$fullProject; path="Android/$fullProject"; platform="Android Full"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required" },
+            [pscustomobject]@{ file=$fullProject; path="Android/$fullProject"; platform="Android Full"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required" },
             [pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" },
             [pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" },
             [pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" },
-            [pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="PC v340 source ZIP recovered; Gateway client integration not yet release-verified" }
+            foreach ($pc in $pcFiles) { [pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Versioned PC source ZIP preserved; Gateway client integration not yet release-verified" } }
           )
           $manifest = foreach ($item in $records) {
             $filePath = Join-Path $root $item.path
