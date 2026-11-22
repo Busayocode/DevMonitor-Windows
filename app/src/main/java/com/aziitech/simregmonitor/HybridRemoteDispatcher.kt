@@ -29,7 +29,8 @@ class HybridRemoteDispatcher(
         tenantId: String,
         deviceIds: List<String>,
         queryProfile: (String) -> String,
-        appVersion: String
+        appVersion: String,
+        selectedGatewayIds: Set<String>? = null
     ): HybridRemoteDispatchResult {
         val devices = deviceIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(devices.isNotEmpty()) { "No devices were supplied for Hybrid dispatch" }
@@ -41,6 +42,7 @@ class HybridRemoteDispatcher(
                     val row = gatewayRows.optJSONObject(index) ?: continue
                     if (!isReady(row)) continue
                     val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
+                    if (selectedGatewayIds != null && id !in selectedGatewayIds) continue
                     add(
                         HybridWorker(
                             id = id,
