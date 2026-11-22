@@ -787,3 +787,16 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] The absolute expiry survives worker process recreation; new transactions remain blocked until the expiry, while the ordinary post-reply quiet period remains zero.
 - [x] Added regression tests for four-minute expiry, process restart persistence, unassigned late replies, pre-send cancellation and uncertain-send quarantine.
 - [ ] Latest CI must confirm the new cancellation tests and controller cooldown changes.
+
+
+## 49. Shared cancellation safety cooldown — 22 Nov 2026
+
+- [x] Added a controller-wide four-minute cancellation safety deadline for cancellation of an already-sent SMS attempt.
+- [x] The single-attempt Gateway cancel endpoint persists the deadline with the cancellation record and extends the shared dispatch quiet-until state.
+- [x] Full Hybrid batch cancellation and per-Gateway stop-with-in-flight-work also extend the same shared deadline. Repeated cancellation requests do not keep restarting the timer.
+- [x] The requester-turn scheduler now preserves the longer of the existing shared cancellation deadline and the normal two-minute inter-user quiet period. Work within the same user's active turn can continue; the next requester cannot start before the shared deadline.
+- [x] The Gateway's durable local SMS gate retains the original in-flight transaction and correlates its delayed reply. After that reply is submitted, the local channel remains in Cooldown until the controller-issued deadline.
+- [x] Gateway recovery/status surfaces show a visible Cooldown countdown while still listening for the original reply; no new SMS is sent during the safety window.
+- [x] Updated unit tests to verify that cancellation does not discard the original reply and that the four-minute deadline survives until it expires.
+- [ ] Re-run and inspect Android/Hybrid and Cloudflare CI after these latest changes. The source is not yet marked build-verified.
+- [ ] No live SMS, Worker deployment, D1 migration or production merge was performed.
