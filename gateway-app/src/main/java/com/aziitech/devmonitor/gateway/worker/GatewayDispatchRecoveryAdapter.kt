@@ -194,11 +194,16 @@ class GatewayDispatchRecoveryAdapter {
                 }
             }
 
+            val cancellationCooldown = channel.cancellationCooldownUntil?.takeIf { now.isBefore(it) }
             return GatewayRecoveryResult(
                 GatewayRecoveryStatus.RESUME_WAITING_FOR_REPLY,
-                "Controller and durable Android state agree. Resume reply intake only; do not resend.",
+                if (cancellationCooldown != null)
+                    "Original reply intake remains active during the shared four-minute cancellation Cooldown."
+                else
+                    "Controller and durable Android state agree. Resume reply intake only; do not resend.",
                 server.jobId,
-                server.attemptId
+                server.attemptId,
+                cancellationCooldown
             )
         }
 
