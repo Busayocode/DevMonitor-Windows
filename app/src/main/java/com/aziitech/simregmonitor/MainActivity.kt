@@ -8524,7 +8524,33 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { showHybridWorkerManager = false }) { Text("Close") }
+                    Row {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    hybridWorkerActionBusy = true
+                                    try {
+                                        val batchId = hybridActiveBatchId ?: return@launch
+                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                        val result = api.cancelCheckBatch(batchId, hybridTenantId, "Operator cancelled saved Hybrid batch")
+                                        val inFlight = result.optInt("in_flight_devices")
+                                        hybridRemoteSummary = "Batch cancellation requested. $inFlight already-sent or uncertain attempt(s) remain protected."
+                                        if (inFlight == 0) {
+                                            hybridActiveBatchId = null
+                                            store.setSetting("gateway_hybrid_active_batch_id", "")
+                                        }
+                                        showHybridWorkerManager = false
+                                    } catch (failure: Exception) {
+                                        hybridRemoteSummary = "Batch cancellation was not confirmed: ${failure.message ?: "controller unavailable"}"
+                                    } finally {
+                                        hybridWorkerActionBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !hybridWorkerActionBusy && !hybridActiveBatchId.isNullOrBlank()
+                        ) { Text("Cancel entire batch", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { showHybridWorkerManager = false }) { Text("Close") }
+                    }
                 },
                 dismissButton = {
                     TextButton(
