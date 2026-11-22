@@ -52,6 +52,12 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $root = (Resolve-Path "archive-repo").Path
+          $oldManifestPath = Join-Path $root "Manifests/source-archive-index.json"
+          $oldManifest = @()
+          if (Test-Path $oldManifestPath) {
+            $parsedOld = Get-Content $oldManifestPath -Raw | ConvertFrom-Json
+            if ($null -ne $parsedOld) { $oldManifest = @($parsedOld) }
+          }
           foreach ($dir in @("Android", "PC", "Gateway", "Manifests")) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $dir) | Out-Null
           }
@@ -167,6 +173,37 @@ jobs:
           $pcSnapshot = "DevMonitor-PC-v$pcAppVersion-Source-$shortCommit-SOURCE.zip"
           $null = New-SourceZip $pcSnapshot @("pc/dmpc") "PC"
 
+          # Retain the newest 15 ZIP snapshots per product variant. Companion
+          # Full project/media and Worker/Controller packages are pruned by
+          # their own variant streams; the immutable v353 baseline is exempt.
+          $variantPatterns = [ordered]@{
+            "Android-Full-Project" = "DevMonitor-An-v*-Full-Hybrid-Project-*-SOURCE.zip"
+            "Android-Full-Media" = "DevMonitor-An-v*-Full-Media-*-SOURCE.zip"
+            "Gateway-Worker" = "DevMonitor-Gateway-Worker-v*-SOURCE.zip"
+            "Gateway-Controller" = "DevMonitor-Gateway-Controller-v*-SOURCE.zip"
+            "Gateway-Edition" = "DevMonitor-Gateway-Edition-v*-SOURCE.zip"
+            "Windows-PC" = "DevMonitor-PC-v*-Source-*-SOURCE.zip"
+          }
+          $deletedArchivePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+          foreach ($variant in $variantPatterns.Keys) {
+            $files = @(Get-ChildItem $root -Recurse -File -Filter $variantPatterns[$variant] |
+              Sort-Object LastWriteTimeUtc -Descending, Name -Descending)
+            if ($files.Count -gt 15) {
+              foreach ($obsolete in $files | Select-Object -Skip 15) {
+                $relativePath = $obsolete.FullName.Substring($root.Length + 1).Replace("\", "/")
+                Write-Host "Retention: deleting obsolete $variant ZIP $relativePath"
+                Remove-Item -LiteralPath $obsolete.FullName -Force
+                $null = $deletedArchivePaths.Add($relativePath)
+              }
+            }
+          }
+          # Retain the original v353 baseline and legacy PC version ZIPs as
+          # historical recovery points; only commit-linked snapshots rotate.
+          $oldManifest = @($oldManifest | Where-Object {
+            (Test-Path -LiteralPath (Join-Path $root $_.path)) -and
+            -not $deletedArchivePaths.Contains($_.path)
+          })
+
           $v353Commit = (git -C source-v353 rev-parse HEAD).Trim()
           $pcCommit = (git -C source-pc rev-parse HEAD).Trim()
           $records = [System.Collections.Generic.List[object]]::new()
@@ -179,11 +216,15 @@ jobs:
           foreach ($pc in $pcFiles) {
             $records.Add([pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC history"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Historical versioned PC source ZIP preserved" })
           }
-          $manifest = foreach ($item in $records) {
+          $manifestByPath = @{}
+          foreach ($item in $oldManifest) { $manifestByPath[$item.path] = $item }
+          foreach ($item in $records) {
             $filePath = Join-Path $root $item.path
             $hash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash
-            [pscustomobject]@{ file=$item.file; path=$item.path; platform=$item.platform; source_ref=$item.source_ref; source_commit=$item.source_commit; sha256=$hash; validation=$item.validation; archived_utc=(Get-Date).ToUniversalTime().ToString("o") }
+            $manifestByPath[$item.path] = [pscustomobject]@{ file=$item.file; path=$item.path; platform=$item.platform; source_ref=$item.source_ref; source_commit=$item.source_commit; sha256=$hash; validation=$item.validation; archived_utc=(Get-Date).ToUniversalTime().ToString("o") }
           }
+          $manifest = $manifestByPath.Values | Sort-Object path
+
           $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root "Manifests/source-archive-index.json") -Encoding utf8
           @"
           # Source archive index
