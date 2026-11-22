@@ -1,11 +1,10 @@
 import { replyTimeoutSeconds } from "./safety";
-import { INTER_USER_COOLDOWN_MS, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
+import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
 type R = Record<string, any>;
 const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const now = () => new Date().toISOString();
-const CANCELLATION_SAFETY_COOLDOWN_MS = 4 * 60 * 1000;
 const uid = () => crypto.randomUUID();
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,"0")).join("");
 const digest = async (s:string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,"0")).join("");
@@ -46,7 +45,7 @@ async function advanceRequesterTurn(db:D1Database){
   const remaining=await first(db,"SELECT count(*) n FROM dm_check_jobs WHERE requested_by_user_id=? AND state IN('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY')",state.active_user_id);
   if((remaining?.n||0)>0)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null};
   const minimumUntil=new Date(Date.now()+INTER_USER_COOLDOWN_MS).toISOString();
-  const until=state?.quiet_until&&Date.parse(state.quiet_until)>Date.parse(minimumUntil)?state.quiet_until:minimumUntil;
+  const until=laterIsoDeadline(state?.quiet_until,minimumUntil);
   await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=NULL,last_user_id=?,quiet_until=?,updated_at=? WHERE singleton_id=1 AND active_user_id=?",state.active_user_id,until,n,state.active_user_id);
   state=await first(db,"SELECT active_user_id,last_user_id,quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1");
   if(state?.active_user_id)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null};
