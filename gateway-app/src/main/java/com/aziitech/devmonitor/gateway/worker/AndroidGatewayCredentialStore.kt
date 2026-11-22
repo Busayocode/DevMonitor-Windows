@@ -69,7 +69,8 @@ class AndroidGatewayCredentialStore(context: Context) {
             return String(cipher.doFinal(packed.copyOfRange(IV_BYTES, packed.size)), Charsets.UTF_8)
                 .also { require(it.matches(Regex("^[0-9a-f]{64}$"))) }
         }
-        val bytes = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
         val value = bytes.joinToString("") { "%02x".format(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
