@@ -2,6 +2,15 @@ export type QualityOutcome = "VALID" | "INVALID";
 
 export const INTER_USER_COOLDOWN_MS = 120_000;
 
+export interface QualityPolicyEnv {
+  GATEWAY_QUALITY_SAMPLE_SIZE?: string;
+  GATEWAY_QUALITY_INVALID_THRESHOLD?: string;
+  GATEWAY_PEER_SAMPLE_MINIMUM?: string;
+  GATEWAY_PEER_SUCCESS_RATE_MINIMUM?: string;
+  GATEWAY_QUALITY_SUSPENSION_MS?: string;
+  GATEWAY_QUALITY_RECOVERY_SUCCESSES?: string;
+}
+
 export interface QualityPolicy {
   sampleSize: number;
   invalidThreshold: number;
@@ -26,7 +35,7 @@ function boundedInteger(value: string | undefined, fallback: number, minimum: nu
 }
 
 /** Environment overrides are optional; conservative defaults are safe for first deployment. */
-export function qualityPolicyFromEnv(env: Record<string, string | undefined>): QualityPolicy {
+export function qualityPolicyFromEnv(env: QualityPolicyEnv = {}): QualityPolicy {
   const sampleSize = boundedInteger(env.GATEWAY_QUALITY_SAMPLE_SIZE, DEFAULT_QUALITY_POLICY.sampleSize, 3, 50);
   return {
     sampleSize,
