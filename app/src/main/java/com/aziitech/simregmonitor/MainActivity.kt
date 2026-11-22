@@ -661,6 +661,12 @@ class MainActivity : ComponentActivity() {
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
         var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var showHybridCacheDialog by remember { mutableStateOf(false) }
+        var hybridCacheDeviceCode by remember { mutableStateOf<String?>(null) }
+        var hybridCacheLatest by remember { mutableStateOf<JSONObject?>(null) }
+        var hybridCacheHistory by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var hybridCacheLoading by remember { mutableStateOf(false) }
+        var hybridCacheMessage by remember { mutableStateOf("") }
         LaunchedEffect(codes) {
             hybridRemoteProvenance = codes.mapNotNull { code ->
                 store.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
@@ -2851,6 +2857,41 @@ class MainActivity : ComponentActivity() {
                 pendingSmsRunCodes = null
                 pendingSmsRunRetryOnly = false
                 beginRun(pending, retryOnly)
+            }
+        }
+
+        fun openGatewayCache(deviceCode: String) {
+            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
+            hybridCacheDeviceCode = canonicalDeviceCode(deviceCode)
+            hybridCacheLatest = null
+            hybridCacheHistory = emptyList()
+            hybridCacheMessage = ""
+            showHybridCacheDialog = true
+            scope.launch {
+                hybridCacheLoading = true
+                try {
+                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    val today = java.time.LocalDate.now()
+                    val from = today.minusDays(30).toString()
+                    val to = today.toString()
+                    hybridCacheLatest = runCatching {
+                        api.latestDeviceResult(hybridTenantId, canonicalDeviceCode(deviceCode))
+                    }.getOrNull()
+                    val history = api.deviceHistory(hybridTenantId, canonicalDeviceCode(deviceCode), from, to)
+                    val rows = history.optJSONArray("results")
+                    hybridCacheHistory = buildList {
+                        for (index in 0 until (rows?.length() ?: 0)) rows?.optJSONObject(index)?.let(::add)
+                    }
+                    hybridCacheMessage = if (hybridCacheLatest == null && hybridCacheHistory.isEmpty()) {
+                        "No shared Gateway cache is available for this device."
+                    } else {
+                        "Read-only shared cache. Cached values are not substituted for a fresh SMS result."
+                    }
+                } catch (failure: Exception) {
+                    hybridCacheMessage = "Shared cache could not be loaded: " + (failure.message ?: "controller unavailable")
+                } finally {
+                    hybridCacheLoading = false
+                }
             }
         }
 
@@ -7143,6 +7184,12 @@ class MainActivity : ComponentActivity() {
                                                     enabled = !running
                                                 ) { Text("History", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
                                             }
+                                            if (hybridMode && hybridTenantId.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = { openGatewayCache(code) },
+                                                    enabled = !running
+                                                ) { Text("Gateway cache", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold) }
+                                            }
                                             if (flag != null) {
                                                 AssistChip(onClick = { showFlags = true }, label = { Text(flag.severity) })
                                             }
@@ -8574,6 +8621,59 @@ class MainActivity : ComponentActivity() {
                         enabled = !hybridWorkerActionBusy
                     ) { Text("Refresh") }
                 }
+            )
+        }
+
+        if (showHybridCacheDialog) {
+            val latest = hybridCacheLatest
+            val values = latest?.optJSONObject("values_json")
+            val checkedAt = latest?.optString("checked_at").orEmpty()
+            val cacheFresh = checkedAt.take(10) == java.time.LocalDate.now().toString()
+            AlertDialog(
+                onDismissRequest = { if (!hybridCacheLoading) showHybridCacheDialog = false },
+                title = { Text("Shared Gateway cache • ${hybridCacheDeviceCode.orEmpty()}") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            if (latest == null) "NO LATEST CACHE" else if (cacheFresh) "CACHED • CHECKED TODAY" else "STALE CACHED RESULT",
+                            color = if (latest != null && cacheFresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (latest != null && values != null) {
+                            Text("Business date: ${latest.optString("business_date")}")
+                            Text("Checked: $checkedAt")
+                            Text("Received: ${latest.optString("received_at")}")
+                            Text("Source Gateway: ${latest.optString("gateway_id")}")
+                            Text("Today ${values.optString("todaySimRegCount", "—")} • MTD ${values.optString("mtdSimRegCount", "—")}")
+                            Text("Active ${values.optString("active", "—")} • Bar48 ${values.optString("bar48", "—")} • Bar96 ${values.optString("bar96", "—")}")
+                            Text("Duplicates ${values.optString("duplicates", "—")} • Target ${values.optString("monthlyTarget", "—")}")
+                        } else if (latest != null) {
+                            Text("The latest cache record did not contain a readable values object.")
+                        }
+                        if (hybridCacheLoading) Text("Loading shared cache…")
+                        if (hybridCacheMessage.isNotBlank()) Text(hybridCacheMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Recent shared history (30 days)", fontWeight = FontWeight.Bold)
+                        if (hybridCacheHistory.isEmpty()) {
+                            Text("No historical cache rows were returned.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            hybridCacheHistory.forEach { row ->
+                                val rowValues = row.optJSONObject("values_json")
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(row.optString("business_date") + " • " + row.optString("checked_at"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "Today ${rowValues?.optString("todaySimRegCount", "—")} • MTD ${rowValues?.optString("mtdSimRegCount", "—")} • Bar48 ${rowValues?.optString("bar48", "—")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showHybridCacheDialog = false }) { Text("Close") } }
             )
         }
 
