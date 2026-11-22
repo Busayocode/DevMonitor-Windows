@@ -252,6 +252,8 @@ CREATE TABLE IF NOT EXISTS dm_gateway_dispatch_state (
   last_user_id TEXT REFERENCES dm_users(id),
   turn_started_at TEXT,
   quiet_until TEXT,
+  priority_user_id TEXT REFERENCES dm_users(id),
+  priority_gateway_id TEXT REFERENCES dm_gateways(id),
   updated_at TEXT NOT NULL
 );
 INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at)
