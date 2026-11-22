@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: devmonitor-source-archive
+  cancel-in-progress: false
+
 jobs:
   archive:
     runs-on: windows-latest
@@ -156,14 +160,15 @@ jobs:
 
           $v353Commit = (git -C source-v353 rev-parse HEAD).Trim()
           $pcCommit = (git -C source-pc rev-parse HEAD).Trim()
-          $records = @(
-            [pscustomobject]@{ file=$v353.Name; path="Android/$($v353.Name)"; platform="Android Full"; source_ref="devmonitor-v353-source-baseline"; source_commit=$v353Commit; validation="protected v353 source ZIP; baseline only" },
-            [pscustomobject]@{ file=$fullProject; path="Android/$fullProject"; platform="Android Full"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required" },
-            [pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" },
-            [pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" },
-            [pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" },
-            foreach ($pc in $pcFiles) { [pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Versioned PC source ZIP preserved; Gateway client integration not yet release-verified" } }
-          )
+          $records = [System.Collections.Generic.List[object]]::new()
+          $records.Add([pscustomobject]@{ file=$v353.Name; path="Android/$($v353.Name)"; platform="Android Full"; source_ref="devmonitor-v353-source-baseline"; source_commit=$v353Commit; validation="protected v353 source ZIP; baseline only" })
+          $records.Add([pscustomobject]@{ file=$fullProject; path="Android/$fullProject"; platform="Android Full"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required" })
+          $records.Add([pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" })
+          $records.Add([pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" })
+          $records.Add([pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" })
+          foreach ($pc in $pcFiles) {
+            $records.Add([pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Versioned PC source ZIP preserved; Gateway client integration not yet release-verified" })
+          }
           $manifest = foreach ($item in $records) {
             $filePath = Join-Path $root $item.path
             $hash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash
