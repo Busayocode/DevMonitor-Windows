@@ -2847,6 +2847,99 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun recoverHybridBatch() {
+            val batchId = hybridActiveBatchId ?: return
+            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
+            scope.launch {
+                hybridWorkerActionBusy = true
+                try {
+                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    val snapshot = api.getCheckBatch(batchId, hybridTenantId)
+                    val jobs = snapshot.optJSONArray("jobs")
+                        ?: throw IllegalStateException("The controller did not return the saved batch jobs.")
+                    val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
+                    var completed = 0
+                    var pending = 0
+                    var ambiguous = false
+                    for (index in 0 until jobs.length()) {
+                        val job = jobs.optJSONObject(index) ?: continue
+                        val code = canonicalDeviceCode(job.optString("canonical_device_id"))
+                        when (job.optString("state")) {
+                            "COMPLETED" -> {
+                                val cached = runCatching { api.latestDeviceResult(hybridTenantId, code) }.getOrNull()
+                                val values = cached?.optJSONObject("values_json")
+                                val checkedAt = cached?.optString("checked_at").orEmpty()
+                                val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
+                                val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
+                                if (values != null && batchStart != null && resultTime != null && resultTime >= batchStart) {
+                                    val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
+                                    val result = SimRegResult(
+                                        code, QueryType.from(code), receivedAt,
+                                        values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
+                                        values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
+                                        values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
+                                        values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
+                                        values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
+                                        values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
+                                        values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                        AttemptStatus.SUCCESS, values.toString()
+                                    )
+                                    updateRecord(code, QueryRecord(
+                                        code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                        1, 1, AttemptStatus.SUCCESS, result,
+                                        firstAttemptStatus = records[code]?.firstAttemptStatus
+                                    ))
+                                    val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
+                                    hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
+                                    store.setSetting("gateway_hybrid_result_source:$code", source)
+                                    completed++
+                                } else {
+                                    updateRecord(code, QueryRecord(
+                                        code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                        0, status = AttemptStatus.UNRECOGNIZED,
+                                        error = "The saved batch has no verifiably fresh result. Older cached values were not substituted."
+                                    ))
+                                }
+                            }
+                            "FAILED", "CANCELLED", "AMBIGUOUS" -> {
+                                val state = job.optString("state")
+                                if (state == "AMBIGUOUS") ambiguous = true
+                                updateRecord(code, QueryRecord(
+                                    code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                    0, status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT,
+                                    error = if (state == "AMBIGUOUS") "Gateway attempt remains ambiguous; no cached result was treated as fresh."
+                                        else if (state == "CANCELLED") "Gateway work was cancelled before a fresh result was received."
+                                        else "Gateway worker did not complete this check."
+                                ))
+                            }
+                            else -> pending++
+                        }
+                    }
+                    checkerStore.addHistory(records)
+                    persist()
+                    hybridRemoteCompleted = completed
+                    hybridRemoteTotal = jobs.length()
+                    hybridRemoteSummary = "Recovered Gateway batch • Fresh results $completed • Pending $pending" +
+                        if (ambiguous) " • Operator review required for ambiguous work" else ""
+                    val queue = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
+                    hybridWorkerRows = buildList {
+                        for (i in 0 until (queue?.length() ?: 0)) queue?.optJSONObject(i)?.let(::add)
+                    }
+                    val allTerminal = (0 until jobs.length()).all { i ->
+                        jobs.optJSONObject(i)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED")
+                    }
+                    if (allTerminal) {
+                        hybridActiveBatchId = null
+                        store.setSetting("gateway_hybrid_active_batch_id", "")
+                    }
+                } catch (failure: Exception) {
+                    hybridRemoteSummary = "Saved Gateway batch could not be recovered: " + (failure.message ?: "controller unavailable")
+                } finally {
+                    hybridWorkerActionBusy = false
+                }
+            }
+        }
+
         fun stopRun() {
             val batchToCancel = hybridActiveBatchId
             if (!batchToCancel.isNullOrBlank() && hybridMode && hybridTenantId.isNotBlank()) {
@@ -6750,6 +6843,13 @@ class MainActivity : ComponentActivity() {
                                     Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 } else if (hybridMode && !hybridActiveBatchId.isNullOrBlank() && !running) {
                                     Text("Saved Gateway operation ${hybridActiveBatchId!!.take(8)} is awaiting status reconciliation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                if (hybridMode && !hybridActiveBatchId.isNullOrBlank() && !running) {
+                                    DevMonitorOutlinedButton(
+                                        onClick = { recoverHybridBatch() },
+                                        enabled = !hybridWorkerActionBusy,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text(if (hybridWorkerActionBusy) "Recovering Gateway results…" else "Recover saved Gateway results") }
                                 }
                                 if (hybridMode && !hybridActiveBatchId.isNullOrBlank()) {
                                     DevMonitorOutlinedButton(
