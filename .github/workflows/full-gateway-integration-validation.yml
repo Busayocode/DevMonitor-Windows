@@ -38,7 +38,7 @@ jobs:
             :gateway-app:assembleDebug \
             :gateway-app:testDebugUnitTest \
             :gateway-auth-android:testDebugUnitTest \
-            :gateway-worker-core:test \\
+            :gateway-worker-core:test \
             :hybrid-core:test
       - name: Upload un-signed debug APKs
         uses: actions/upload-artifact@v4
