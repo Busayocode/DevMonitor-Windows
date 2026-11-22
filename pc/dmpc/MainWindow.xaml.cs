@@ -23,6 +23,9 @@ public partial class MainWindow : Window
     private GoogleFirebaseTokenProvider? _gatewayTokens;
     private DispatcherTimer? _gatewayPollTimer;
     private string? _gatewayBatchId;
+    private TextBlock? _gatewayStatusText;
+    private TextBlock? _gatewayBatchStatusText;
+    private DataGrid? _gatewayJobsGrid;
     private sealed record GatewayTenantChoice(string Id, string Name, string Role);
     private sealed record GatewayChoice(string Id, string Name, string Health, string Quality, bool Ready);
     private sealed class GatewayDeviceSelection
@@ -1431,7 +1434,6 @@ public partial class MainWindow : Window
 
     private UIElement GatewayPage()
     {
-        _gatewayPollTimer?.Stop();
         var controllerUrl = new TextBox { Text = _db.GetSetting("gateway_pc_controller_url") ?? "https://devmonitor-windows.isaiahoyegun.workers.dev" };
         var googleClientId = new TextBox { Text = _db.GetSetting("gateway_pc_google_desktop_client_id") ?? "" };
         var tenantName = new TextBox { Text = "DevMonitor PC Workspace", Width = 240 };
@@ -1439,10 +1441,13 @@ public partial class MainWindow : Window
         var gateways = new ComboBox { MinWidth = 300, Height = 36, DisplayMemberPath = "Name" };
         var status = new TextBlock { Text = _gatewayClient is null ? "Not connected. Your PC features continue to work offline." : "Gateway connection is ready.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10), Foreground = Brushes.DimGray };
         var batchStatus = new TextBlock { Text = _gatewayBatchId is null ? "No active Gateway batch." : "Batch: " + _gatewayBatchId, Margin = new Thickness(0, 6, 0, 8), FontWeight = FontWeights.SemiBold };
+        _gatewayStatusText = status;
+        _gatewayBatchStatusText = batchStatus;
         var deviceRows = _db.MyDevices().Distinct(StringComparer.OrdinalIgnoreCase).Select(id =>
             new GatewayDeviceSelection { Selected = false, DeviceId = id, QueryProfile = id.StartsWith("GLO-DD-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("GLO-FD-", StringComparison.OrdinalIgnoreCase) ? "PARTNER" : "STANDARD" }).ToList();
         var deviceGrid = new DataGrid { ItemsSource = deviceRows, AutoGenerateColumns = true, IsReadOnly = false, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
         var jobsGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
+        _gatewayJobsGrid = jobsGrid;
         var root = new StackPanel();
 
         void SetStatus(string message, bool error = false)
@@ -1683,6 +1688,13 @@ public partial class MainWindow : Window
             batchStatus, jobsGrid), Brushes.CadetBlue));
         if (deviceRows.Count == 0)
             SetStatus("No PC device list is saved yet. Import or sync the device list first, then return here.");
+        if (!string.IsNullOrWhiteSpace(_gatewayBatchId) && _gatewayClient is not null)
+        {
+            _gatewayPollTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _gatewayPollTimer.Tick -= GatewayPollTimer_Tick;
+            _gatewayPollTimer.Tick += GatewayPollTimer_Tick;
+            _gatewayPollTimer.Start();
+        }
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
     }
 
@@ -1696,8 +1708,22 @@ public partial class MainWindow : Window
             using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenantId);
             if (!doc.RootElement.TryGetProperty("batch", out var batch) || !batch.TryGetProperty("status", out var state)) return;
             var status = state.GetString() ?? "";
+            _gatewayBatchStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch {_gatewayBatchId} • {status}");
+            if (doc.RootElement.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array && _gatewayJobsGrid is not null)
+            {
+                var rows = jobs.EnumerateArray().Select(job => new
+                {
+                    Device = job.TryGetProperty("canonical_device_id", out var d) ? d.GetString() ?? "" : "",
+                    Query = job.TryGetProperty("query_profile", out var q) ? q.GetString() ?? "" : "",
+                    State = job.TryGetProperty("state", out var s) ? s.GetString() ?? "" : "",
+                    Attempts = job.TryGetProperty("attempt_count", out var a) ? a.ToString() : ""
+                }).ToList();
+                _gatewayJobsGrid.ItemsSource = rows;
+                var completed = rows.Count(x => x.State == "COMPLETED");
+                var failed = rows.Count(x => x.State == "FAILED");
+                _gatewayStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active.");
+            }
             if (status is "COMPLETED" or "PARTIAL" or "FAILED" or "CANCELLED") _gatewayPollTimer?.Stop();
-            if (_page == "Gateway") Render("Gateway", false);
         }
         catch (Exception ex) { StatusText.Text = "Gateway reconnecting: " + ex.Message; }
     }
