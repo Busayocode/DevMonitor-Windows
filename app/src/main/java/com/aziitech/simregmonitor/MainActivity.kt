@@ -2834,6 +2834,23 @@ class MainActivity : ComponentActivity() {
         }
 
         fun stopRun() {
+            val batchToCancel = hybridActiveBatchId
+            if (!batchToCancel.isNullOrBlank() && hybridMode && hybridTenantId.isNotBlank()) {
+                val controllerUrl = hybridControllerUrl
+                val tenantId = hybridTenantId
+                scope.launch {
+                    try {
+                        val api = createGatewayHybridApiClient(controllerUrl)
+                        api.cancelCheckBatch(batchToCancel, tenantId, "Operator cancelled the combined Hybrid operation")
+                        hybridRemoteSummary = "Gateway cancellation requested. Unstarted work was stopped; already-sent SMS attempts remain protected until their original replies or deadlines resolve."
+                        hybridActiveBatchId = null
+                        store.setSetting("gateway_hybrid_active_batch_id", "")
+                    } catch (failure: Exception) {
+                        hybridRemoteSummary = "Gateway cancellation was not confirmed. The remote batch remains protected; reconnect to reconcile it."
+                        message = hybridRemoteSummary
+                    }
+                }
+            }
             if (running) {
                 val cancelledAt = System.currentTimeMillis()
                 cooldownUntil = cancelledAt + 4L * 60L * 1000L
@@ -6738,7 +6755,10 @@ class MainActivity : ComponentActivity() {
                                     AuroraBlue
                                 ) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Processing ${currentIndex + 1} / $runTotal", fontWeight = FontWeight.Bold)
+                                        Text("Processing ${(currentIndex + 1 + hybridRemoteCompleted).coerceAtMost(runTotal)} / $runTotal", fontWeight = FontWeight.Bold)
+                                        if (hybridMode && hybridRemoteTotal > 0) {
+                                            Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                        }
                                         Text(waitingCode ?: "")
                                         if (pendingRecheckCodes.isNotEmpty()) {
                                             Text("Queued Rechecks: ${pendingRecheckCodes.size}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
@@ -6946,6 +6966,9 @@ class MainActivity : ComponentActivity() {
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                                 if (selectedTab != 6) AssistChip(onClick = {}, label = { Text(ownershipLabel) }, enabled = false)
                                                 Text(statusLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                            hybridRemoteProvenance[code]?.let { provenance ->
+                                                Text("GATEWAY RESULT • $provenance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
