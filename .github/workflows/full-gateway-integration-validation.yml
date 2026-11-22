@@ -68,14 +68,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEV_APK="app/build/outputs/apk/release/app-release.apk"
-          GATEWAY_APK="gateway-app/build/outputs/apk/release/gateway-app-release.apk"
-          test -s "$DEV_APK"
-          test -s "$GATEWAY_APK"
+          shopt -s nullglob
+          DEV_APKS=(app/build/outputs/apk/release/*.apk)
+          GATEWAY_APKS=(gateway-app/build/outputs/apk/release/*.apk)
+          test "${#DEV_APKS[@]}" -eq 1
+          test "${#GATEWAY_APKS[@]}" -eq 1
+          DEV_APK="${DEV_APKS[0]}"
+          GATEWAY_APK="${GATEWAY_APKS[0]}"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs "$DEV_APK"
-          "$APKSIGNER" verify --verbose --print-certs "$GATEWAY_APK"
+          DEV_CERT="$("$APKSIGNER" verify --verbose --print-certs "$DEV_APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          GATEWAY_CERT="$("$APKSIGNER" verify --verbose --print-certs "$GATEWAY_APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          test -n "$DEV_CERT"
+          test -n "$GATEWAY_CERT"
+          if [[ "$DEV_CERT" != "$GATEWAY_CERT" ]]; then
+            echo "::error::DevMonitor and Gateway APKs were not signed by the same release certificate."
+            exit 1
+          fi
+          echo "Both APKs are signed and verified with the same release certificate."
 
       - name: Upload signed release APKs
         uses: actions/upload-artifact@v4
