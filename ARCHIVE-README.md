@@ -25,3 +25,17 @@ This branch is the durable, additive source-ZIP trail for DevMonitor. It is inte
 4. Every archive must record source branch/ref, exact commit SHA, SHA-256, and whether it is source-only, build-verified, or runtime-verified.
 5. Do not store signing keys, passwords, Firebase private credentials, or other secrets in this archive.
 6. The newest valid archive for each product is selected by its recorded version and validation status, not by filename alone.
+
+
+## ZIP retention policy
+
+The daily archive workflow keeps the newest **15 commit-linked source ZIP snapshots per product variant** and automatically deletes older snapshots from the archive branch:
+
+- Android Full project
+- Android Full companion media
+- Gateway worker
+- Gateway controller
+- Gateway Edition (when that variant is added)
+- Windows PC source
+
+The companion packages are retained in their own version streams. The protected Android v353 baseline ZIP and the historical PC intake ZIPs are exempt recovery points and are not automatically deleted. The SHA-256 manifest is carried forward for retained packages and pruned when a ZIP is removed. Retention applies only to source ZIPs in this archive branch; it does not delete app releases, source branches, or user files.
