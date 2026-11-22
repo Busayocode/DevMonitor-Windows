@@ -268,7 +268,7 @@ These are approved requirements, not completed implementation. Do not mark compl
 
 ### Still pending — do not mark complete
 
-- [ ] Corrected Cloudflare TypeScript, adaptive-policy tests, D1 schema smoke tests and Wrangler dry-run must all pass CI. An initial CI run caught a TypeScript property-name error; that correction is committed and requires a fresh green run.
+- [x] Cloudflare Worker CI passed run #150: TypeScript validation, safety/cooldown/adaptive reliability tests, complete D1 schema validation, in-flight cancellation/requester-cooldown/quarantine smoke scenarios, and Worker compilation all succeeded. No deployment or D1 migration was performed.
 - [ ] Apply the Cloudflare D1 migration 0002_adaptive_hybrid_reliability.sql to the intended database only after reviewing the migration and confirming the target database. No D1 migration has been applied by this work.
 - [ ] Integrate the gateway_ids and per-worker controls into the actual DevMonitor Gateway client and Full Hybrid client screens. The current Android worker is still a claim/state prototype; its real SMS send/receive dispatch remains disabled pending controlled physical 3030 tests.
 - [ ] Port and validate equivalent scheduling/reliability behaviour in the FastAPI/PostgreSQL reference controller and OpenAPI contract.
@@ -277,3 +277,13 @@ These are approved requirements, not completed implementation. Do not mark compl
 - [ ] Deploy only after CI, D1 migration review, controller integration and physical-device acceptance tests; deployment still requires separate approval.
 
 **Important boundary:** These commits modify isolated development source and documentation only. They do not deploy a Worker, mutate D1 data, enable live SMS transmission, change production Full, or create a release APK. The initial CI failure is recorded honestly; no build or test is marked green until verified.
+
+
+## 14. Validation update — 22 November 2026
+
+- **Cloudflare Worker adaptive Hybrid controller:** CI validated in run #150 (all nine validation/build steps passed). This validates source compilation and local D1 schema/smoke tests only. The Worker has not been deployed, and migration 0002 has not been applied to the user's D1 database.
+- **Android Gateway worker:** the first Android validation run exposed an obsolete SQLite test expecting the old four-minute local cooldown; the test was corrected to verify persistence of the sent in-flight transaction and cancellation marker instead. A debug-build configuration issue was also fixed so debug APK builds do not require release-signing secrets. The corrected Android test/build run is still pending; do not claim an APK is ready yet.
+- **Gateway console:** UI source is updated as a preview, not yet connected to live queue data or build-validated.
+- **Full DevMonitor Android/Windows:** production Full remains untouched. Its local-only SMS behaviour is preserved. Gateway-connected Full/Hybrid integration, worker registration and combined operation UI remain outstanding.
+- **Live SMS:** Android Gateway worker SMS transmission/receiving is still disabled pending controlled physical-device tests of 3030 reply timing and ambiguity handling.
+- **Release boundary:** no Worker deployment, D1 migration, production app modification, SMS transmission, paid infrastructure or release promotion has occurred.
