@@ -883,6 +883,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 ### DevMonitor PC — still outstanding
 - [x] Recovered the last confirmed PC source ZIP, v340, into the permanent archive.
+- [x] PC v340 baseline source was materialized into `pc/dmpc`, built and published successfully with .NET 8 on Windows in workflow run [#45018744064](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45018744064). The uploaded release folder is a baseline build only; it does not yet include Gateway controller client integration.
 - [ ] Integrate the PC client with the authenticated Gateway controller and worker queue. PC must not send SMS itself.
 - [ ] Build and test a Windows release against the same Gateway job/result contract.
 
