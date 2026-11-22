@@ -34,8 +34,9 @@ CREATE TABLE IF NOT EXISTS dm_gateways (
   owner_user_id TEXT NOT NULL REFERENCES dm_users(id),
   display_name TEXT NOT NULL,
   credential_hash TEXT NOT NULL UNIQUE,
+  installation_key_hash TEXT UNIQUE,
   health_state TEXT NOT NULL DEFAULT 'NOT_READY' CHECK(health_state IN ('READY','OFFLINE','NOT_READY','QUARANTINED')),
-  accept_pool_jobs INTEGER NOT NULL DEFAULT 0 CHECK(accept_pool_jobs IN (0,1)),
+  accept_pool_jobs INTEGER NOT NULL DEFAULT 1 CHECK(accept_pool_jobs IN (0,1)),
   app_version TEXT,
   sms_permission_ready INTEGER NOT NULL DEFAULT 0,
   telephony_ready INTEGER NOT NULL DEFAULT 0,
@@ -195,6 +196,16 @@ CREATE TABLE IF NOT EXISTS dm_requester_dispatch_state (
   PRIMARY KEY(tenant_id,requested_by_user_id),
   FOREIGN KEY(tenant_id,requested_by_user_id) REFERENCES dm_tenant_memberships(tenant_id,user_id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS dm_gateway_enrollment_limits (
+  ip_hash TEXT NOT NULL,
+  bucket_day TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(ip_hash,bucket_day)
+);
+CREATE INDEX IF NOT EXISTS idx_gateway_enrollment_limits_day
+  ON dm_gateway_enrollment_limits(bucket_day);
 
 CREATE INDEX IF NOT EXISTS idx_gateway_owner ON dm_gateways(owner_user_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_gateway_ready ON dm_gateways(health_state,accept_pool_jobs,heartbeat_at);
