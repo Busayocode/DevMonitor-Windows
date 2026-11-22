@@ -122,13 +122,13 @@ fun GatewayHomeScreen(
     onRefreshQueue: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val navLabels = remember { listOf("Overview", "Queue", "Gateway", "Account") }
+    val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
     val drawerItems = remember {
         listOf(
-            GatewayNavigationItem("Overview", "home", 0),
-            GatewayNavigationItem("Processing queue", "devices", 1),
-            GatewayNavigationItem("This Gateway", "agents", 2),
-            GatewayNavigationItem("Account & security", "settings", 3)
+            GatewayNavigationItem("Dashboard", "home", 0),
+            GatewayNavigationItem("Activity & queue", "devices", 1),
+            GatewayNavigationItem("Phone setup & controls", "agents", 2),
+            GatewayNavigationItem("Claim this Gateway", "settings", 3)
         )
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -167,8 +167,8 @@ fun GatewayHomeScreen(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    AuroraStatusPill(if (signedIn) "ACCOUNT AUTHENTICATED" else "SIGN-IN REQUIRED", if (signedIn) AuroraEmerald else AuroraCyan)
-                    Text("Gateway workspace", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.bodySmall)
+                    AuroraStatusPill("COMMUNITY GATEWAY", AuroraEmerald)
+                    Text("No personal account is needed for the intended community mode.", color = Color.White.copy(alpha = .65f), style = MaterialTheme.typography.bodySmall)
                 }
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
