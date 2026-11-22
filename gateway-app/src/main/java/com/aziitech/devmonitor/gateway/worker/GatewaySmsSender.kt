@@ -19,7 +19,7 @@ sealed interface GatewaySmsDispatchResult {
 /**
  * Subscription-pinned 3030 sender primitive.
  *
- * This is deliberately not connected to the heartbeat service or queue yet.
+ * The foreground service invokes this only through GatewaySmsDispatchCoordinator.
  * Callers must first receive controller acceptance for the SENDING transition,
  * provide a sent-result PendingIntent, and pass the exact SIM selected by the
  * operator/automatic-Glo selector. The selected SIM is revalidated immediately
