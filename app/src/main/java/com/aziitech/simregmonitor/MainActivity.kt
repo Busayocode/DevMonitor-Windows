@@ -2569,7 +2569,10 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             )
                                             val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
-                                            hybridRemoteProvenance = hybridRemoteProvenance + (code to "$gatewayId • $checkedAt")
+                                            val provenance = "$gatewayId • $checkedAt"
+                                            hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
+                                            store.setSetting("gateway_hybrid_result_source:$code", provenance)
+                                            if (selectedTab != 6) store.recordObservation(result)
                                             merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
@@ -2805,8 +2808,8 @@ class MainActivity : ComponentActivity() {
                 repeatCount = 1
                 persist()
                 message = if (retryOnly) "Retry pass complete" else "Monitoring and queued Rechecks complete. Review the Dashboard for flags."
-                val runHadProblems = processedCodes.any { code ->
-                    records[code]?.status == AttemptStatus.TIMEOUT || records[code]?.status == AttemptStatus.SEND_FAILED
+                val runHadProblems = requestedCodes.any { code ->
+                    records[code]?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)
                 }
                 if (runHadProblems) {
                     feedback.warning()
