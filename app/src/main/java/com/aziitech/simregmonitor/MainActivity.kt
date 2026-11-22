@@ -2944,7 +2944,6 @@ class MainActivity : ComponentActivity() {
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
                                     store.setSetting("gateway_hybrid_result_source:$code", source)
-                                    if (selectedTab != 6) store.recordObservation(result)
                                     completed++
                                 } else {
                                     freshnessMiss = true
