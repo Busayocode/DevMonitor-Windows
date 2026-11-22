@@ -669,7 +669,6 @@ class MainActivity : ComponentActivity() {
         var showHybridWorkerManager by remember { mutableStateOf(false) }
         var hybridWorkerRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
         var hybridWorkerActionBusy by remember { mutableStateOf(false) }
-        var hybridWorkerStatuses by remember { mutableStateOf<List<HybridGatewayWorkerStatus>>(emptyList()) }
         var showSmsDeviceManager by remember { mutableStateOf(false) }
         var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
         val selectedSmsDeviceCodes = remember { mutableStateListOf<String>() }
@@ -2469,7 +2468,6 @@ class MainActivity : ComponentActivity() {
                         remoteBatch = split.remoteBatch
                         hybridRemoteTotal = split.remoteDeviceIds.size
                         hybridRemoteCompleted = 0
-                        hybridWorkerStatuses = emptyList()
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = if (remoteBatch == null) {
@@ -2508,27 +2506,6 @@ class MainActivity : ComponentActivity() {
                                 val jobs = snapshot.optJSONArray("jobs")
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
                                 val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
-                                runCatching {
-                                    val queueSnapshot = api.getCheckBatch(batch.batchId, hybridTenantId, includeQueue = true)
-                                    val workers = queueSnapshot.optJSONArray("workers")
-                                    hybridWorkerStatuses = buildList {
-                                        for (workerIndex in 0 until (workers?.length() ?: 0)) {
-                                            val worker = workers?.optJSONObject(workerIndex) ?: continue
-                                            val workerId = worker.optString("gateway_id").takeIf(String::isNotBlank) ?: continue
-                                            add(
-                                                HybridGatewayWorkerStatus(
-                                                    id = workerId,
-                                                    name = worker.optString("display_name", "Gateway phone"),
-                                                    status = worker.optString("worker_status", "UNKNOWN"),
-                                                    waiting = worker.optInt("waiting_devices"),
-                                                    active = worker.optInt("active_devices"),
-                                                    completed = worker.optInt("completed_devices"),
-                                                    unusable = worker.optInt("unusable_devices")
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
                                 allJobsTerminal = jobs.length() > 0 && (0 until jobs.length()).all { index ->
                                     jobs.optJSONObject(index)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED", "AMBIGUOUS")
                                 }
@@ -6824,36 +6801,6 @@ class MainActivity : ComponentActivity() {
                                         Text("Processing ${(currentIndex + 1 + hybridRemoteCompleted).coerceAtMost(runTotal)} / $runTotal", fontWeight = FontWeight.Bold)
                                         if (hybridMode && hybridRemoteTotal > 0) {
                                             Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                            hybridWorkerStatuses.forEach { worker ->
-                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                                        Text(worker.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                                        Text("${worker.status} • Waiting ${worker.waiting} • Active ${worker.active} • Done ${worker.completed}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    }
-                                                    TextButton(onClick = {
-                                                        val batchId = hybridActiveBatchId
-                                                        if (batchId != null) scope.launch {
-                                                            runCatching {
-                                                                createGatewayHybridApiClient(hybridControllerUrl).cancelGatewayWork(batchId, worker.id)
-                                                            }.onSuccess { hybridRemoteSummary = "Stopped new assignments to ${worker.name}. In-flight SMS attempts remain protected." }
-                                                             .onFailure { hybridRemoteSummary = "Worker cancellation not confirmed: ${it.message}" }
-                                                        }
-                                                    }) { Text("Cancel") }
-                                                    TextButton(
-                                                        enabled = hybridSelectedGatewayIds.any { it != worker.id },
-                                                        onClick = {
-                                                            val batchId = hybridActiveBatchId
-                                                            val target = hybridSelectedGatewayIds.firstOrNull { it != worker.id }
-                                                            if (batchId != null && target != null) scope.launch {
-                                                                runCatching {
-                                                                    createGatewayHybridApiClient(hybridControllerUrl).moveGatewayWork(batchId, worker.id, target)
-                                                                }.onSuccess { hybridRemoteSummary = "Unstarted work moved away from ${worker.name}. In-flight SMS attempts were left untouched." }
-                                                                 .onFailure { hybridRemoteSummary = "Worker move not confirmed: ${it.message}" }
-                                                            }
-                                                        }
-                                                    ) { Text("Move") }
-                                                }
-                                            }
                                         }
                                         Text(waitingCode ?: "")
                                         if (pendingRecheckCodes.isNotEmpty()) {
