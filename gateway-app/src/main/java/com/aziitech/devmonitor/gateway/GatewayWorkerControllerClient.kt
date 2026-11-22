@@ -19,7 +19,9 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
-data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)\n\ndata class GatewayPairingDetails(val code: String, val expiresAt: String, val qrPayload: String)
+data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)
+
+data class GatewayPairingDetails(val code: String, val expiresAt: String, val qrPayload: String)
 
 data class GatewayHeartbeatState(val gatewayId: String, val healthState: String)
 
