@@ -713,7 +713,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 - [x] Connected the dedicated Gateway foreground service to GatewaySmsDispatchCoordinator. Fresh queue work is claimed only when the persisted operator opt-in is true.
 - [x] Added an explicit confirmation step in the Gateway app. The control is OFF by default and can only be enabled after the phone has a registered identity, pinned HTTPS controller, SMS permissions, a manually selected ready SIM and an active service.
-- [x] Rechecks the opt-in immediately before the irreversible SMS send path. Switching it OFF blocks new claims; it does not pretend to recall an SMS already submitted.
+- [x] Rechecks the opt-in before dispatch and again at the Android SMS API boundary. If it is switched OFF after SENDING was accepted, no Android SMS call is made and the uncertain controller attempt is conservatively protected for operator reconciliation. Switching OFF never pretends to recall an SMS already submitted.
 - [x] Recovered leases are checked against the exact durable local job/attempt and Gateway identity before dispatch.
 - [x] The coordinator requires controller acceptance of SENDING, persists the transaction and response deadline before calling Android SMS, and correlates the attempt-specific Android send callback and 3030 reply.
 - [x] Keeps same-user work moving immediately after a valid reply; no per-reply quiet pause is imposed on a Gateway SIM. The controller alone enforces the two-minute quiet interval after a requester turn ends. Device queries use a two-minute response window; Partner queries use a three-minute response window.
@@ -747,3 +747,11 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Removed per-reply two-minute delays from the Gateway SIM transaction gate. Multiple device queries within the same requester's turn can proceed without an artificial inter-user pause.
 - [x] Preserved the controller's two-minute inter-user quiet interval after the requester's full turn ends.
 - [x] Preserved the separate four-minute cancellation safety barrier and the original in-flight/late-reply correlation protections.
+
+
+## 51. Last-moment Gateway opt-out guard — 22 Nov 2026
+
+- [x] Added a second persisted opt-in check inside GatewaySmsDispatchCoordinator immediately before calling Android's SMS sender.
+- [x] If the operator disables dispatch after the controller has accepted SENDING but before Android submission, the sender is not called. The attempt is conservatively marked ambiguous/quarantined because the controller has already crossed the SENDING boundary.
+- [x] The controller's inter-user quiet period remains server-side only; no per-reply pause is imposed between same-user device jobs.
+- [ ] Validate the final Gateway sender guard and same-user timing changes in the latest Android/Worker CI run.
