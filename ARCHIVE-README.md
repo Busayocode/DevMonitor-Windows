@@ -41,3 +41,6 @@ The daily archive workflow keeps the newest **15 commit-linked source ZIP snapsh
 - Windows PC source
 
 The Full and Gateway Edition companion media packages are retained in their own version streams. The protected Android v353 baseline ZIP is the sole retention exemption. All versioned PC source ZIPs, including the historical v340 intake ZIP, count toward the 15-package Windows PC limit. The SHA-256 manifest is carried forward for retained packages and pruned when a ZIP is removed. Retention applies only to source ZIPs in this archive branch; it does not delete app releases, source branches, or user files.
+
+- The current Gateway Edition source package uses a portable Gradle Kotlin source-generation task; it does not require Python on the developer's Android/Windows build machine.
+- The current PC source package includes the Gateway workspace result and two-month device-history views, with result-to-job correlation enforced by exact controller job ID.
