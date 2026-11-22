@@ -41,6 +41,13 @@ async function advanceRequesterTurn(db:D1Database){
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
  let state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const n=now();
+ if(state?.priority_user_id){
+  const stillPending=await first(db,"SELECT count(*) n FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL",state.priority_user_id);
+  if(!(stillPending?.n||0)){
+   await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1",n);
+   state={...state,priority_user_id:null,priority_gateway_id:null};
+  }
+ }
  if(state?.active_user_id){
   if(state.priority_user_id&&state.active_user_id!==state.priority_user_id){
    const inflight=await first(db,"SELECT count(*) n FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.requested_by_user_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')",state.active_user_id);
@@ -109,7 +116,7 @@ async function dispatchSnapshot(db:D1Database){
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
  const state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const remaining=state?.quiet_until?Math.max(0,Math.ceil((Date.parse(state.quiet_until)-Date.now())/1000)):0;
- return {state:state?.active_user_id?"ACTIVE":state?.priority_user_id?"PREEMPT_DRAIN":remaining>0?"INTER_USER_COOLDOWN":"IDLE",active_requester_id:state?.active_user_id||null,priority_requester_id:state?.priority_user_id||null,priority_gateway_id:state?.priority_gateway_id||null,quiet_until:state?.quiet_until||null,retry_after_seconds:remaining};
+ return {state:state?.priority_user_id&&state?.active_user_id!==state?.priority_user_id?"PREEMPT_DRAIN":state?.active_user_id?"ACTIVE":remaining>0?"INTER_USER_COOLDOWN":state?.priority_user_id?"OWNER_PRIORITY":"IDLE",active_requester_id:state?.active_user_id||null,priority_requester_id:state?.priority_user_id||null,priority_gateway_id:state?.priority_gateway_id||null,quiet_until:state?.quiet_until||null,retry_after_seconds:remaining};
 }
 
 async function rebalance(db:D1Database){
@@ -140,6 +147,7 @@ async function claim(db:D1Database,gid:string){
  if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.telephony_ready||!g.network_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
  if(!await gatewayQualityReady(db,gid))return null;
  // A claimed Gateway signals owner priority as soon as the owner has queued work.
+ await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
  const ownerPending=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",g.owner_user_id);
  if(ownerPending){
   await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=?,priority_gateway_id=?,updated_at=? WHERE singleton_id=1",g.owner_user_id,gid,now());
