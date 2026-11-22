@@ -101,3 +101,5 @@ export function initialWorkerPreferences<T>(items: T[], workerIds: string[]): Ar
   if (workerIds.length === 0) return items.map(() => null);
   return items.map((_, index) => workerIds[index % workerIds.length]);
 }
+
+// CI validation marker for latest worker scheduling and configurable reliability policy.
