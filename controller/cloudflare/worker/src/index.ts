@@ -82,7 +82,7 @@ async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:stri
  if(oldState==="SUSPENDED"&&current?.suspended_until&&Date.parse(current.suspended_until)>Date.now())return {state:"SUSPENDED",suspended_until:current.suspended_until};
  const next=nextQualityState(oldState,outcome,current?.consecutive_valid||0);
  const until=next.state==="SUSPENDED"?new Date(Date.now()+5*60_000).toISOString():null;
- await run(db,"INSERT INTO dm_gateway_quality_state(gateway_id,quality_state,suspended_until,consecutive_valid,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(gateway_id) DO UPDATE SET quality_state=excluded.quality_state,suspended_until=excluded.suspended_until,consecutive_valid=excluded.consecutive_valid,updated_at=excluded.updated_at",gatewayId,next.state,until,next.consecutive_valid,n);
+ await run(db,"INSERT INTO dm_gateway_quality_state(gateway_id,quality_state,suspended_until,consecutive_valid,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(gateway_id) DO UPDATE SET quality_state=excluded.quality_state,suspended_until=excluded.suspended_until,consecutive_valid=excluded.consecutive_valid,updated_at=excluded.updated_at",gatewayId,next.state,until,next.consecutiveValid,n);
  if(next.state==="SUSPENDED")await run(db,"INSERT INTO dm_gateway_audit_events(gateway_id,event_type,details,created_at) VALUES(?,?,?,?)",gatewayId,"GATEWAY_QUALITY_SUSPENDED",JSON.stringify({reason:"invalid result during probation",suspended_until:until}),n);
  return {state:next.state,suspended_until:until};
 }
