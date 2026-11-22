@@ -703,7 +703,7 @@ private fun GatewayAccountContent(
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
         Text("Community gateway enrolment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "Register this phone directly into the shared community pool. No DevMonitor sign-in or personal Google account is required. You can optionally sign in later to claim this Gateway; claiming must preserve its Gateway ID.",
+            "Register this phone directly into the shared community pool. No DevMonitor sign-in or personal Google account is required. Account claiming with physical phone verification is a separate optional feature; community operation does not depend on it.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
