@@ -30,7 +30,10 @@ data class ControllerActiveAttempt(
     val leaseExpiresAt: String,
     val canonicalDeviceId: String,
     val queryProfile: String,
-    val localLeaseTokenAvailable: Boolean
+    val localLeaseTokenAvailable: Boolean,
+    val batchCancellationRequested: Boolean = false,
+    val cancellationOutcome: String? = null,
+    val cancellationCooldownUntil: String? = null
 )
 
 data class ClaimedGatewayWork(
@@ -128,7 +131,10 @@ class GatewayWorkerControllerClient(
             leaseExpiresAt = active.getString("lease_expires_at"),
             canonicalDeviceId = active.getString("canonical_device_id"),
             queryProfile = active.getString("query_profile"),
-            localLeaseTokenAvailable = withContext(Dispatchers.IO) { leaseTokens.get(attemptId) != null }
+            localLeaseTokenAvailable = withContext(Dispatchers.IO) { leaseTokens.get(attemptId) != null },
+            batchCancellationRequested = active.optBoolean("batch_cancellation_requested", false),
+            cancellationOutcome = active.optString("cancellation_outcome").takeIf(String::isNotBlank),
+            cancellationCooldownUntil = active.optString("cancellation_cooldown_until").takeIf(String::isNotBlank)
         )
     }
 
