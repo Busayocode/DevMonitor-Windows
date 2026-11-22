@@ -1,12 +1,54 @@
 export type QualityOutcome = "VALID" | "INVALID";
 
 export const INTER_USER_COOLDOWN_MS = 120_000;
-export const QUALITY_SAMPLE_SIZE = 5;
-export const QUALITY_INVALID_THRESHOLD = 3;
-export const PEER_SAMPLE_MINIMUM = 3;
-export const PEER_SUCCESS_RATE_MINIMUM = 0.7;
-export const QUALITY_SUSPENSION_MS = 5 * 60_000;
-export const QUALITY_RECOVERY_SUCCESSES = 3;
+
+export interface QualityPolicyEnv {
+  GATEWAY_QUALITY_SAMPLE_SIZE?: string;
+  GATEWAY_QUALITY_INVALID_THRESHOLD?: string;
+  GATEWAY_PEER_SAMPLE_MINIMUM?: string;
+  GATEWAY_PEER_SUCCESS_RATE_MINIMUM?: string;
+  GATEWAY_QUALITY_SUSPENSION_MS?: string;
+  GATEWAY_QUALITY_RECOVERY_SUCCESSES?: string;
+}
+
+export interface QualityPolicy {
+  sampleSize: number;
+  invalidThreshold: number;
+  peerSampleMinimum: number;
+  peerSuccessRateMinimum: number;
+  suspensionMs: number;
+  recoverySuccesses: number;
+}
+
+export const DEFAULT_QUALITY_POLICY: QualityPolicy = {
+  sampleSize: 5,
+  invalidThreshold: 3,
+  peerSampleMinimum: 3,
+  peerSuccessRateMinimum: 0.7,
+  suspensionMs: 5 * 60_000,
+  recoverySuccesses: 3
+};
+
+function boundedInteger(value: string | undefined, fallback: number, minimum: number, maximum: number): number {
+  const parsed = value == null ? NaN : Number(value);
+  return Number.isInteger(parsed) ? Math.max(minimum, Math.min(maximum, parsed)) : fallback;
+}
+
+/** Environment overrides are optional; conservative defaults are safe for first deployment. */
+export function qualityPolicyFromEnv(env: QualityPolicyEnv = {}): QualityPolicy {
+  const sampleSize = boundedInteger(env.GATEWAY_QUALITY_SAMPLE_SIZE, DEFAULT_QUALITY_POLICY.sampleSize, 3, 50);
+  return {
+    sampleSize,
+    invalidThreshold: Math.min(sampleSize, boundedInteger(env.GATEWAY_QUALITY_INVALID_THRESHOLD, DEFAULT_QUALITY_POLICY.invalidThreshold, 2, 50)),
+    peerSampleMinimum: boundedInteger(env.GATEWAY_PEER_SAMPLE_MINIMUM, DEFAULT_QUALITY_POLICY.peerSampleMinimum, 2, 50),
+    peerSuccessRateMinimum: (() => {
+      const parsed = Number(env.GATEWAY_PEER_SUCCESS_RATE_MINIMUM);
+      return Number.isFinite(parsed) ? Math.max(0.5, Math.min(1, parsed)) : DEFAULT_QUALITY_POLICY.peerSuccessRateMinimum;
+    })(),
+    suspensionMs: boundedInteger(env.GATEWAY_QUALITY_SUSPENSION_MS, DEFAULT_QUALITY_POLICY.suspensionMs, 60_000, 60 * 60_000),
+    recoverySuccesses: boundedInteger(env.GATEWAY_QUALITY_RECOVERY_SUCCESSES, DEFAULT_QUALITY_POLICY.recoverySuccesses, 2, 20)
+  };
+}
 
 const METRIC_KEYS = [
   "todayCount", "mtdCount", "todaySimRegCount", "mtdSimRegCount",
@@ -27,27 +69,29 @@ export function isUsefulGatewayResult(values: Record<string, unknown>): boolean 
  */
 export function shouldSuspendGateway(
   ownRecent: QualityOutcome[],
-  peerRecent: QualityOutcome[]
+  peerRecent: QualityOutcome[],
+  policy: QualityPolicy = DEFAULT_QUALITY_POLICY
 ): boolean {
-  if (ownRecent.length < QUALITY_SAMPLE_SIZE || peerRecent.length < PEER_SAMPLE_MINIMUM) return false;
+  if (ownRecent.length < policy.sampleSize || peerRecent.length < policy.peerSampleMinimum) return false;
   const ownInvalid = ownRecent.filter((x) => x === "INVALID").length;
   const peerValid = peerRecent.filter((x) => x === "VALID").length;
-  return ownInvalid >= QUALITY_INVALID_THRESHOLD &&
+  return ownInvalid >= policy.invalidThreshold &&
     ownInvalid / ownRecent.length >= 0.6 &&
-    peerValid / peerRecent.length >= PEER_SUCCESS_RATE_MINIMUM;
+    peerValid / peerRecent.length >= policy.peerSuccessRateMinimum;
 }
 
 export function nextQualityState(
   current: "HEALTHY" | "SUSPECT" | "SUSPENDED" | "PROBATION",
   outcome: QualityOutcome,
-  consecutiveValid: number
+  consecutiveValid: number,
+  recoverySuccesses = DEFAULT_QUALITY_POLICY.recoverySuccesses
 ): { state: "HEALTHY" | "SUSPECT" | "SUSPENDED" | "PROBATION"; consecutiveValid: number } {
   if (outcome === "INVALID") {
     return { state: current === "PROBATION" ? "SUSPENDED" : "SUSPECT", consecutiveValid: 0 };
   }
   if (current === "PROBATION" || current === "SUSPECT") {
     const next = consecutiveValid + 1;
-    return { state: next >= QUALITY_RECOVERY_SUCCESSES ? "HEALTHY" : current, consecutiveValid: next };
+    return { state: next >= recoverySuccesses ? "HEALTHY" : current, consecutiveValid: next };
   }
   return { state: current, consecutiveValid: 0 };
 }
