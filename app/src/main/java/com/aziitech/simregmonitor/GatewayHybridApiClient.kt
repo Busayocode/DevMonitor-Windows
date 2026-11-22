@@ -41,7 +41,7 @@ class GatewayHybridApiClient(
     }
 
     init {
-        require(root.isHttps && root.username.isEmpty() && root.password.isEmpty() && root.fragment.isEmpty()) {
+        require(root.isHttps && root.username.isEmpty() && root.password.isEmpty() && root.fragment == null) {
             "Gateway controller must be an HTTPS URL without embedded credentials or a fragment"
         }
     }
