@@ -161,7 +161,7 @@ jobs:
           $pcProjectPath = "source-integration/pc/dmpc/DevMonitor.Windows.csproj"
           if (-not (Test-Path $pcProjectPath)) { throw "The active work branch does not yet contain the materialized PC project." }
           $pcProjectText = Get-Content $pcProjectPath -Raw
-          $pcVersionMatch = [regex]::Match($pcProjectText, "<Version>4\\.7\\.0\\.(\\d+)</Version>")
+          $pcVersionMatch = [regex]::Match($pcProjectText, "<Version>4\.7\.0\.(\d+)</Version>")
           if (-not $pcVersionMatch.Success) { throw "Could not read the PC project version from DevMonitor.Windows.csproj." }
           $pcAppVersion = $pcVersionMatch.Groups[1].Value
           $pcSnapshot = "DevMonitor-PC-v$pcAppVersion-Source-$shortCommit-SOURCE.zip"
