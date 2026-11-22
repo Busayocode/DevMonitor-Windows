@@ -109,3 +109,14 @@ The OpenAPI contract and reference handlers cover:
 ## Next stage
 
 Production-harden the reference HTTPS service: confirm Firebase Authentication and the chosen sign-in provider are enabled in the Fieldpulse project, configure the exact Firebase project ID and run Firebase ID-token integration tests, create least-privilege PostgreSQL roles, add rate limits and operational monitoring, run cross-process concurrency and restart-recovery tests, then deploy to a selected host. Only after those gates pass should a test gateway phone be registered. Backend provider and operating cost must be reviewed and explicitly approved before provisioning.
+
+
+## 14. Superseded scheduler assumptions — adaptive Hybrid decision, 22 November 2026
+
+The request-level FIFO/whole-batch single-Gateway assignment described in the earlier Phase 3 implementation is retained as historical evidence, but it is no longer the final target scheduling model.
+
+The approved target now uses one server-authoritative requester turn across all tenants, with one account's local Full phone and paired Gateway phones treated as workers for the same workload. Device jobs receive an even initial preference across ready personal workers, then adapt using current busy/idle state and observed SMS reply latency. An Idle worker can claim unstarted work from a busy, unavailable or demonstrably slower preferred worker. In-flight SMS attempts never move before safe terminal resolution.
+
+The controller applies a separate 120-second inter-user quiet interval after the prior requester turn finishes; the attempt's Standard 120-second or Partner 180-second reply window is separate. Cancellation after SMS_SENT preserves the original in-flight attempt. Unusable results are retried on another worker, and persistent Gateway-specific failures trigger evidence-based suspension and probationary recovery.
+
+**Implementation status:** Cloudflare Worker source is being updated first. This PostgreSQL/FastAPI reference controller is not yet at parity; do not use its older single-Gateway assignment behaviour as evidence that the adaptive Hybrid model is implemented.
