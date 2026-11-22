@@ -30,7 +30,8 @@ class HybridRemoteDispatcher(
         deviceIds: List<String>,
         queryProfile: (String) -> String,
         appVersion: String,
-        selectedGatewayIds: Set<String>? = null
+        selectedGatewayIds: Set<String>? = null,
+        remoteOnly: Boolean = false
     ): HybridRemoteDispatchResult {
         val devices = deviceIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(devices.isNotEmpty()) { "No devices were supplied for Hybrid dispatch" }
@@ -56,7 +57,10 @@ class HybridRemoteDispatcher(
             }
         }
 
-        val workers = listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL)) + readyGateways
+        if (remoteOnly && readyGateways.isEmpty()) {
+            throw IllegalStateException("No eligible Gateway worker is ready. This edition never falls back to local SMS.")
+        }
+        val workers = (if (remoteOnly) emptyList() else listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL))) + readyGateways
         val plan = HybridDispatchPlanner.initialPlan(devices, workers)
         val localIds = plan.filter { it.workerId == localWorkerId }.map { it.deviceId }
         val remote = plan.filter { it.workerId != localWorkerId }
