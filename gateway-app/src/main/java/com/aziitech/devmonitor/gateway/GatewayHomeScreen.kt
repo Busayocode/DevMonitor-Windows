@@ -306,9 +306,10 @@ fun GatewayHomeScreen(
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
                             else -> GatewayAccountContent(
-                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
+                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId,
+                                pairingCode, pairingExpiresAt, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway
+                                onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode
                             )
                         }
                         Spacer(Modifier.height(8.dp))
