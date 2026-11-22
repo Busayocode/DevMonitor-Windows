@@ -652,6 +652,8 @@ class MainActivity : ComponentActivity() {
         var hybridControllerUrl by remember { mutableStateOf(store.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
         var hybridTenantId by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
+        var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
         var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -8320,7 +8322,39 @@ class MainActivity : ComponentActivity() {
                             label = { Text("Workspace name") },
                             singleLine = true
                         )
-                        Text("Workspace: " + if (hybridTenantId.isBlank()) "Not connected" else hybridTenantId, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Workspace: " + if (hybridTenantId.isBlank()) "Not connected" else hybridTenantName, fontWeight = FontWeight.SemiBold)
+                                if (hybridTenantId.isNotBlank()) Text(hybridTenantId, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Box {
+                                TextButton(
+                                    enabled = !hybridSetupBusy && hybridTenantOptions.size > 1,
+                                    onClick = { hybridTenantMenuExpanded = true }
+                                ) { Text("Switch") }
+                                DropdownMenu(
+                                    expanded = hybridTenantMenuExpanded,
+                                    onDismissRequest = { hybridTenantMenuExpanded = false }
+                                ) {
+                                    hybridTenantOptions.forEach { (id, name) ->
+                                        DropdownMenuItem(
+                                            text = { Text(name) },
+                                            onClick = {
+                                                hybridTenantId = id
+                                                hybridTenantName = name
+                                                store.setSetting("gateway_hybrid_tenant_id", id)
+                                                store.setSetting("gateway_hybrid_tenant_name", name)
+                                                hybridDevicesGranted = false
+                                                hybridGatewayOptions = emptyList()
+                                                hybridSelectedGatewayIds.clear()
+                                                hybridSetupMessage = "Workspace changed. Verify its device grants and refresh its Gateway pool."
+                                                hybridTenantMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         DevMonitorOutlinedButton(
                             onClick = {
                                 scope.launch {
@@ -8330,16 +8364,26 @@ class MainActivity : ComponentActivity() {
                                         store.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                         val tenants = api.listTenants().optJSONArray("tenants")
-                                        val existing = (0 until (tenants?.length() ?: 0))
-                                            .mapNotNull { tenants?.optJSONObject(it) }
-                                            .firstOrNull { it.optString("tenant_id") == hybridTenantId }
+                                        hybridTenantOptions = buildList {
+                                            for (i in 0 until (tenants?.length() ?: 0)) {
+                                                val row = tenants?.optJSONObject(i) ?: continue
+                                                val id = row.optString("tenant_id").takeIf(String::isNotBlank) ?: continue
+                                                add(id to row.optString("display_name", "DevMonitor workspace"))
+                                            }
+                                        }
+                                        val existingMatch = hybridTenantOptions.firstOrNull { it.first == hybridTenantId }
+                                        val existing = existingMatch ?: if (hybridTenantId.isBlank()) hybridTenantOptions.firstOrNull() else null
                                         if (existing == null) {
                                             val created = api.createTenant(hybridTenantName.trim().ifBlank { "DevMonitor Hybrid" })
                                             hybridTenantId = created.getString("tenant_id")
+                                            hybridTenantName = created.optString("display_name", hybridTenantName)
+                                            hybridTenantOptions = listOf(hybridTenantId to hybridTenantName)
                                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                                             hybridSetupMessage = "Workspace created. You are its owner. Next, explicitly grant the current device list."
                                         } else {
-                                            hybridTenantName = existing.optString("display_name", hybridTenantName)
+                                            hybridTenantId = existing.first
+                                            hybridTenantName = existing.second
+                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                                             hybridSetupMessage = "Connected to your existing workspace."
                                         }
                                         val authorised = api.listAuthorizedDevices(hybridTenantId).optJSONArray("devices")
