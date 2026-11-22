@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -28,7 +30,7 @@ val generateGatewayEditionSources by tasks.registering {
         appJava.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { source ->
             val relative = source.relativeTo(appJava).invariantSeparatorsPath
             if (relative in excluded) return@forEach
-            val target = java.io.File(output, relative)
+            val target = File(output, relative)
             target.parentFile.mkdirs()
             source.copyTo(target, overwrite = true)
         }
@@ -303,7 +305,7 @@ val generateGatewayEditionSources by tasks.registering {
         require(!main.contains("if (!savedDefaultSimIsActive) {")) { "Gateway Edition still blocks checks on a local SIM." }
         require(!main.contains("if (showSimMenu) {")) { "Gateway Edition still exposes the local SIM chooser." }
 
-        val outputMain = java.io.File(output, "com/aziitech/simregmonitor/MainActivity.kt")
+        val outputMain = File(output, "com/aziitech/simregmonitor/MainActivity.kt")
         outputMain.parentFile.mkdirs()
         outputMain.writeText(main)
 
@@ -321,7 +323,7 @@ object SmsInbox {
     fun systemInbox(context: Context, since: Long = 0L): List<ReceivedSms> = emptyList()
 }
 """
-        val inboxFile = java.io.File(output, "com/aziitech/simregmonitor/GatewayEditionSmsInbox.kt")
+        val inboxFile = File(output, "com/aziitech/simregmonitor/GatewayEditionSmsInbox.kt")
         inboxFile.parentFile.mkdirs()
         inboxFile.writeText(inboxStub)
 
