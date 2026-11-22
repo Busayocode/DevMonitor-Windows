@@ -2,6 +2,7 @@ package com.aziitech.devmonitor.gateway.worker
 
 import android.content.Context
 import com.aziitech.devmonitor.gateway.GatewayWorkerControllerClient
+import com.aziitech.devmonitor.gateway.GatewayForegroundService
 import com.aziitech.devmonitor.gateway.ClaimedGatewayWork
 import java.time.Duration
 import java.time.Instant
@@ -90,6 +91,25 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             safelyMarkAmbiguous(work, "Could not persist transaction before SMS submission",
                 controller, ledger, leaseTokens, gate)
             return GatewayCoordinatedDispatch.NotSent("Durable transaction preparation failed; no SMS was sent.")
+        }
+
+        // Recheck the operator's opt-in at the last possible point. If it was
+        // switched off after the controller entered SENDING, do not call Android.
+        // The state is conservatively marked ambiguous because the server cannot
+        // prove whether the irreversible send boundary was crossed.
+        val stillEnabled = appContext.getSharedPreferences(
+            GatewayForegroundService.PREFERENCES,
+            Context.MODE_PRIVATE
+        ).getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
+        if (!stillEnabled) {
+            safelyMarkAmbiguous(
+                work,
+                "Operator disabled outbound SMS after SENDING was accepted; no Android SMS call was made.",
+                controller, ledger, leaseTokens, gate
+            )
+            return GatewayCoordinatedDispatch.NotSent(
+                "Outbound SMS was switched OFF before Android submission. The attempt remains protected for operator reconciliation."
+            )
         }
 
         val dispatchResult = runCatching {
