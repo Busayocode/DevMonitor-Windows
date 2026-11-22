@@ -676,7 +676,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Removed the automatic fresh-job lease/claim path while outbound SMS dispatch remains disabled.
 - [x] Existing active attempts still pass through durable recovery, exact-attempt reconciliation and correlated 3030 reply intake before the no-new-claims guard.
 - [x] A fresh queue item is left unclaimed in the controller; the phone no longer reserves work it cannot execute.
-- [x] Preserved the visible outbound-SMS-disabled status and did not add any live send path, default-on switch, or physical SMS test.
+- [x] Superseded the disabled-only claim guard with a dedicated, explicit, default-OFF operator opt-in and guarded sender; no physical SMS test was performed.
 - [x] Added the guarded, operator-opt-in SMS dispatch stage with durable send callback and late-reply correlation; the setting is default-OFF.
 - [ ] Add automated service-level regression coverage proving that no new lease is claimed while dispatch is disabled.
 - [ ] Wire Hybrid Mode into MainActivity only after the worker execution path and tests are complete.
@@ -687,7 +687,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 - [x] Extracted the no-new-lease decision into pure GatewayDispatchPermissionPolicy in gateway-worker-core.
 - [x] Added unit tests proving disabled outbound SMS cannot claim fresh queue work and that the policy only permits claims when explicitly enabled.
-- [x] Wired the Gateway foreground service to the tested policy with outbound SMS explicitly false in this build.
+- [x] Wired the Gateway foreground service to the tested policy and persisted operator setting; the setting defaults false and is rechecked immediately before the SMS API call.
 - [x] The guard is applied after recovery/reconciliation, so it blocks fresh queue leases without bypassing existing-attempt safety handling.
 - [ ] Re-run and verify the full Android/Worker integration workflow after the latest service/UI wiring; do not mark this slice CI-passed until the new run is confirmed.
 - [x] Added a dedicated Gateway UI control with a confirmation dialog; it is disabled by default and requires SMS permissions, a registered HTTPS identity, a selected READY SIM and a running service.
@@ -707,3 +707,36 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] The Full app's Hybrid Mode screen, tenant selection/onboarding, device grants, combined operation progress, remote result mapping and per-worker controls remain to be integrated.
 - [ ] The controller Worker and D1 schema remain undeployed; tenant onboarding/batch API features are source-only until a separately approved deployment/migration.
 - [ ] Windows v353 source is still missing; do not claim Windows parity.
+
+
+## 47. Guarded Gateway SMS execution — 22 Nov 2026
+
+- [x] Connected the dedicated Gateway foreground service to GatewaySmsDispatchCoordinator. Fresh queue work is claimed only when the persisted operator opt-in is true.
+- [x] Added an explicit confirmation step in the Gateway app. The control is OFF by default and can only be enabled after the phone has a registered identity, pinned HTTPS controller, SMS permissions, a manually selected ready SIM and an active service.
+- [x] Rechecks the opt-in immediately before the irreversible SMS send path. Switching it OFF blocks new claims; it does not pretend to recall an SMS already submitted.
+- [x] Recovered leases are checked against the exact durable local job/attempt and Gateway identity before dispatch.
+- [x] The coordinator requires controller acceptance of SENDING, persists the transaction and response deadline before calling Android SMS, and correlates the attempt-specific Android send callback and 3030 reply.
+- [x] Enforces the agreed two-minute post-reply quiet interval on each Gateway SIM. Device queries use a two-minute response window; Partner queries use a three-minute response window.
+- [x] Added unit tests for the default-OFF fresh-lease permission and device/partner response-timeout policy.
+- [ ] No physical 3030 SMS was sent during source validation. Operator opt-in remains a deliberate action on the dedicated Gateway phone.
+
+## 48. Full-app Hybrid Mode integration — 22 Nov 2026
+
+- [x] Added a Hybrid setup screen for HTTPS controller URL, tenant workspace creation/verification, explicit device grants and selection of owned Gateway phones.
+- [x] Local-only remains the default. A run in Hybrid mode partitions the requested device IDs between this phone and the selected healthy Gateway workers; local assignments continue through the existing direct-SMS loop.
+- [x] Submits remote assignments as one idempotent controller batch under the same operation ID used by the local run.
+- [x] Polls remote batch state while local checks continue and merges successful, failed, ambiguous and cancelled outcomes into the same SMS Checker records/history.
+- [x] Remote results are accepted only when the cache timestamp is not older than the batch and the cache row's job_id matches the exact job in that batch. Older or unrelated cached results are never substituted.
+- [x] Stores Gateway ID/time provenance with merged records and restores the provenance label with saved SMS Checker devices.
+- [x] Combines local and Gateway progress in the foreground operation display and final success/warning outcome.
+- [x] Whole-operation Stop requests controller cancellation; the controller stops unstarted work while preserving already-sent or uncertain SMS attempts.
+- [x] Added per-Gateway controls to stop future claims or move unstarted work to another selected Gateway. In-flight attempts remain with their original Gateway.
+- [ ] Validate the newly integrated UI, worker manager and exact-job cache matching together in the latest Android/Cloudflare CI run.
+- [ ] No Worker deployment or D1 migration was performed. The newly added tenant, device-grant, queue and batch endpoints are source-validated only until the user authorizes deployment.
+
+## 49. Cache provenance contract — 22 Nov 2026
+
+- [x] Latest and history cache responses now include source job_id and attempt_id in addition to Gateway ID and timestamps.
+- [x] Full-app result merge checks exact job identity and a fresh checked_at timestamp before accepting a cached row.
+- [x] Added the same exact-job guard to the reusable Hybrid remote-run coordinator.
+- [ ] Latest Worker type-check/test/dry-run and Full/Gateway Android build/tests are running after these changes.
