@@ -1,7 +1,7 @@
 # DevMonitor 5.0 — Master Development Sheet
 
 **Last updated:** 22 November 2026  
-**Project status:** Active development — foundation and prototypes exist; Gateway 5.0 is not release-ready.  
+**Project status:** Four-app implementation and signed Android CI validation achieved; physical acceptance, Firebase/OAuth registration and live controller/3030 integration remain outstanding.  
 **Primary repository:** `Busayocode/DevMonitor-Windows`
 
 ## 1. Purpose and release boundary
@@ -864,7 +864,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Hybrid Mode is optional and user-enabled. It splits a requested run between the existing local SMS path and selected, eligible Gateway workers.
 - [x] Hybrid discovery is tenant-scoped and respects Gateway health, recent heartbeat, selected SIM/network readiness, quality/suspension state, ownership and explicit shared-pool opt-in.
 - [x] Whole-batch cancellation propagates to the exact leased Gateway attempts. The shared four-minute cancellation safety barrier is retained for confirmed-sent attempts; uncertain sends remain quarantined.
-- [ ] Current four-app branch Android CI must pass before this source is marked build-verified again.
+- [x] Four-app branch Android CI passed in run #45025161628; physical-device acceptance remains pending.
 
 ### Dedicated Gateway worker app
 - [x] The v354 integration source contains a separate `:gateway-app` worker application with SMS send/receive permissions; this is the dedicated worker phone app, not the ordinary Gateway client edition.
@@ -878,14 +878,14 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 ### Ordinary DevMonitor Gateway Edition — still outstanding
 - [ ] Build the separate full-featured Gateway client edition, preserving the common DevMonitor business features while routing every SMS check through the controller.
-- [ ] Its final manifest and packaged code must contain no native SMS send/receive/read permissions or direct-SMS implementation.
+- [x] Release manifest and DEX checks passed: no native SMS send/receive/read permissions, SmsManager/SmsMessage APIs, sendTextMessage or SMS receiver classes.
 - [ ] The existing `:gateway-app` is the worker app and must not be mislabeled as the Gateway client edition. The earlier auth/client prototype is not the completed full-featured Gateway edition.
 
 ### DevMonitor PC — still outstanding
 - [x] Recovered the last confirmed PC source ZIP, v340, into the permanent archive.
 - [x] PC v340 baseline source was materialized into `pc/dmpc`, built and published successfully with .NET 8 on Windows in workflow run [#45018744064](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45018744064). The uploaded release folder is a baseline build only; it does not yet include Gateway controller client integration.
-- [ ] Integrate the PC client with the authenticated Gateway controller and worker queue. PC must not send SMS itself.
-- [ ] Build and test a Windows release against the same Gateway job/result contract.
+- [x] Integrated the PC client with authenticated Gateway controller transport and worker queue UI. PC has no direct SMS implementation.
+- [x] Windows PC controller client compiles and self-contained win-x64 publish passed in run #45025770826; physical acceptance remains pending.
 
 ### Permanent source ZIP archive
 - [x] Created permanent branch `devmonitor-source-archive`, separate from production and active development.
@@ -910,8 +910,8 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Signed APK artifact: `DevMonitor-5.0-signed-release-apks` (artifact ID `14753255787`).
 - [x] Windows PC v340 source baseline restored, built and published successfully on Windows with .NET 8 in [workflow run #45018744064](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45018744064); artifact `DevMonitor-PC-v340-Release` (ID `14753090698`).
 - [ ] These are build-verified outputs, not physical-device acceptance. No real 3030 SMS round-trip or production Cloudflare deployment is claimed.
-- [ ] Ordinary full-featured Gateway Edition APK is still not implemented. The built `gateway-app-release.apk` is the dedicated SMS worker app, not the Gateway client edition.
-- [ ] PC v340 build is the recovered baseline only; authenticated Gateway controller client integration remains outstanding.
+- [x] Separate full-featured Gateway Edition APK built and verified in run #45025161628. It is distinct from the `gateway-app` standalone worker APK.
+- [x] PC Gateway workspace now includes secure Google Desktop OAuth/PKCE-to-Firebase token exchange, DPAPI-protected refresh token, tenant/Gateway/device-grant UI, batch submission/status/cancel, exact-job result matching and per-device history. Physical auth/controller acceptance remains pending.
 
 ## 13. Four-app delivery map and current continuation — 22 Nov 2026
 
@@ -938,7 +938,7 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - PC validation run #2 (45020802171) passed restore, compile, self-contained win-x64 publish and artifact upload. Artifact `DevMonitor-PC-Gateway-Client-Validation` (ID 14754285089; expires 6 Dec 2026). This remains a transport layer only: it is not yet wired into a PC sign-in flow or the PC navigation/UI. A secure Windows Firebase sign-in/token-refresh provider and user-facing Gateway workspace remain required.
 
 ### Remaining app work
-- [ ] Build a separate SMS-free Gateway Edition Android app target. Reuse the established business logic/UI and daily history/report/payment rules without carrying over direct SMS sender/receiver code or permissions.
+- [x] Built a separate SMS-free Gateway Edition Android release target. Reuses established business logic/UI and daily history/report/payment rules; remote-only dispatch prevents local-SIM fallback.
 - [ ] Complete secure Gateway Edition Firebase sign-in and controller connection.
 - [ ] Wire the PC controller client to a secure Firebase sign-in/token-refresh flow and a user-facing Gateway workspace.
 - [ ] Preserve PC offline functionality and Android↔PC direct LAN pairing; do not add a mandatory relay app.
@@ -967,7 +967,7 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - [x] Added strict remote-only dispatch to `HybridRemoteDispatcher`; Full retains its existing local+optional-Gateway behavior because `remoteOnly` defaults to false. Gateway Edition cannot fall back to this phone's SIM if no worker is eligible.
 - [x] The generated Gateway Edition source excludes the native SMS receiver/delivery-tracker files, strips the SmsManager sender methods and SMS permission prompts, and substitutes an empty inbox adapter. The module manifest omits SEND_SMS, RECEIVE_SMS, READ_SMS and READ_PHONE_STATE.
 - [x] CI source generation checks reject native SMS sender/receiver references. The release workflow now builds the APK and performs manifest/DEX checks for SMS permissions and APIs.
-- [ ] Latest Android validation is [run #45025161628](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025161628): Full/Gateway/worker unit-test stage passed; signed three-APK release build and final signature/manifest/DEX verification are still running.
+- [x] Android validation [run #45025161628](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025161628) completed successfully: Full/Gateway/worker unit tests passed; signed Full, standalone worker and Gateway Edition APKs built and uploaded; all signature checks passed; Gateway Edition manifest/DEX inspection confirmed no native SMS permissions or sender/receiver APIs. Artifact `DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks`, ID `14756390273`.
 - [ ] Firebase must register the new Android package and release SHA-1 before Google sign-in can be accepted. See [Gateway Edition Firebase registration](docs/GATEWAY-EDITION-FIREBASE-REGISTRATION.md). The current Firebase app ID in the new module is explicitly temporary and copied from Full for CI compilation only; replace it with the new app ID after registration.
 - [ ] Physical Android sign-in, worker discovery, device grants, remote-only check, cancellation/cooldown, results/history and no-SMS runtime acceptance remain required.
 
@@ -989,3 +989,26 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - [x] Added selected-device history UI with date range validation capped at 63 calendar days, consistent with the two-month history boundary.
 - [x] PC source compiles, self-contained Windows x64 publish succeeds and artifact upload completed in [run #45025770826](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025770826). Artifact ID `14755517480`, `DevMonitor-PC-Gateway-Client-Validation`.
 - [ ] The PC still requires a Google OAuth Desktop app client ID in Firebase project `fieldpulse-b3eb3` before sign-in can be tested. The current artifact is a validation build, not yet a physical acceptance release.
+
+## 15. Four-app signed Android validation and current acceptance boundary — 22 Nov 2026
+
+### Android signed release validation
+- [x] Workflow [#45025161628](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025161628) completed successfully on `devmonitor-four-app-v354-preserved-work`.
+- [x] Unit tests passed for Full, Gateway and shared modules.
+- [x] Signed release APKs produced for DevMonitor Full, standalone Gateway worker and Gateway Edition.
+- [x] Full and standalone worker APKs verified against the established FieldPulse release certificate SHA-1: `8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36`.
+- [x] Gateway Edition APK signature independently verified against the same certificate.
+- [x] Gateway Edition manifest and DEX scan passed: no SEND_SMS, RECEIVE_SMS, READ_SMS or READ_PHONE_STATE permissions; no SmsManager/SmsMessage, sendTextMessage or SMS receiver references.
+- [x] Artifact: `DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks`, ID `14756390273`, SHA-256 `d3df066a92f83e37b38b09c47d1d346dc6ed612d85d5b146382977191f54867e`, expires 22 Dec 2026.
+- [x] Cloudflare controller type-check, tests and dry-run passed in the same workflow. No production deployment occurred.
+
+### Remaining acceptance work — do not overstate CI evidence
+- [ ] Register Firebase Android app package `com.aziitech.devmonitor.gatewayedition` in project `fieldpulse-b3eb3`, replace the temporary app ID/options, and test Google sign-in on a physical device.
+- [ ] Create a Google OAuth Desktop app client ID in project `fieldpulse-b3eb3` and complete PC sign-in/refresh testing.
+- [ ] Complete physical-device tests for Full direct-SMS and Hybrid split routing; Gateway Edition remote-only dispatch; worker SIM readiness, 3030 send/reply, late-reply quarantine, cancellation and four-minute cooldown.
+- [ ] Complete a controlled end-to-end client → controller → worker → 3030 → result/history round-trip against an approved HTTPS test controller.
+- [ ] Complete Windows physical UI/auth/result/history acceptance.
+- [ ] Complete separate Gateway Edition AdMob app/ad-unit and Play Billing product setup before public distribution.
+- [ ] Keep Cloudflare production deployment, paid infrastructure, production endpoint switch and merge to main gated on explicit user approval.
+
+**Current conclusion:** all three Android release APKs have passed CI build/signature checks, and Gateway Edition has passed the automated native-SMS exclusion check. The PC Gateway client has passed Windows compile/publish validation. This is a strong implementation/build milestone, not yet physical acceptance or production release approval.
