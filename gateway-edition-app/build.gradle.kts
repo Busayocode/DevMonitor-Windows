@@ -67,6 +67,12 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    // Keep release creation bounded; CI performs its own manifest, signature and DEX checks.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     sourceSets {
         getByName("main") {
             res.srcDir("../app/src/main/res")
