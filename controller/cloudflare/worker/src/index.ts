@@ -217,31 +217,36 @@ async function handle(req:Request,env:Env):Promise<Response>{
    if(!onlyKeys(b,["reason"]))throw new ApiError(400,"Unexpected cancellation field");
    if(!validId(t))throw new ApiError(400,"tenant_id is required");
    if(!await first(db,"SELECT id FROM dm_check_batches WHERE id=? AND tenant_id=? AND requested_by_user_id=?",bid,t,me.id))throw new ApiError(404,"Batch not found");
-   const n=now();
+   const n=now(),reason=validText(b.reason,240,0)?b.reason.trim():"Batch cancellation requested";
+   const confirmedSent=await all(db,"SELECT a.id attempt_id FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=? AND a.state='AWAITING_REPLY' AND j.state='AWAITING_REPLY' AND a.send_started_at IS NOT NULL AND a.sms_sent_at IS NOT NULL",bid);
+   const cooldownUntil=confirmedSent.length>0?new Date(Date.now()+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString():null;
    await db.batch([
-    db.prepare("UPDATE dm_check_batches SET cancellation_requested_at=COALESCE(cancellation_requested_at,?),cancellation_reason=COALESCE(cancellation_reason,?),cancelled_by_user_id=?,updated_at=? WHERE id=?").bind(n,validText(b.reason,240,0)?b.reason.trim():null,me.id,n,bid),
-    db.prepare("UPDATE dm_job_attempts SET state='REJECTED',completed_at=?,failure_code='BATCH_CANCELLED_BEFORE_SEND' WHERE job_id IN(SELECT id FROM dm_check_jobs WHERE batch_id=?) AND state='LEASED' AND send_started_at IS NULL AND sms_sent_at IS NULL").bind(n,bid),
+    db.prepare("UPDATE dm_check_batches SET cancellation_requested_at=COALESCE(cancellation_requested_at,?),cancellation_reason=COALESCE(cancellation_reason,?),cancelled_by_user_id=?,updated_at=? WHERE id=?").bind(n,reason,me.id,n,bid),
+    db.prepare("INSERT OR IGNORE INTO dm_gateway_attempt_cancellations(attempt_id,job_id,gateway_id,outcome,reason,cooldown_until,created_at) SELECT a.id,a.job_id,a.gateway_id,CASE WHEN a.state='LEASED' AND j.state='LEASED' AND a.send_started_at IS NULL AND a.sms_sent_at IS NULL THEN 'CANCELLED_BEFORE_SEND' WHEN a.state='AWAITING_REPLY' AND j.state='AWAITING_REPLY' AND a.send_started_at IS NOT NULL AND a.sms_sent_at IS NOT NULL THEN 'CANCELLED_AFTER_SEND' WHEN a.state IN('SENDING','AMBIGUOUS') OR j.state IN('SENDING','AMBIGUOUS') THEN 'BLOCKED_QUARANTINED' END,?,CASE WHEN a.state='AWAITING_REPLY' AND j.state='AWAITING_REPLY' AND a.send_started_at IS NOT NULL AND a.sms_sent_at IS NOT NULL THEN ? ELSE NULL END,? FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=? AND j.active_attempt_id=a.id AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')").bind(reason,cooldownUntil,n,bid),
     db.prepare("UPDATE dm_check_jobs SET state='CANCELLED',active_attempt_id=NULL,updated_at=? WHERE batch_id=? AND state IN('QUEUED','RETRY_PENDING')").bind(n,bid),
-    db.prepare("UPDATE dm_check_jobs SET state='CANCELLED',active_attempt_id=NULL,updated_at=? WHERE batch_id=? AND state='LEASED' AND active_attempt_id IN(SELECT id FROM dm_job_attempts WHERE job_id=dm_check_jobs.id AND state='REJECTED' AND failure_code='BATCH_CANCELLED_BEFORE_SEND')").bind(n,bid)
+    db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='Batch cancelled while SMS submission state was uncertain',accept_pool_jobs=0,updated_at=? WHERE id IN(SELECT gateway_id FROM dm_gateway_attempt_cancellations WHERE job_id IN(SELECT id FROM dm_check_jobs WHERE batch_id=?) AND outcome='BLOCKED_QUARANTINED')").bind(n,bid)
    ]);
+   if(cooldownUntil){
+    await run(db,"UPDATE dm_gateway_attempt_cancellations SET cooldown_until=CASE WHEN cooldown_until IS NULL OR cooldown_until<? THEN ? ELSE cooldown_until END WHERE job_id IN(SELECT id FROM dm_check_jobs WHERE batch_id=?) AND outcome='CANCELLED_AFTER_SEND'",cooldownUntil,cooldownUntil,bid);
+    await extendGlobalDispatchCooldown(db,cooldownUntil);
+   }
    await refreshBatch(db,bid);
    const batchState=await first(db,"SELECT status,cancellation_requested_at FROM dm_check_batches WHERE id=?",bid);
    if(!batchState)throw new ApiError(500,"Batch cancellation state could not be read");
    const jobs=await all(db,"SELECT state FROM dm_check_jobs WHERE batch_id=?",bid);
-   const inFlight=jobs.filter(x=>["SENDING","AWAITING_REPLY","AMBIGUOUS"].includes(x.state)).length;
-   let cooldownUntil:string|null=null;
-   if(inFlight>0){
-    cooldownUntil=new Date(Date.parse(batchState.cancellation_requested_at)+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
-    await extendGlobalDispatchCooldown(db,cooldownUntil);
-   }
+   const activeStates=["LEASED","SENDING","AWAITING_REPLY","AMBIGUOUS"];
+   const inFlight=jobs.filter(x=>activeStates.includes(x.state)).length;
+   const uncertain=jobs.filter(x=>["SENDING","AMBIGUOUS"].includes(x.state)).length;
    return response({
     batch_id:bid,status:batchState.status,total_devices:jobs.length,
     completed_devices:jobs.filter(x=>x.state==="COMPLETED").length,
     cancelled_devices:jobs.filter(x=>x.state==="CANCELLED").length,
-    in_flight_devices:inFlight,cancellation_requested:!!batchState.cancellation_requested_at,
+    in_flight_devices:inFlight,uncertain_attempts:uncertain,
+    confirmed_sent_cancellations:confirmedSent.length,
+    cancellation_requested:!!batchState.cancellation_requested_at,
     cooldown_until:cooldownUntil,
     cooldown_seconds:cooldownUntil?Math.max(0,Math.ceil((Date.parse(cooldownUntil)-Date.now())/1000)):0,
-    note:inFlight>0?"Unstarted work was cancelled. Already-sent or uncertain SMS attempts remain protected, and a shared four-minute cancellation safety cooldown is active.":"Unstarted work was cancelled; no sent SMS attempt remains in flight."
+    note:confirmedSent.length>0?"Unstarted work was cancelled. Confirmed-sent attempts remain tied to their original Gateway and a shared four-minute cancellation safety cooldown is active; late replies are not reassigned.":uncertain>0?"Unstarted work was cancelled. Uncertain SENDING/AMBIGUOUS attempts remain protected and their Gateways are quarantined; no confirmed-send cooldown was inferred.":inFlight>0?"Unstarted work was cancelled. Pre-send leases remain visible to their Gateway so they can be safely released; no four-minute cooldown was started.":"Unstarted work was cancelled; no sent SMS attempt remains in flight."
    },200,origin);
   }
   const dr=p.match(/^\/v1\/client\/devices\/([^/]+)\/(latest|history)$/);
@@ -285,7 +290,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
   const pr=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)\/pool-participation$/i);if(pr&&m==="PATCH"){const me=await authUser(req,env),b=await readBody(req);if(!onlyKeys(b,["accept_pool_jobs"])||typeof b.accept_pool_jobs!=="boolean")throw new ApiError(400,"accept_pool_jobs must be boolean");const x=await run(db,"UPDATE dm_gateways SET accept_pool_jobs=?,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",+b.accept_pool_jobs,now(),pr[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,details,created_at) VALUES(?,?,?,?,?)",me.id,pr[1],b.accept_pool_jobs?"POOL_OPT_IN":"POOL_OPT_OUT",JSON.stringify({accept_pool_jobs:b.accept_pool_jobs}),now());await rebalance(db);return response({gateway_id:pr[1],accept_pool_jobs:b.accept_pool_jobs},200,origin)}
   const gd=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)$/i);if(gd&&m==="DELETE"){const me=await authUser(req,env),x=await run(db,"UPDATE dm_gateways SET revoked_at=?,health_state='OFFLINE',accept_pool_jobs=0,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",now(),now(),gd[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,created_at) VALUES(?,?,?,?)",me.id,gd[1],"PERSONAL_GATEWAY_REVOKED",now());await rebalance(db);return response({gateway_id:gd[1],revoked:true},200,origin)}
   if(m==="POST"&&p==="/v1/gateway/heartbeat"){const g=await authGateway(req,env),b=await readBody(req);if(!onlyKeys(b,["app_version","sms_permission_ready","telephony_ready","network_ready","last_successful_3030_at"])||!validText(b.app_version,40,0)||![b.sms_permission_ready,b.telephony_ready,b.network_ready].every(x=>typeof x==="boolean")||(b.last_successful_3030_at!=null&&isNaN(new Date(b.last_successful_3030_at).getTime())))throw new ApiError(400,"Invalid heartbeat");const state=g.health_state==="QUARANTINED"?"QUARANTINED":(b.sms_permission_ready&&b.telephony_ready&&b.network_ready?"READY":"NOT_READY"),n=now();await run(db,"UPDATE dm_gateways SET app_version=?,sms_permission_ready=?,telephony_ready=?,network_ready=?,heartbeat_at=?,last_successful_3030_at=COALESCE(?,last_successful_3030_at),health_state=?,ready_since=CASE WHEN ?='READY' AND health_state<>'READY' THEN ? ELSE ready_since END,updated_at=? WHERE id=?",b.app_version,+b.sms_permission_ready,+b.telephony_ready,+b.network_ready,n,b.last_successful_3030_at||null,state,state,n,n,g.id);if(state!==g.health_state)await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at,app_version) VALUES(?,?,?,?,?)",g.id,g.health_state,state,n,b.app_version);await rebalance(db);return response({gateway_id:g.id,health_state:state},200,origin)}
-  if(m==="GET"&&p==="/v1/gateway/active-attempt"){const g=await authGateway(req,env),a=await first(db,"SELECT a.job_id,a.id attempt_id,a.state,a.lease_expires_at,j.canonical_device_id,j.query_profile FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",g.id);return response({active_attempt:a||null,note:"Lease tokens are never recoverable from the server; retain them securely on the Gateway."},200,origin)}
+  if(m==="GET"&&p==="/v1/gateway/active-attempt"){const g=await authGateway(req,env),a=await first(db,"SELECT a.job_id,a.id attempt_id,a.state,a.lease_expires_at,j.canonical_device_id,j.query_profile,(b.cancellation_requested_at IS NOT NULL) batch_cancellation_requested,c.outcome cancellation_outcome,c.cooldown_until cancellation_cooldown_until FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_check_batches b ON b.id=j.batch_id LEFT JOIN dm_gateway_attempt_cancellations c ON c.attempt_id=a.id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",g.id);return response({active_attempt:a||null,note:"Lease tokens are never recoverable from the server; retain them securely on the Gateway."},200,origin)}
   if(m==="GET"&&p==="/v1/gateway/queue"){
    const g=await authGateway(req,env);
    const active=await first(db,"SELECT a.job_id,a.id attempt_id,a.state,a.lease_expires_at,j.canonical_device_id,j.query_profile,a.attempt_number FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",g.id);
