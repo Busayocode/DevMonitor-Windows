@@ -47,6 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.graphics.Bitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -92,6 +96,8 @@ fun GatewayHomeScreen(
     controllerUrl: String,
     gatewayDisplayName: String,
     gatewayId: String?,
+    pairingCode: String?,
+    pairingExpiresAt: String?,
     busy: Boolean,
     onControllerUrlChange: (String) -> Unit,
     onGatewayDisplayNameChange: (String) -> Unit,
@@ -99,6 +105,7 @@ fun GatewayHomeScreen(
     onVerifyToken: () -> Unit,
     onTestController: () -> Unit,
     onRegisterGateway: () -> Unit,
+    onCreatePairingCode: () -> Unit,
     workerState: String,
     workerMessage: String,
     batteryOptimizationIgnored: Boolean,
@@ -292,9 +299,9 @@ fun GatewayHomeScreen(
                     ) {
                         when (tab) {
                             0 -> GatewayOverviewContent(
-                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
+                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, pairingCode, pairingExpiresAt, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway, workerState, onStartWorker, onStopWorker, { selectedTab = 2 }
+                                onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode, workerState, onStartWorker, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
@@ -664,13 +671,16 @@ private fun GatewayAccountContent(
     controllerUrl: String,
     gatewayDisplayName: String,
     gatewayId: String?,
+    pairingCode: String?,
+    pairingExpiresAt: String?,
     busy: Boolean,
     onControllerUrlChange: (String) -> Unit,
     onGatewayDisplayNameChange: (String) -> Unit,
     onSignIn: () -> Unit,
     onVerifyToken: () -> Unit,
     onTestController: () -> Unit,
-    onRegisterGateway: () -> Unit
+    onRegisterGateway: () -> Unit,
+    onCreatePairingCode: () -> Unit
 ) {
     AuroraSectionHeader(
         "Optional personal ownership",
@@ -685,10 +695,22 @@ private fun GatewayAccountContent(
         Text("Gateway ID", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Text(gatewayId ?: "No Gateway identity assigned", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "A future claim flow will pair this existing gateway identity using a one-time code or QR scan. It must not create a duplicate gateway or allow another account to claim it without physical proof.",
+            "Create a temporary code on this phone, then enter it from the signed-in Full DevMonitor account. The code proves physical access and transfers this same Gateway ID; it never exposes the permanent Gateway credential.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
+        DevMonitorButton(
+            onClick = onCreatePairingCode,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = gatewayId != null && !busy
+        ) { Text(if (pairingCode == null) "Generate pairing code + QR" else "Generate a new pairing code") }
+        if (pairingCode != null) {
+            Text("PAIRING CODE", color = AuroraCyan, fontWeight = FontWeight.Bold)
+            Text(pairingCode, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+            GatewayPairingQr("devmonitor-gateway-claim:" + pairingCode)
+            Text("Expires: " + (pairingExpiresAt ?: "in five minutes"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("This code is single-use. Generating another code invalidates the previous one.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
         Text("Account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -742,4 +764,28 @@ private fun GatewayAccountContent(
         )
         Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun GatewayPairingQr(payload: String) {
+    val bitmap = remember(payload) {
+        val size = 512
+        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, size, size)
+        Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { image ->
+            for (x in 0 until size) {
+                for (y in 0 until size) {
+                    image.setPixel(
+                        x,
+                        y,
+                        if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+                    )
+                }
+            }
+        }
+    }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = "One-time Gateway account pairing QR code",
+        modifier = Modifier.fillMaxWidth().height(240.dp)
+    )
 }
