@@ -1,6 +1,15 @@
 export type QualityOutcome = "VALID" | "INVALID";
 
 export const INTER_USER_COOLDOWN_MS = 120_000;
+export const CANCELLATION_SAFETY_COOLDOWN_MS = 4 * 60_000;
+
+/** Keep the longer already-active global cooldown when a requester turn ends. */
+export function laterIsoDeadline(existing: string | null | undefined, minimum: string): string {
+  const minimumMs = Date.parse(minimum);
+  if (!Number.isFinite(minimumMs)) throw new Error("minimum cooldown deadline must be a valid ISO timestamp");
+  const existingMs = existing ? Date.parse(existing) : NaN;
+  return new Date(Math.max(Number.isFinite(existingMs) ? existingMs : 0, minimumMs)).toISOString();
+}
 
 export interface QualityPolicyEnv {
   GATEWAY_QUALITY_SAMPLE_SIZE?: string;
