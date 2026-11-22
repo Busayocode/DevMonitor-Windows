@@ -949,3 +949,30 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - Permanent archive workflow run #17 (45020238263) completed successfully after the 15-snapshot retention changes.
 - The run exercised archive packaging and the retention scan without errors. Its current archive population did not emit any deletion messages, so an over-limit deletion case has not yet been observed in a live run.
 - The protected v353 baseline is exempt; each configured app/package variant has its own latest-15 stream.
+
+## 14. Four-app implementation continuation — 22 Nov 2026
+
+### Windows PC Gateway workspace
+- [x] Added authenticated HTTPS controller client in `pc/dmpc/GatewayControllerClient.cs` for tenants, Gateway discovery, device grants, batch submission/status, cancellation, latest result and history.
+- [x] Added Google Desktop OAuth loopback + PKCE sign-in and Firebase token exchange in `GoogleFirebaseTokenProvider.cs`.
+- [x] Firebase refresh token is encrypted with Windows DPAPI for the current Windows user; short-lived ID tokens are refreshed and are not written to logs or disk.
+- [x] Added Gateway Workspace navigation/UI for account connection, tenant selection/creation, worker readiness, explicit device grants, queue submission, status polling and cancellation.
+- [x] Windows self-contained build, publish and artifact upload passed in [run #45022744994](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45022744994). Artifact `DevMonitor-PC-Gateway-Client-Validation`, ID `14754285089`.
+- [ ] Create a Google OAuth **Desktop app** client in project `fieldpulse-b3eb3` and enter its client ID in PC Gateway Workspace before sign-in can be tested.
+- [ ] Physical Windows UI/auth test and result-value/history display still remain; current UI is a first controller workspace integration, not a complete acceptance-tested PC release.
+
+### Separate Gateway Edition Android target
+- [x] Added distinct Gradle module `:gateway-edition-app`, application ID `com.aziitech.devmonitor.gatewayedition`, versionCode 354.
+- [x] It reuses the existing Full app business screens, data/report/payment logic and daily history stores through generated shared sources.
+- [x] Added strict remote-only dispatch to `HybridRemoteDispatcher`; Full retains its existing local+optional-Gateway behavior because `remoteOnly` defaults to false. Gateway Edition cannot fall back to this phone's SIM if no worker is eligible.
+- [x] The generated Gateway Edition source excludes the native SMS receiver/delivery-tracker files, strips the SmsManager sender methods and SMS permission prompts, and substitutes an empty inbox adapter. The module manifest omits SEND_SMS, RECEIVE_SMS, READ_SMS and READ_PHONE_STATE.
+- [x] CI source generation checks reject native SMS sender/receiver references. The release workflow now builds the APK and performs manifest/DEX checks for SMS permissions and APIs.
+- [ ] Release APK and DEX/manifest verification are pending in [run #45023732003](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45023732003).
+- [ ] Firebase must register the new Android package and release SHA-1 before Google sign-in can be accepted. See [Gateway Edition Firebase registration](docs/GATEWAY-EDITION-FIREBASE-REGISTRATION.md). The current Firebase app ID in the new module is explicitly temporary and copied from Full for CI compilation only; replace it with the new app ID after registration.
+- [ ] Physical Android sign-in, worker discovery, device grants, remote-only check, cancellation/cooldown, results/history and no-SMS runtime acceptance remain required.
+
+### Security and preservation
+- No production Full SMS/payment/MOM/Drive logic was removed or rewritten. The only shared dispatcher change is an optional remote-only parameter whose default preserves Full's existing behavior.
+- No keystore, alias, password or signing certificate was changed.
+- No Cloudflare deployment or production endpoint switch was performed.
+- Active base remains `devmonitor-four-app-v354-preserved-work`; protected v353 baseline remains untouched.
