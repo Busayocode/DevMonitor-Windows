@@ -1,7 +1,7 @@
 package com.aziitech.simregmonitor
 
 import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.code.scanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
