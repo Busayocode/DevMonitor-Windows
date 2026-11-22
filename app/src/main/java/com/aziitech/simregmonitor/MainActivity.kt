@@ -2473,9 +2473,9 @@ class MainActivity : ComponentActivity() {
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = if (remoteBatch == null) {
-                            "No selected Gateway is currently ready. All \${requestedCodes.size} checks will run locally."
+                            "No selected Gateway is currently ready. All ${requestedCodes.size} checks will run locally."
                         } else {
-                            "One operation \${remoteBatch!!.batchId.take(8)} • Local \${localRequestedCodes.size} • Gateway \${split.remoteDeviceIds.size}"
+                            "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
                     } catch (failure: Exception) {
                         running = false
@@ -2609,7 +2609,7 @@ class MainActivity : ComponentActivity() {
                                 hybridRemoteSummary = "Gateway progress temporarily unavailable. Keeping the remote jobs protected while reconnecting."
                             }
                             hybridRemoteCompleted = merged.size
-                            hybridRemoteSummary = "Hybrid progress • Local \${processedCodes.size}/\${localRequestedCodes.size} • Gateway \${merged.size}/\${remoteCodes.size}"
+                            hybridRemoteSummary = "Hybrid progress • Local ${processedCodes.size}/${localRequestedCodes.size} • Gateway ${merged.size}/${remoteCodes.size}"
                             OperationForegroundService.update(
                                 this@MainActivity,
                                 "SMS Checker",
@@ -2797,7 +2797,7 @@ class MainActivity : ComponentActivity() {
                     }
                     secondsLeft = 0
                     hybridRemoteSummary = if (remoteBatch != null) {
-                        "Hybrid progress • Local \${processedCodes.size}/\${localRequestedCodes.size} • Gateway \${hybridRemoteCompleted}/\${hybridRemoteTotal}"
+                        "Hybrid progress • Local ${processedCodes.size}/${localRequestedCodes.size} • Gateway ${hybridRemoteCompleted}/${hybridRemoteTotal}"
                     } else hybridRemoteSummary
                 }
 
