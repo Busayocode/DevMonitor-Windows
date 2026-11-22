@@ -51,3 +51,5 @@ export function nextQualityState(
   }
   return { state: current, consecutiveValid: 0 };
 }
+
+// CI validation branch: the policy above is exercised by adaptive.test.ts.
