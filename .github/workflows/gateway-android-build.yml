@@ -34,7 +34,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: gateway-5-android-${{ github.ref }}
@@ -166,12 +166,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish signed Gateway release APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: gateway-5.0-release-latest
-          name: DevMonitor Gateway 5.0 — Signed release
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          files: gateway-app/build/outputs/apk/release/*.apk
