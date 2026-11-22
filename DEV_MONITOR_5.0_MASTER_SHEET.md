@@ -812,3 +812,14 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] The SMS coordinator rechecks exact controller attempt identity and parent-batch cancellation immediately before Android SMS submission.
 - [x] During the four-minute safety interval, Gateway inbox replies are processed as unassigned and are never submitted against a later operation.
 - [ ] Validate the full-batch cancellation race, Gateway recovery and cooldown behavior in Android and Worker CI.
+
+
+## 50. Cancellation-state precision and cooldown presentation — 22 Nov 2026
+
+- [x] Confirmed-sent cancellation (AWAITING_REPLY with durable send timestamps) starts the shared four-minute cooldown. Repeated cancellation requests preserve the original deadline rather than restarting it.
+- [x] Uncertain SENDING/AMBIGUOUS cancellation quarantines the affected Gateway and keeps its original attempt protected; it does not falsely label an unconfirmed send as confirmed.
+- [x] Per-Gateway stop/move and whole-batch cancellation now report confirmed-sent, uncertain and pre-send counts separately.
+- [x] Local-only DevMonitor starts its four-minute timer only when the cancelled local request may still produce a late reply; cancellation before any send does not impose an unnecessary delay.
+- [x] Gateway durable state keeps the old transaction correlated while the four-minute deadline drains; the service continues listening and shows the Cooldown countdown.
+- [x] Added pure Worker policy tests for the two-minute requester interval, four-minute cancellation interval and preservation of the longer existing deadline.
+- [ ] Full integration CI after the latest edits is still awaiting a confirmed result.
