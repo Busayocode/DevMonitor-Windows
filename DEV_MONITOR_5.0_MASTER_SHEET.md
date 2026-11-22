@@ -800,3 +800,15 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Updated unit tests to verify that cancellation does not discard the original reply and that the four-minute deadline survives until it expires.
 - [ ] Re-run and inspect Android/Hybrid and Cloudflare CI after these latest changes. The source is not yet marked build-verified.
 - [ ] No live SMS, Worker deployment, D1 migration or production merge was performed.
+
+
+## 53. Whole-Hybrid-operation cancellation propagation — 22 Nov 2026
+
+- [x] Full-app batch cancellation now creates durable per-attempt cancellation notices for Gateway leases in LEASED, SENDING, AWAITING_REPLY and AMBIGUOUS states instead of silently clearing active local leases.
+- [x] The controller starts the shared four-minute cooldown only for attempts with a confirmed AWAITING_REPLY state and sms_sent_at. SENDING/AMBIGUOUS attempts are quarantined without being misclassified as confirmed sends; LEASED attempts are released before send.
+- [x] Gateway active-attempt responses expose the parent batch cancellation flag, cancellation outcome and persisted deadline.
+- [x] Gateway recovery observes parent-batch cancellation and invokes the same exact-attempt cancellation contract before claiming or sending more work.
+- [x] The mark-SENDING endpoint rejects transitions for a batch already marked cancelled.
+- [x] The SMS coordinator rechecks exact controller attempt identity and parent-batch cancellation immediately before Android SMS submission.
+- [x] During the four-minute safety interval, Gateway inbox replies are processed as unassigned and are never submitted against a later operation.
+- [ ] Validate the full-batch cancellation race, Gateway recovery and cooldown behavior in Android and Worker CI.
