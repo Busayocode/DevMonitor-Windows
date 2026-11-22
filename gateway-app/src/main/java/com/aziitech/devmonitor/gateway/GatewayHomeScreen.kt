@@ -592,7 +592,7 @@ private fun GatewayPhoneContent(
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) &&
-                smsPermissionsGranted && phoneStatePermissionGranted && selectedSim != null && active
+                smsPermissionsGranted && phoneStatePermissionGranted && selectedSimSubscriptionId != null && active
         ) {
             Text(if (outboundSmsEnabled) "Disable new SMS dispatch" else "Enable outbound SMS dispatch")
         }
