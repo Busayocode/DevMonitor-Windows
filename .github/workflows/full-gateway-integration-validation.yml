@@ -17,6 +17,10 @@ on:
       - '.github/workflows/full-gateway-integration-validation.yml'
   workflow_dispatch:
 
+concurrency:
+  group: devmonitor-release-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
