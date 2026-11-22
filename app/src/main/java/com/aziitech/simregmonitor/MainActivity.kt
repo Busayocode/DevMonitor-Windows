@@ -3004,7 +3004,9 @@ class MainActivity : ComponentActivity() {
                         val api = createGatewayHybridApiClient(controllerUrl)
                         val cancellation = api.cancelCheckBatch(batchToCancel, tenantId, "Operator cancelled the combined Hybrid operation")
                         val inFlight = cancellation.optInt("in_flight_devices")
-                        hybridRemoteSummary = "Gateway cancellation requested. Unstarted work was stopped; $inFlight already-sent or uncertain attempt(s) remain protected until safely resolved."
+                        val cooldownSeconds = cancellation.optInt("cooldown_seconds")
+                        val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
+                        hybridRemoteSummary = "Gateway cancellation requested.$cooldownLabel Unstarted work was stopped; $inFlight already-sent or uncertain attempt(s) remain protected until safely resolved."
                         if (inFlight == 0) {
                             hybridActiveBatchId = null
                             store.setSetting("gateway_hybrid_active_batch_id", "")
@@ -8504,7 +8506,9 @@ class MainActivity : ComponentActivity() {
                                                         val batchId = hybridActiveBatchId ?: return@launch
                                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                                         val result = api.cancelGatewayWork(batchId, gatewayId)
-                                                        hybridRemoteSummary = "Gateway stopped: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; ${result.optInt("active_attempts_preserved")} in-flight attempt(s) preserved."
+                                                        val cooldownSeconds = result.optInt("cooldown_seconds")
+                                                        val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
+                                                        hybridRemoteSummary = "Gateway stopped: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; ${result.optInt("active_attempts_preserved")} in-flight attempt(s) preserved.$cooldownLabel"
                                                         val refreshed = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
                                                         hybridWorkerRows = buildList {
                                                             for (i in 0 until (refreshed?.length() ?: 0)) refreshed?.optJSONObject(i)?.let(::add)
@@ -8580,7 +8584,9 @@ class MainActivity : ComponentActivity() {
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                         val result = api.cancelCheckBatch(batchId, hybridTenantId, "Operator cancelled saved Hybrid batch")
                                         val inFlight = result.optInt("in_flight_devices")
-                                        hybridRemoteSummary = "Batch cancellation requested. $inFlight already-sent or uncertain attempt(s) remain protected."
+                                        val cooldownSeconds = result.optInt("cooldown_seconds")
+                                        val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
+                                        hybridRemoteSummary = "Batch cancellation requested.$cooldownLabel $inFlight already-sent or uncertain attempt(s) remain protected."
                                         if (inFlight == 0) {
                                             hybridActiveBatchId = null
                                             store.setSetting("gateway_hybrid_active_batch_id", "")
