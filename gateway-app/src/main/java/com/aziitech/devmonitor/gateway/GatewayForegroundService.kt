@@ -162,7 +162,7 @@ class GatewayForegroundService : Service() {
         val ledger = SqliteSmsChannelStateStore(applicationContext)
         val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
         val inbox = GatewayInboundSmsStore(applicationContext)
-        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
+        val gate = GatewaySmsTransactionGate(ledger, Duration.ofMinutes(2))
         try {
             val recovery = GatewayDispatchRecoveryAdapter().reconcile(
                 controller = controller,
@@ -223,7 +223,7 @@ class GatewayForegroundService : Service() {
             ?: return "Gateway identity unavailable; no job was claimed."
         val ledger = SqliteSmsChannelStateStore(applicationContext)
         val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
-        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
+        val gate = GatewaySmsTransactionGate(ledger, Duration.ofMinutes(2))
         try {
             val recovery = GatewayDispatchRecoveryAdapter().reconcile(
                 controller = controller,
@@ -365,7 +365,7 @@ class GatewayForegroundService : Service() {
 
         val ledger = SqliteSmsChannelStateStore(applicationContext)
         val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
-        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
+        val gate = GatewaySmsTransactionGate(ledger, Duration.ofMinutes(2))
         try {
             publishWorkerMessage("Checking the exact active controller attempt before cancellation…")
             val controller = GatewayWorkerControllerClient(
