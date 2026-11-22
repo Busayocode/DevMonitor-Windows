@@ -163,6 +163,53 @@ jobs:
           '@
           $null = New-SourceZip $gatewayWorker $workerPaths "Gateway" $workerSettings
           $null = New-SourceZip $controller @("controller/cloudflare/worker") "Gateway"
+          $gatewayEdition = "DevMonitor-Gateway-Edition-v$appVersion-$shortCommit-SOURCE.zip"
+          $gatewayEditionMedia = "DevMonitor-Gateway-Edition-Media-v$appVersion-$shortCommit-SOURCE.zip"
+          $editionStage = Join-Path $env:RUNNER_TEMP "gateway-edition-stage"
+          New-Item -ItemType Directory -Force -Path $editionStage | Out-Null
+          foreach ($relative in @("gateway-edition-app", "app", "hybrid-core", "gradle", "gradlew", "gradlew.bat", "build.gradle.kts", "gradle.properties")) {
+            $source = Join-Path "source-integration" $relative
+            if (-not (Test-Path -LiteralPath $source)) { throw "Required Gateway Edition source path missing: $relative" }
+            $target = Join-Path $editionStage $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+          }
+          $editionMediaStage = Join-Path $env:RUNNER_TEMP "gateway-edition-media-stage"
+          New-Item -ItemType Directory -Force -Path $editionMediaStage | Out-Null
+          foreach ($relative in @("app/src/main/assets", "app/src/main/res/raw")) {
+            $source = Join-Path $editionStage $relative
+            if (Test-Path -LiteralPath $source) {
+              $target = Join-Path $editionMediaStage $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+              Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+              Remove-Item -LiteralPath $source -Recurse -Force
+            }
+          }
+          $editionSettings = @'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "DevMonitorGatewayEdition"
+          include(":gateway-edition-app", ":hybrid-core")
+          '@
+          Set-Content -LiteralPath (Join-Path $editionStage "settings.gradle.kts") -Value $editionSettings -Encoding utf8
+          $editionProjectPath = Join-Path $root ("Gateway/" + $gatewayEdition)
+          if (-not (Test-Path $editionProjectPath)) {
+            Compress-Archive -Path (Join-Path $editionStage "*") -DestinationPath $editionProjectPath -CompressionLevel Optimal
+          }
+          $editionMediaPath = Join-Path $root ("Gateway/" + $gatewayEditionMedia)
+          if (-not (Test-Path $editionMediaPath)) {
+            if ((Get-ChildItem $editionMediaStage -Recurse -File | Measure-Object).Count -gt 0) {
+              Compress-Archive -Path (Join-Path $editionMediaStage "*") -DestinationPath $editionMediaPath -CompressionLevel Optimal
+            } else {
+              "No separately bundled media files in this source commit." | Set-Content (Join-Path $editionMediaStage "README.txt")
+              Compress-Archive -Path (Join-Path $editionMediaStage "*") -DestinationPath $editionMediaPath -CompressionLevel Optimal
+            }
+          }
+          foreach ($zip in @($editionProjectPath, $editionMediaPath)) {
+            $length = (Get-Item -LiteralPath $zip).Length
+            if ($length -ge 95MB) { throw "$(Split-Path -Leaf $zip) is $([math]::Round($length/1MB,2)) MB; split it further." }
+          }
+
 
           $pcProjectPath = "source-integration/pc/dmpc/DevMonitor.Windows.csproj"
           if (-not (Test-Path $pcProjectPath)) { throw "The active work branch does not yet contain the materialized PC project." }
@@ -182,6 +229,7 @@ jobs:
             "Gateway-Worker" = "DevMonitor-Gateway-Worker-v*-SOURCE.zip"
             "Gateway-Controller" = "DevMonitor-Gateway-Controller-v*-SOURCE.zip"
             "Gateway-Edition" = "DevMonitor-Gateway-Edition-v*-SOURCE.zip"
+            "Gateway-Edition-Media" = "DevMonitor-Gateway-Edition-Media-v*-SOURCE.zip"
             "Windows-PC" = "DevMonitor-PC-v*.zip"
           }
           $deletedArchivePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -212,7 +260,9 @@ jobs:
           $records.Add([pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" })
           $records.Add([pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" })
           $records.Add([pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" })
-          $records.Add([pscustomobject]@{ file=$pcSnapshot; path="PC/$pcSnapshot"; platform="Windows PC"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="Materialized PC project source snapshot; baseline v340 build passed, Gateway client integration not yet release-verified" })
+          $records.Add([pscustomobject]@{ file=$gatewayEdition; path="Gateway/$gatewayEdition"; platform="Gateway Edition Android"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="separate remote-only Android client; SMS sender/receiver stripped; Firebase app registration and physical acceptance pending" })
+          $records.Add([pscustomobject]@{ file=$gatewayEditionMedia; path="Gateway/$gatewayEditionMedia"; platform="Gateway Edition media"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="companion media package for Gateway Edition project ZIP" })
+          $records.Add([pscustomobject]@{ file=$pcSnapshot; path="PC/$pcSnapshot"; platform="Windows PC"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="Materialized PC project source snapshot; Gateway controller client, Firebase desktop OAuth and workspace UI compile/publish validated; account setup and physical acceptance pending" })
           foreach ($pc in $pcFiles) {
             $records.Add([pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC history"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Historical versioned PC source ZIP preserved" })
           }
