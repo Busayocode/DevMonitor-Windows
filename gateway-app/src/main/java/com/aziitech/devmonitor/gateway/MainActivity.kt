@@ -218,6 +218,9 @@ class MainActivity : ComponentActivity() {
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, workerMessage).orEmpty()
         refreshBatteryOptimizationStatus()
         refreshSmsReadiness()
+        if (gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true)) {
+            refreshGatewayQueue()
+        }
     }
 
     private fun refreshBatteryOptimizationStatus() {
