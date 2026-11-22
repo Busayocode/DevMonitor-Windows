@@ -181,6 +181,62 @@ main = main.replace(
                                             else if (hybridMode) "This run will split work between this phone and your selected Gateway phones."
                                             else "The existing direct-SMS workflow remains the default.",""",
 )
+# Gateway Edition must never open the local SIM selector or wait for a local SIM.
+main = main.replace(
+    """            if (!savedDefaultSimIsActive) {""",
+    """            if (!BuildConfig.GATEWAY_EDITION && !savedDefaultSimIsActive) {""",
+)
+main = main.replace("if (showSimMenu) {", "if (showSimMenu && !BuildConfig.GATEWAY_EDITION) {")
+main = main.replace(
+    """            if (partnerActionMode == "SUMMARY") {
+                selectedTab = 1
+                val sims = refreshSims()
+                if (sims.isEmpty()) requestPhoneStatePermission()
+                pendingPartnerSummaryCodeAfterSim = resolved
+                showSimMenu = true
+            } else {""",
+    """            if (partnerActionMode == "SUMMARY") {
+                selectedTab = 1
+                if (BuildConfig.GATEWAY_EDITION) {
+                    beginPartnerSummary(resolved)
+                } else {
+                    val sims = refreshSims()
+                    if (sims.isEmpty()) requestPhoneStatePermission()
+                    pendingPartnerSummaryCodeAfterSim = resolved
+                    showSimMenu = true
+                }
+            } else {""",
+)
+main = main.replace(
+    """                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("SMS SIM", style = MaterialTheme.typography.labelMedium)
+                                                Text(simLabel(activeSims, selectedSubId), fontWeight = FontWeight.Bold)
+                                            }
+                                            DevMonitorButton(
+                                                onClick = { requestPhoneStatePermission(); refreshSims(); showSimMenu = true },
+                                                enabled = !running,
+                                                modifier = Modifier
+                                            ) { Text("Select SIM") }
+                                        }
+                                    }""",
+    """                                    if (!BuildConfig.GATEWAY_EDITION) {
+                                        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("SMS SIM", style = MaterialTheme.typography.labelMedium)
+                                                    Text(simLabel(activeSims, selectedSubId), fontWeight = FontWeight.Bold)
+                                                }
+                                                DevMonitorButton(
+                                                    onClick = { requestPhoneStatePermission(); refreshSims(); showSimMenu = true },
+                                                    enabled = !running,
+                                                    modifier = Modifier
+                                                ) { Text("Select SIM") }
+                                            }
+                                        }
+                                    }""",
+)
 main = main.replace(
     """Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)""",
     """Text(if (BuildConfig.GATEWAY_EDITION) "GATEWAY MODE ENABLED" else if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)""",
