@@ -1,7 +1,7 @@
 import { replyTimeoutSeconds } from "./safety";
-import { INTER_USER_COOLDOWN_MS, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy } from "./adaptive";
+import { INTER_USER_COOLDOWN_MS, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-interface Env { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string; GATEWAY_QUALITY_SAMPLE_SIZE?: string; GATEWAY_QUALITY_INVALID_THRESHOLD?: string; GATEWAY_PEER_SAMPLE_MINIMUM?: string; GATEWAY_PEER_SUCCESS_RATE_MINIMUM?: string; GATEWAY_QUALITY_SUSPENSION_MS?: string; GATEWAY_QUALITY_RECOVERY_SUCCESSES?: string }
+interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
 type R = Record<string, any>;
 const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const now = () => new Date().toISOString();
