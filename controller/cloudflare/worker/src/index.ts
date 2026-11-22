@@ -222,7 +222,8 @@ async function handle(req:Request,env:Env):Promise<Response>{
     if(!isUsefulGatewayResult(b.values)){
      await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"INVALID","Parsed reply contained no usable numeric metrics",qualityPolicyFromEnv(env));
      const cancelled=await first(db,"SELECT attempt_id FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome='CANCELLED_AFTER_SEND'",b.attempt_id);
-     const nextState=cancelled?"CANCELLED":"RETRY_PENDING";
+     const alternatives=cancelled?{n:0}:await first(db,"SELECT count(*) n FROM dm_gateways g WHERE g.revoked_at IS NULL AND g.health_state='READY' AND g.sms_permission_ready=1 AND g.telephony_ready=1 AND g.network_ready=1 AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND (g.owner_user_id=? OR (g.accept_pool_jobs=1 AND EXISTS(SELECT 1 FROM dm_tenant_memberships tm WHERE tm.tenant_id=? AND tm.user_id=g.owner_user_id))) AND NOT EXISTS(SELECT 1 FROM dm_gateway_quality_state q WHERE q.gateway_id=g.id AND q.quality_state='SUSPENDED' AND q.suspended_until>strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND NOT EXISTS(SELECT 1 FROM dm_batch_gateway_exclusions ex WHERE ex.batch_id=? AND ex.gateway_id=g.id) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts old WHERE old.job_id=? AND old.gateway_id=g.id AND old.failure_code='UNUSABLE_RESULT')",a.requested_by_user_id,a.tenant_id,a.batch_id,jid);
+     const nextState=cancelled?"CANCELLED":(alternatives?.n||0)>0?"RETRY_PENDING":"FAILED";
      await db.batch([
       db.prepare("UPDATE dm_job_attempts SET state='REJECTED',failure_code='UNUSABLE_RESULT',completed_at=? WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state IN('LEASED','SENDING','AWAITING_REPLY')").bind(n,b.attempt_id,g.id,th),
       db.prepare("UPDATE dm_check_jobs SET state=?,last_failed_gateway_id=CASE WHEN ?='RETRY_PENDING' THEN ? ELSE last_failed_gateway_id END,preferred_gateway_id=CASE WHEN ?='RETRY_PENDING' THEN NULL ELSE preferred_gateway_id END,active_attempt_id=NULL,updated_at=? WHERE id=? AND active_attempt_id=? AND state IN('LEASED','SENDING','AWAITING_REPLY')").bind(nextState,nextState,g.id,nextState,n,jid,b.attempt_id),
@@ -230,7 +231,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
      ]);
      await refreshBatch(db,a.batch_id);if(nextState==="RETRY_PENDING")await rebalance(db);await advanceRequesterTurn(db);
      const quality=await first(db,"SELECT quality_state,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",g.id);
-     return response({job_id:jid,state:nextState,result_usable:false,excluded_gateway_id:g.id,gateway_quality:quality?.quality_state||"SUSPECT",note:cancelled?"The cancelled operation stopped; the reply was not useful and was not cached.":"The reply was not useful; this device has been queued for a fresh attempt on another eligible Gateway."},202,origin);
+     return response({job_id:jid,state:nextState,result_usable:false,excluded_gateway_id:g.id,gateway_quality:quality?.quality_state||"SUSPECT",note:cancelled?"The cancelled operation stopped; the reply was not useful and was not cached.":nextState==="FAILED"?"No other eligible Gateway remains for a fresh attempt; the device is marked failed for this operation.":"The reply was not useful; this device has been queued for a fresh attempt on another eligible Gateway."},202,origin);
     }
     await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"VALID",null,qualityPolicyFromEnv(env));
     const x=await db.batch([
