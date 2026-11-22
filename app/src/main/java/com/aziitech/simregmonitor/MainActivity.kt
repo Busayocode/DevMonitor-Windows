@@ -2545,7 +2545,10 @@ class MainActivity : ComponentActivity() {
                                             val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
                                             val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
                                             val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                            if (values == null || batchStart == null || resultTime == null || resultTime < batchStart) continue
+                                            val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
+                                            if (values == null || batchStart == null || resultTime == null ||
+                                                resultTime < batchStart || !cacheBelongsToThisJob
+                                            ) continue
                                             val result = SimRegResult(
                                                 code = code,
                                                 type = QueryType.from(code),
