@@ -7,7 +7,7 @@
     "source_commit": "1c8f7657218609990ca05f0a5af73dba12637b8b",
     "sha256": "BAB5EBEBB99FE70BF607F40DAAAC3C7A4271CB70722B22E61D74F591777338B6",
     "validation": "protected v353 source ZIP; baseline only",
-    "archived_utc": "2026-11-22T13:04:45.9673096Z"
+    "archived_utc": "2026-11-22T13:07:15.9581784Z"
   },
   {
     "file": "DevMonitor-An-v354-Full-Hybrid-Project-32343f4d9a0e-SOURCE.zip",
@@ -47,7 +47,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "5FF223F6E166151455E04D748025593B8F7768747C912E5EFECED58E88A4844E",
     "validation": "source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required",
-    "archived_utc": "2026-11-22T13:04:45.9766169Z"
+    "archived_utc": "2026-11-22T13:07:15.9670075Z"
   },
   {
     "file": "DevMonitor-An-v354-Full-Media-32343f4d9a0e-SOURCE.zip",
@@ -87,7 +87,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "3AE37C82B39D6879A814858883F3D4A2615FB1BF901A78D73DFFF2B1AA82CC2F",
     "validation": "companion media package for Full project ZIP",
-    "archived_utc": "2026-11-22T13:04:45.9799001Z"
+    "archived_utc": "2026-11-22T13:07:15.9706664Z"
   },
   {
     "file": "DevMonitor-Gateway-Controller-v5.0-32343f4d9a0e-SOURCE.zip",
@@ -127,7 +127,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "F870E71837B9EB59FD17052F8C24845D8D7B996B6C22CA5E310BFE3E34CA2C96",
     "validation": "source snapshot; CI dry-run only, no deployment",
-    "archived_utc": "2026-11-22T13:04:45.9810306Z"
+    "archived_utc": "2026-11-22T13:07:15.9721685Z"
   },
   {
     "file": "DevMonitor-Gateway-Edition-Media-v354-4674c819b5e0-SOURCE.zip",
@@ -147,7 +147,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "962738BB5E003DF10707DADE52B46071BD6229CB2AAD4B15BDC75466B1E4664C",
     "validation": "companion media package for Gateway Edition project ZIP",
-    "archived_utc": "2026-11-22T13:04:45.9893833Z"
+    "archived_utc": "2026-11-22T13:07:15.9812247Z"
   },
   {
     "file": "DevMonitor-Gateway-Edition-v354-4674c819b5e0-SOURCE.zip",
@@ -167,7 +167,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "D36CAD275AE76522BE715B1D62BAB6846DA502663596344737C471A052387962",
     "validation": "separate remote-only Android client; SMS sender/receiver stripped; Firebase app registration and physical acceptance pending",
-    "archived_utc": "2026-11-22T13:04:45.9860831Z"
+    "archived_utc": "2026-11-22T13:07:15.9776489Z"
   },
   {
     "file": "DevMonitor-Gateway-Worker-v5.0-32343f4d9a0e-SOURCE.zip",
@@ -207,7 +207,7 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "CEA17FA77DBBA369FA0B134BAE47ADF6821D902746EF241A31E00D9D8C77F724",
     "validation": "source snapshot; worker runtime integration and live SMS round-trip still require validation",
-    "archived_utc": "2026-11-22T13:04:45.9806955Z"
+    "archived_utc": "2026-11-22T13:07:15.9716863Z"
   },
   {
     "file": "DevMonitor-PC-v322-4.7.0-TARGET-AUTOMATIC-BIDIRECTIONAL-SYNC.zip",
@@ -217,7 +217,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "2A6273685CCF0D329626478FD32A7711173F8AB6536EF62EEC2390FC1C84C9DA",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0541642Z"
+    "archived_utc": "2026-11-22T13:07:16.0518267Z"
   },
   {
     "file": "DevMonitor-PC-v325-4.7.0-TARGET-MOBILE-PARITY-WORKSPACE-REDESIGN.zip",
@@ -227,7 +227,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "5D6B9BA6D68002D10EDA5A68EA96FF21BA4A2A28DA3B62742B7545D9A7283017",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0605399Z"
+    "archived_utc": "2026-11-22T13:07:16.0600421Z"
   },
   {
     "file": "DevMonitor-PC-v326-4.7.0-TARGET-SUBMENU-EXIT-NAVIGATION-FIX.zip",
@@ -237,7 +237,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "CCAD051D8617B2F1B4A02CA33F1839D0DDA46E2EDC9F61B844A067C444D2DD9E",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0668502Z"
+    "archived_utc": "2026-11-22T13:07:16.0683701Z"
   },
   {
     "file": "DevMonitor-PC-v327-4.7.0-TARGET-OFFLINE-BACKUP-COMPACT-UI.zip",
@@ -247,7 +247,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "E340BECA0409DD3AFE38C66AA8F99099C202850B9EC5DE9764CEF02B41C3E1E1",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0731290Z"
+    "archived_utc": "2026-11-22T13:07:16.0766931Z"
   },
   {
     "file": "DevMonitor-PC-v328-4.7.0-TARGET-RESTORE-ORIGINAL-DISPLAY-SCALE.zip",
@@ -257,7 +257,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "4CAE80C6345F73F628D539B214A1C6B42173B1679465799B45034F851FDD2573",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0795300Z"
+    "archived_utc": "2026-11-22T13:07:16.0855513Z"
   },
   {
     "file": "DevMonitor-PC-v340-4.7.0-TARGET-ANDROID-V340-PARITY-RECONCILIATION.zip",
@@ -267,7 +267,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "B1198DB3FAAB3FB85A1A9A2A5B797F7FD6509CF16C7FD399BA41D446F50175F5",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T13:04:46.0857979Z"
+    "archived_utc": "2026-11-22T13:07:16.0950694Z"
   },
   {
     "file": "DevMonitor-PC-v340-Source-32343f4d9a0e-SOURCE.zip",
@@ -307,6 +307,6 @@
     "source_commit": "ccce577375dc769aef55cc42a6e36d6ac043fdc8",
     "sha256": "84B2A1CB59F96C57DFD88EC0B7A63CC692C52718BB0C7F4CF4EA2E475962004B",
     "validation": "Materialized PC project source snapshot; Gateway controller client, Firebase desktop OAuth and workspace UI compile/publish validated; account setup and physical acceptance pending",
-    "archived_utc": "2026-11-22T13:04:46.0476185Z"
+    "archived_utc": "2026-11-22T13:07:16.0430048Z"
   }
 ]
