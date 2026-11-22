@@ -1,0 +1,86 @@
+name: Bring Gateway 5.0 modules into Full integration branch
+
+on:
+  push:
+    branches:
+      - devmonitor-5.0-integration-work
+    paths:
+      - '.github/workflows/integrate-gateway-foundation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Full v353 integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-5.0-integration-work
+          fetch-depth: 0
+      - name: Checkout Gateway Android source
+        uses: actions/checkout@v4
+        with:
+          repository: Busayocode/DevMonitor-Windows
+          ref: devmonitor-5.0-gateway-android-download
+          path: /tmp/gateway-android
+          sparse-checkout: |
+            gateway-app
+            gateway-auth-android
+            gateway-worker-core
+            DEV_MONITOR_5.0_MASTER_SHEET.md
+      - name: Checkout Cloudflare controller source
+        uses: actions/checkout@v4
+        with:
+          repository: Busayocode/DevMonitor-Windows
+          ref: gateway-5.0-cloudflare-adaptation
+          path: /tmp/cloudflare-controller
+          sparse-checkout: |
+            controller/cloudflare/worker
+            docs
+      - name: Add Gateway modules without replacing Full app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p controller/cloudflare
+          cp -a /tmp/gateway-android/gateway-app ./gateway-app
+          cp -a /tmp/gateway-android/gateway-auth-android ./gateway-auth-android
+          cp -a /tmp/gateway-android/gateway-worker-core ./gateway-worker-core
+          cp -a /tmp/cloudflare-controller/controller/cloudflare/worker ./controller/cloudflare/worker
+          mkdir -p docs
+          cp -a /tmp/cloudflare-controller/docs/. ./docs/
+          cp /tmp/gateway-android/DEV_MONITOR_5.0_MASTER_SHEET.md ./DEV_MONITOR_5.0_MASTER_SHEET.md
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          s = p.read_text()
+          required = ['include(":app")', 'include(":gateway-app", ":gateway-auth-android", ":gateway-worker-core")']
+          if required[1] not in s:
+              s = s.replace(required[0], required[0] + "\\n" + required[1])
+          p.write_text(s)
+          p = Path("build.gradle.kts")
+          s = p.read_text()
+          plugin = '    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false'
+          if plugin not in s:
+              s = s.replace('    id("org.jetbrains.kotlin.android") version "2.0.21" apply false', '    id("org.jetbrains.kotlin.android") version "2.0.21" apply false\\n' + plugin)
+          p.write_text(s)
+          PY
+          test -d gateway-app/src/main
+          test -d gateway-auth-android/src/main
+          test -d gateway-worker-core/src/main
+          test -f controller/cloudflare/worker/src/index.ts
+      - name: Commit Gateway modules and controller source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- gateway-app gateway-auth-android gateway-worker-core controller/cloudflare/worker docs DEV_MONITOR_5.0_MASTER_SHEET.md settings.gradle.kts build.gradle.kts
+          if git diff --cached --quiet; then
+            echo "Gateway modules are already integrated."
+            exit 0
+          fi
+          git commit -m "Integrate Gateway 5.0 Android modules and Cloudflare controller foundation"
+          git push origin HEAD:devmonitor-5.0-integration-work
