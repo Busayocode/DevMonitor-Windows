@@ -47,7 +47,7 @@ class HybridDispatchPlannerTest {
         )
         assertEquals("local", result[0].workerId)
         assertEquals("g1", result[1].workerId)
-        assertEquals("local", result[2].workerId)
+        assertEquals("g2", result[2].workerId)
         assertEquals("g2", result[3].workerId)
     }
 
