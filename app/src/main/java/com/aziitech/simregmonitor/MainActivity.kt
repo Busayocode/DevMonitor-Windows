@@ -661,6 +661,9 @@ class MainActivity : ComponentActivity() {
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
         var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var showHybridWorkerManager by remember { mutableStateOf(false) }
+        var hybridWorkerRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var hybridWorkerActionBusy by remember { mutableStateOf(false) }
         var hybridWorkerStatuses by remember { mutableStateOf<List<HybridGatewayWorkerStatus>>(emptyList()) }
         var showSmsDeviceManager by remember { mutableStateOf(false) }
         var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
@@ -6757,6 +6760,35 @@ class MainActivity : ComponentActivity() {
                                 if (hybridMode && hybridRemoteSummary.isNotBlank()) {
                                     Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
+                                if (hybridMode && !hybridActiveBatchId.isNullOrBlank()) {
+                                    DevMonitorOutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                hybridWorkerActionBusy = true
+                                                try {
+                                                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                                    val snapshot = api.getCheckBatch(
+                                                        hybridActiveBatchId!!,
+                                                        hybridTenantId,
+                                                        includeQueue = true
+                                                    )
+                                                    val workers = snapshot.optJSONArray("workers")
+                                                    hybridWorkerRows = buildList {
+                                                        for (i in 0 until (workers?.length() ?: 0)) {
+                                                            workers?.optJSONObject(i)?.let(::add)
+                                                        }
+                                                    }
+                                                    showHybridWorkerManager = true
+                                                } catch (failure: Exception) {
+                                                    hybridRemoteSummary = "Could not load Gateway worker queue: ${failure.message ?: "controller unavailable"}"
+                                                } finally {
+                                                    hybridWorkerActionBusy = false
+                                                }
+                                            }
+                                        },
+                                        enabled = !hybridWorkerActionBusy && !running.not()
+                                    ) { Text("Manage Gateway workers") }
+                                }
                             }
                         }
                         item {
@@ -8300,6 +8332,143 @@ class MainActivity : ComponentActivity() {
                         }) { Text("Use Local Only") }
                         TextButton(onClick = { if (!hybridSetupBusy) showHybridSetup = false }) { Text("Close") }
                     }
+                }
+            )
+        }
+
+        if (showHybridWorkerManager) {
+            AlertDialog(
+                onDismissRequest = { if (!hybridWorkerActionBusy) showHybridWorkerManager = false },
+                title = { Text("Hybrid Gateway workers") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Stop or move unstarted work for an individual Gateway. SMS already sent, uncertain, or awaiting a reply remains with its original worker and is never reassigned here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (hybridWorkerRows.isEmpty()) {
+                            Text("No Gateway worker assignments are currently reported.")
+                        }
+                        hybridWorkerRows.forEach { worker ->
+                            val gatewayId = worker.optString("gateway_id")
+                            val workerName = worker.optString("display_name").ifBlank { "Gateway phone" }
+                            val workerStatus = worker.optString("worker_status").ifBlank { "UNKNOWN" }
+                            val targets = hybridSelectedGatewayIds.filter { it != gatewayId }
+                            var targetGatewayId by remember(gatewayId) {
+                                mutableStateOf(targets.firstOrNull().orEmpty())
+                            }
+                            var targetMenuExpanded by remember(gatewayId) { mutableStateOf(false) }
+                            AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(workerName, fontWeight = FontWeight.Bold)
+                                    Text("Status: $workerStatus", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "Waiting ${worker.optInt("waiting_devices")} • Active ${worker.optInt("active_devices")} • Completed ${worker.optInt("completed_devices")}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        DevMonitorOutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    hybridWorkerActionBusy = true
+                                                    try {
+                                                        val batchId = hybridActiveBatchId ?: return@launch
+                                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                                        val result = api.cancelGatewayWork(batchId, gatewayId)
+                                                        hybridRemoteSummary = "Gateway stopped: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; ${result.optInt("active_attempts_preserved")} in-flight attempt(s) preserved."
+                                                        val refreshed = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
+                                                        hybridWorkerRows = buildList {
+                                                            for (i in 0 until (refreshed?.length() ?: 0)) refreshed?.optJSONObject(i)?.let(::add)
+                                                        }
+                                                    } catch (failure: Exception) {
+                                                        hybridRemoteSummary = "Gateway cancellation was not confirmed: ${failure.message ?: "controller unavailable"}"
+                                                    } finally {
+                                                        hybridWorkerActionBusy = false
+                                                    }
+                                                }
+                                            },
+                                            enabled = !hybridWorkerActionBusy && gatewayId.isNotBlank()
+                                        ) { Text("Stop new work") }
+                                        Box {
+                                            TextButton(
+                                                onClick = { targetMenuExpanded = true },
+                                                enabled = !hybridWorkerActionBusy && targets.isNotEmpty()
+                                            ) { Text("Move to another") }
+                                            DropdownMenu(
+                                                expanded = targetMenuExpanded,
+                                                onDismissRequest = { targetMenuExpanded = false }
+                                            ) {
+                                                targets.forEach { target ->
+                                                    val label = hybridGatewayOptions.firstOrNull { it.first == target }?.second
+                                                        ?: target.take(8)
+                                                    DropdownMenuItem(
+                                                        text = { Text(label) },
+                                                        onClick = {
+                                                            targetGatewayId = target
+                                                            targetMenuExpanded = false
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        DevMonitorOutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    hybridWorkerActionBusy = true
+                                                    try {
+                                                        val batchId = hybridActiveBatchId ?: return@launch
+                                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                                        val result = api.moveGatewayWork(batchId, gatewayId, targetGatewayId)
+                                                        hybridRemoteSummary = "Gateway reassignment: ${result.optInt("pre_send_attempts_released")} unstarted lease(s) released; in-flight attempts preserved."
+                                                        val refreshed = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
+                                                        hybridWorkerRows = buildList {
+                                                            for (i in 0 until (refreshed?.length() ?: 0)) refreshed?.optJSONObject(i)?.let(::add)
+                                                        }
+                                                    } catch (failure: Exception) {
+                                                        hybridRemoteSummary = "Gateway reassignment was not confirmed: ${failure.message ?: "controller unavailable"}"
+                                                    } finally {
+                                                        hybridWorkerActionBusy = false
+                                                    }
+                                                }
+                                            },
+                                            enabled = !hybridWorkerActionBusy && gatewayId.isNotBlank() &&
+                                                targetGatewayId.isNotBlank() && targets.isNotEmpty()
+                                        ) { Text("Move unstarted") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showHybridWorkerManager = false }) { Text("Close") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                hybridWorkerActionBusy = true
+                                try {
+                                    val batchId = hybridActiveBatchId ?: return@launch
+                                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                    val workers = api.getCheckBatch(batchId, hybridTenantId, includeQueue = true).optJSONArray("workers")
+                                    hybridWorkerRows = buildList {
+                                        for (i in 0 until (workers?.length() ?: 0)) workers?.optJSONObject(i)?.let(::add)
+                                    }
+                                } catch (_: Exception) {
+                                    hybridRemoteSummary = "Could not refresh Gateway worker status."
+                                } finally {
+                                    hybridWorkerActionBusy = false
+                                }
+                            }
+                        },
+                        enabled = !hybridWorkerActionBusy
+                    ) { Text("Refresh") }
                 }
             )
         }
