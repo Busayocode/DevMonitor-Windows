@@ -19,6 +19,7 @@ import com.aziitech.devmonitor.gateway.worker.GatewayCancellationPolicy
 import com.aziitech.devmonitor.gateway.worker.GatewayCancellationSnapshot
 import com.aziitech.devmonitor.gateway.worker.Gateway3030InboxProcessor
 import com.aziitech.devmonitor.gateway.worker.GatewayDispatchRecoveryAdapter
+import com.aziitech.devmonitor.gateway.worker.GatewayDispatchPermissionPolicy
 import com.aziitech.devmonitor.gateway.worker.GatewayRecoveryStatus
 import com.aziitech.devmonitor.gateway.worker.GatewayInboundSmsStore
 import com.aziitech.devmonitor.gateway.worker.GatewaySmsTransactionGate
@@ -204,10 +205,12 @@ class GatewayForegroundService : Service() {
         readiness: GatewayPhoneReadinessState,
         networkReady: Boolean
     ): String? {
-        // Keep the method boundary for the heartbeat status flow, but do not
-        // lease fresh work until an explicitly enabled, guarded SMS sender exists.
-        // Existing attempts and replies are reconciled by the preceding stages.
-        return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
+        // This build has no operator-enabled outbound sender. Existing attempts
+        // and replies are reconciled by the preceding stages, independently.
+        if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled = false)) {
+            return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
+        }
+        return "Dispatch is not configured; no queue job was claimed."
     }
 
     /**
