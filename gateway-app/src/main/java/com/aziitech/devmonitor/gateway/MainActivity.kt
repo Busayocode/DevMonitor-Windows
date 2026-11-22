@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private var availableGatewaySims by mutableStateOf<List<GatewaySimOption>>(emptyList())
     private var selectedSimSubscriptionId by mutableStateOf<Int?>(null)
     private var outboundSmsEnabled by mutableStateOf(false)
+    private var queueSnapshot by mutableStateOf<org.json.JSONObject?>(null)
+    private var queueLoading by mutableStateOf(false)
     private val firebaseTokens by lazy { FirebaseAuthIdTokenProvider() }
     private val credentialStore by lazy { AndroidGatewayCredentialStore(applicationContext) }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -163,6 +165,9 @@ class MainActivity : ComponentActivity() {
                     onCancelActiveJob = { requestActiveJobCancellation() },
                     outboundSmsEnabled = outboundSmsEnabled,
                     onOutboundSmsEnabledChange = { enabled -> setOutboundSmsEnabled(enabled) },
+                    queueSnapshot = queueSnapshot,
+                    queueLoading = queueLoading,
+                    onRefreshQueue = { refreshGatewayQueue() },
                     onControllerUrlChange = {
                         controllerUrl = it
                         getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
@@ -393,6 +398,36 @@ class MainActivity : ComponentActivity() {
         workerState = "STARTING"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         status = if (outboundSmsEnabled) "Gateway service requested. Operator-enabled 3030 dispatch may begin after readiness checks." else "Gateway heartbeat service requested. Outbound SMS dispatch remains OFF."
+    }
+
+    private fun refreshGatewayQueue() {
+        lifecycleScope.launch {
+            queueLoading = true
+            try {
+                val saved = withContext(Dispatchers.IO) { credentialStore.load() }
+                    ?: throw IllegalStateException("Register this phone as a Gateway first.")
+                val baseUrl = saved.controllerBaseUrl
+                    ?: throw IllegalStateException("This Gateway has no pinned HTTPS controller URL.")
+                if (baseUrl != controllerUrl.trim()) {
+                    throw IllegalStateException("The saved Gateway identity is pinned to a different controller URL.")
+                }
+                val client = GatewayWorkerControllerClient(
+                    baseUrl = baseUrl,
+                    gatewayTokenProvider = {
+                        withContext(Dispatchers.IO) {
+                            credentialStore.load()?.gatewayToken
+                                ?: throw IllegalStateException("The encrypted Gateway credential is unavailable.")
+                        }
+                    }
+                )
+                queueSnapshot = client.getQueueSnapshot()
+                status = "Gateway queue refreshed from the authenticated controller."
+            } catch (failure: Exception) {
+                status = "Gateway queue could not be refreshed: " + (failure.message ?: "Unknown controller error")
+            } finally {
+                queueLoading = false
+            }
+        }
     }
 
     private fun setOutboundSmsEnabled(enabled: Boolean) {
