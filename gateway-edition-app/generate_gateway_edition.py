@@ -187,15 +187,9 @@ main = main.replace(
     """            if (!BuildConfig.GATEWAY_EDITION && !savedDefaultSimIsActive) {""",
 )
 main = main.replace("if (showSimMenu) {", "if (showSimMenu && !BuildConfig.GATEWAY_EDITION) {")
-main = main.replace(
-    """            if (partnerActionMode == "SUMMARY") {
-                selectedTab = 1
-                val sims = refreshSims()
-                if (sims.isEmpty()) requestPhoneStatePermission()
-                pendingPartnerSummaryCodeAfterSim = resolved
-                showSimMenu = true
-            } else {""",
-    """            if (partnerActionMode == "SUMMARY") {
+main, partner_count = re.subn(
+    r'if \\(partnerActionMode == "SUMMARY"\\) \\{\\s*selectedTab = 1\\s*val sims = refreshSims\\(\\)\\s*if \\(sims.isEmpty\\(\\)\\) requestPhoneStatePermission\\(\\)\\s*pendingPartnerSummaryCodeAfterSim = resolved\\s*showSimMenu = true\\s*\\} else \\{',
+    """if (partnerActionMode == "SUMMARY") {
                 selectedTab = 1
                 if (BuildConfig.GATEWAY_EDITION) {
                     beginPartnerSummary(resolved)
@@ -206,7 +200,13 @@ main = main.replace(
                     showSimMenu = true
                 }
             } else {""",
+    main,
+    count=1,
 )
+if partner_count != 1:
+    raise RuntimeError("Gateway Edition could not reroute the partner summary action away from SIM selection.")
+
+
 main = main.replace(
     """                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -310,6 +310,10 @@ if "remoteOnly = BuildConfig.GATEWAY_EDITION" not in main:
 if "var hybridMode by remember { mutableStateOf(true) }" not in main:
     raise RuntimeError("Gateway Edition must not default to local-only mode.")
 
+if "if (!savedDefaultSimIsActive) {" in main:
+    raise RuntimeError("Gateway Edition still blocks checks on local SIM selection.")
+if "if (showSimMenu) {" in main:
+    raise RuntimeError("Gateway Edition still exposes the local SIM chooser.")
 # Catch any future changes that accidentally reintroduce native SMS permissions/APIs.
 for forbidden in (
     "android.telephony.SmsManager",
