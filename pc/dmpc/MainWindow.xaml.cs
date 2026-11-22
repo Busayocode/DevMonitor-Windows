@@ -19,6 +19,18 @@ namespace DevMonitor.Windows;
 public partial class MainWindow : Window
 {
     private readonly DevMonitorDb _db=new();
+    private GatewayControllerClient? _gatewayClient;
+    private GoogleFirebaseTokenProvider? _gatewayTokens;
+    private DispatcherTimer? _gatewayPollTimer;
+    private string? _gatewayBatchId;
+    private sealed record GatewayTenantChoice(string Id, string Name, string Role);
+    private sealed record GatewayChoice(string Id, string Name, string Health, string Quality, bool Ready);
+    private sealed class GatewayDeviceSelection
+    {
+        public bool Selected { get; set; }
+        public string DeviceId { get; init; } = "";
+        public string QueryProfile { get; init; } = "STANDARD";
+    }
     private SyncBridgeServer? _syncBridge;
     private SyncBridgeDiscoveryResponder? _syncDiscovery;
     private string _page="Dashboard";
@@ -59,7 +71,7 @@ public partial class MainWindow : Window
         // Start the LAN bridge automatically when Windows DevMonitor opens. Existing pairing
         // key is reused; no per-transfer approval or extra start action is required.
         Dispatcher.BeginInvoke(new Action(() => StartSyncBridgeCore(false)), DispatcherPriority.Background);
-        Closed += (_,_)=>{_linkStatusTimer.Stop();_syncBridge?.Dispose();_syncDiscovery?.Dispose();_db.Dispose();};
+        Closed += (_,_)=>{_linkStatusTimer.Stop();_gatewayPollTimer?.Stop();_gatewayClient?.Dispose();_syncBridge?.Dispose();_syncDiscovery?.Dispose();_db.Dispose();};
     }
 
     private async Task LoadCloudReleaseStatusAsync()
@@ -279,6 +291,7 @@ public partial class MainWindow : Window
         var myPartnerNav = NavPanel.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, "MyPartner"));
         if (myPartnerNav != null) myPartnerNav.Visibility = IsStaffProfile() ? Visibility.Visible : Visibility.Collapsed;
         if (page == "MyPartner" && !IsStaffProfile()) page = "Dashboard";
+        if (page != "Gateway") _gatewayPollTimer?.Stop();
         _page=page;
         AppTelemetry.Track("page_open", page);
         foreach (var nav in NavPanel.Children.OfType<Button>())
@@ -290,6 +303,7 @@ public partial class MainWindow : Window
         PageHost.Content=page switch {
             "Dashboard"=>Dashboard(),
             "Sms"=>SmsPage(),
+            "Gateway"=>GatewayPage(),
             "Devices"=>DevicesPage(),
             "Report"=>ReportPage(),
             "Earnings"=>EarningsPage(),
@@ -313,7 +327,7 @@ public partial class MainWindow : Window
             _=>Dashboard()
         };
         PageTitle.Text=page switch {
-            "Sms"=>"SMS Checker","Devices"=>"My Devices","Report"=>"Load Report",
+            "Sms"=>"SMS Checker","Gateway"=>"Gateway Workspace","Devices"=>"My Devices","Report"=>"Load Report",
             "Earnings"=>"Earning Progress","Monitor"=>"Device Monitor","MonthOnMonth"=>"Month-on-Month","Agents"=>"Agents & Partners","MyPartner"=>"My Partners","ShareCards"=>"Share Earnings Cards","Tasks"=>"Tasks & Follow-ups","Notes"=>"Notes","Activity"=>"Device Activity Timeline","Inbox"=>"Notifications / Inbox","Exports"=>"Export Centre","LoadedReport"=>"Loaded Report","Trends"=>"Trends & Insights","ActionCentre"=>"Action Centre","Profile"=>"Profile & Company","Exchange"=>"Pair Phone ↔ PC","AndroidData"=>"Android Data Archive","Settings"=>"Settings",_=>"Dashboard"
         };
         PageEyebrow.Text=page=="Dashboard"?"CONTROL CENTRE":page.ToUpperInvariant();
@@ -1415,6 +1429,279 @@ public partial class MainWindow : Window
         SaveCsv("DevMonitor_Android_Archive_Index.csv","RecordFamily,Key,UpdatedAt,PayloadBytes",_db.AndroidRecords().Select(x=>$"{Csv(x.Type)},{Csv(x.Key)},{Csv(x.UpdatedAt.ToString("O"))},{System.Text.Encoding.UTF8.GetByteCount(x.PayloadJson)}"));
     }
 
+    private UIElement GatewayPage()
+    {
+        _gatewayPollTimer?.Stop();
+        var controllerUrl = new TextBox { Text = _db.GetSetting("gateway_pc_controller_url") ?? "https://devmonitor-windows.isaiahoyegun.workers.dev" };
+        var googleClientId = new TextBox { Text = _db.GetSetting("gateway_pc_google_desktop_client_id") ?? "" };
+        var tenantName = new TextBox { Text = "DevMonitor PC Workspace", Width = 240 };
+        var tenants = new ComboBox { MinWidth = 260, Height = 36, DisplayMemberPath = "Name" };
+        var gateways = new ComboBox { MinWidth = 300, Height = 36, DisplayMemberPath = "Name" };
+        var status = new TextBlock { Text = _gatewayClient is null ? "Not connected. Your PC features continue to work offline." : "Gateway connection is ready.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10), Foreground = Brushes.DimGray };
+        var batchStatus = new TextBlock { Text = _gatewayBatchId is null ? "No active Gateway batch." : "Batch: " + _gatewayBatchId, Margin = new Thickness(0, 6, 0, 8), FontWeight = FontWeights.SemiBold };
+        var deviceRows = _db.MyDevices().Distinct(StringComparer.OrdinalIgnoreCase).Select(id =>
+            new GatewayDeviceSelection { Selected = false, DeviceId = id, QueryProfile = id.StartsWith("GLO-DD-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("GLO-FD-", StringComparison.OrdinalIgnoreCase) ? "PARTNER" : "STANDARD" }).ToList();
+        var deviceGrid = new DataGrid { ItemsSource = deviceRows, AutoGenerateColumns = true, IsReadOnly = false, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
+        var jobsGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
+        var root = new StackPanel();
+
+        void SetStatus(string message, bool error = false)
+        {
+            status.Text = message;
+            status.Foreground = error ? Brushes.Firebrick : Brushes.DimGray;
+            StatusText.Text = error ? "Gateway action needs attention" : "Gateway workspace updated";
+        }
+
+        void EnsureClient()
+        {
+            if (_gatewayClient is not null) return;
+            var clientId = googleClientId.Text.Trim();
+            if (string.IsNullOrWhiteSpace(clientId))
+                throw new InvalidOperationException("Enter a Google OAuth Desktop client ID first. Create it in Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app.");
+            _gatewayTokens = new GoogleFirebaseTokenProvider(_db, clientId);
+            _gatewayClient = new GatewayControllerClient(controllerUrl.Text.Trim(), _gatewayTokens);
+        }
+
+        async Task LoadGatewaysAsync()
+        {
+            if (_gatewayClient is null || tenants.SelectedItem is not GatewayTenantChoice tenant) return;
+            _db.SetSetting("gateway_pc_tenant_id", tenant.Id);
+            using var doc = await _gatewayClient.ListTenantGatewaysAsync(tenant.Id);
+            var list = new List<GatewayChoice> { new("", "Automatic eligible worker selection", "AUTO", "AUTO", true) };
+            if (doc.RootElement.TryGetProperty("gateways", out var array) && array.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in array.EnumerateArray())
+                {
+                    var id = item.TryGetProperty("id", out var idValue) ? idValue.GetString() ?? "" : "";
+                    var name = item.TryGetProperty("display_name", out var nameValue) ? nameValue.GetString() ?? "Gateway worker" : "Gateway worker";
+                    var health = item.TryGetProperty("health_state", out var healthValue) ? healthValue.GetString() ?? "UNKNOWN" : "UNKNOWN";
+                    var quality = item.TryGetProperty("quality_state", out var qualityValue) ? qualityValue.GetString() ?? "UNKNOWN" : "UNKNOWN";
+                    var smsReady = item.TryGetProperty("sms_permission_ready", out var smsValue) && smsValue.ValueKind == JsonValueKind.True;
+                    var phoneReady = item.TryGetProperty("telephony_ready", out var phoneValue) && phoneValue.ValueKind == JsonValueKind.True;
+                    var networkReady = item.TryGetProperty("network_ready", out var networkValue) && networkValue.ValueKind == JsonValueKind.True;
+                    var ready = health == "READY" && quality is not ("SUSPENDED" or "QUARANTINED") && smsReady && phoneReady && networkReady;
+                    list.Add(new GatewayChoice(id, $"{name} • {health}/{quality}{(ready ? " • ready" : " • not ready")}", health, quality, ready));
+                }
+            }
+            gateways.ItemsSource = list;
+            gateways.SelectedIndex = 0;
+            SetStatus(list.Count == 1 ? "Workspace loaded. No eligible Gateway workers are currently registered in this workspace." :
+                $"Workspace loaded. {list.Count - 1} Gateway worker(s) are visible; worker readiness and quality are shown above.");
+        }
+
+        async Task LoadWorkspaceAsync()
+        {
+            if (_gatewayClient is null) throw new InvalidOperationException("Connect your Google account first.");
+            await _gatewayTokens!.GetFirebaseIdTokenAsync();
+            using var doc = await _gatewayClient.ListTenantsAsync();
+            var list = new List<GatewayTenantChoice>();
+            if (doc.RootElement.TryGetProperty("tenants", out var array) && array.ValueKind == JsonValueKind.Array)
+                foreach (var item in array.EnumerateArray())
+                {
+                    var id = item.TryGetProperty("tenant_id", out var idValue) ? idValue.GetString() ?? "" : "";
+                    var name = item.TryGetProperty("display_name", out var nameValue) ? nameValue.GetString() ?? "Workspace" : "Workspace";
+                    var role = item.TryGetProperty("role", out var roleValue) ? roleValue.GetString() ?? "" : "";
+                    if (id.Length > 0) list.Add(new GatewayTenantChoice(id, name, role));
+                }
+            tenants.ItemsSource = list;
+            var savedTenant = _db.GetSetting("gateway_pc_tenant_id");
+            tenants.SelectedItem = list.FirstOrDefault(x => x.Id == savedTenant) ?? list.FirstOrDefault();
+            if (tenants.SelectedItem is GatewayTenantChoice selected) await LoadGatewaysAsync();
+            else
+            {
+                gateways.ItemsSource = null;
+                SetStatus("Signed in successfully. Create a workspace or ask its owner to add your account before sending checks.");
+            }
+        }
+
+        async Task RefreshBatchAsync()
+        {
+            if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId) || tenants.SelectedItem is not GatewayTenantChoice tenant) return;
+            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id);
+            var rootNode = doc.RootElement;
+            if (rootNode.TryGetProperty("batch", out var batch) && batch.TryGetProperty("status", out var batchState))
+                batchStatus.Text = $"Batch {_gatewayBatchId} • {batchState.GetString()}";
+            var rows = new List<object>();
+            if (rootNode.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array)
+                foreach (var job in jobs.EnumerateArray())
+                {
+                    string Read(string key) => job.TryGetProperty(key, out var value) ? value.ToString() : "";
+                    rows.Add(new { Device = Read("canonical_device_id"), Query = Read("query_profile"), State = Read("state"), Attempts = Read("attempt_count") });
+                }
+            jobsGrid.ItemsSource = rows;
+            var completed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "COMPLETED");
+            var failed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "FAILED");
+            SetStatus($"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active. Results remain tenant-scoped on the controller.");
+        }
+
+        var signIn = B("Sign in with Google", async (_, _) =>
+        {
+            try
+            {
+                _db.SetSetting("gateway_pc_controller_url", controllerUrl.Text.Trim());
+                _db.SetSetting("gateway_pc_google_desktop_client_id", googleClientId.Text.Trim());
+                _gatewayClient?.Dispose();
+                _gatewayClient = null;
+                _gatewayTokens = null;
+                EnsureClient();
+                SetStatus("Waiting for Google sign-in in your browser…");
+                await _gatewayTokens!.SignInAsync();
+                await LoadWorkspaceAsync();
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var reconnect = B("Reconnect saved account", async (_, _) =>
+        {
+            try
+            {
+                _db.SetSetting("gateway_pc_controller_url", controllerUrl.Text.Trim());
+                _db.SetSetting("gateway_pc_google_desktop_client_id", googleClientId.Text.Trim());
+                _gatewayClient?.Dispose();
+                _gatewayClient = null;
+                _gatewayTokens = null;
+                EnsureClient();
+                await LoadWorkspaceAsync();
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var signOut = B("Sign out", (_, _) =>
+        {
+            _gatewayTokens?.SignOut();
+            _gatewayClient?.Dispose();
+            _gatewayClient = null;
+            _gatewayTokens = null;
+            tenants.ItemsSource = null;
+            gateways.ItemsSource = null;
+            SetStatus("Signed out. The PC app remains available offline.");
+        });
+        var openCredentials = B("Create Desktop OAuth client", (_, _) =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://console.cloud.google.com/apis/credentials?project=fieldpulse-b3eb3",
+                UseShellExecute = true
+            }));
+
+        var createTenant = B("Create workspace", async (_, _) =>
+        {
+            try
+            {
+                EnsureClient();
+                if (string.IsNullOrWhiteSpace(tenantName.Text)) throw new InvalidOperationException("Enter a workspace name.");
+                using var created = await _gatewayClient!.CreateTenantAsync(tenantName.Text.Trim());
+                if (created.RootElement.TryGetProperty("tenant_id", out var id)) _db.SetSetting("gateway_pc_tenant_id", id.GetString() ?? "");
+                await LoadWorkspaceAsync();
+                SetStatus("Workspace created. You can now grant device access and select Gateway workers.");
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        tenants.SelectionChanged += async (_, _) => { try { await LoadGatewaysAsync(); } catch (Exception ex) { SetStatus(ex.Message, true); } };
+        var refresh = B("Refresh workspace", async (_, _) =>
+        {
+            try { await LoadWorkspaceAsync(); await RefreshBatchAsync(); }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var selectAll = B("Select all devices", (_, _) =>
+        {
+            foreach (var row in deviceRows) row.Selected = true;
+            deviceGrid.Items.Refresh();
+        });
+        var clearSelection = B("Clear selection", (_, _) =>
+        {
+            foreach (var row in deviceRows) row.Selected = false;
+            deviceGrid.Items.Refresh();
+        });
+        var grant = B("Grant selected devices", async (_, _) =>
+        {
+            try
+            {
+                EnsureClient();
+                if (tenants.SelectedItem is not GatewayTenantChoice tenant) throw new InvalidOperationException("Select a workspace first.");
+                var ids = deviceRows.Where(x => x.Selected).Select(x => x.DeviceId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                if (ids.Length == 0) throw new InvalidOperationException("Select at least one device to grant.");
+                using var result = await _gatewayClient!.GrantDevicesAsync(tenant.Id, ids);
+                SetStatus($"Granted {ids.Length} device(s) to this workspace. Only these explicit device grants can be submitted.");
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var start = B("Queue selected checks", async (_, _) =>
+        {
+            try
+            {
+                EnsureClient();
+                if (tenants.SelectedItem is not GatewayTenantChoice tenant) throw new InvalidOperationException("Select a workspace first.");
+                var selected = deviceRows.Where(x => x.Selected).ToArray();
+                if (selected.Length == 0) throw new InvalidOperationException("Select at least one device.");
+                if (selected.Length > 100) throw new InvalidOperationException("A single Gateway batch is limited to 100 devices.");
+                var authorized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var access = await _gatewayClient!.ListAuthorizedDevicesAsync(tenant.Id))
+                    if (access.RootElement.TryGetProperty("devices", out var items) && items.ValueKind == JsonValueKind.Array)
+                        foreach (var item in items.EnumerateArray())
+                            if (item.TryGetProperty("canonical_device_id", out var deviceId)) authorized.Add(deviceId.GetString() ?? "");
+                var missing = selected.Select(x => x.DeviceId).Where(x => !authorized.Contains(x)).ToArray();
+                if (missing.Length > 0) throw new InvalidOperationException($"{missing.Length} selected device(s) are not authorised yet. Use Grant selected devices first.");
+                var chosen = gateways.SelectedItem as GatewayChoice;
+                var gatewayIds = chosen is { Id.Length: > 0 } ? new[] { chosen.Id } : Array.Empty<string>();
+                var requests = selected.Select(x => new GatewayDeviceRequest(x.DeviceId, x.QueryProfile)).ToArray();
+                using var created = await _gatewayClient!.CreateCheckBatchAsync(tenant.Id, requests, gatewayIds, Guid.NewGuid().ToString("N"), "4.7.0.340-PC-GATEWAY");
+                _gatewayBatchId = created.RootElement.GetProperty("batch_id").GetString();
+                batchStatus.Text = "Batch: " + _gatewayBatchId;
+                await RefreshBatchAsync();
+                _gatewayPollTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                _gatewayPollTimer.Stop();
+                _gatewayPollTimer.Tick -= GatewayPollTimer_Tick;
+                _gatewayPollTimer.Tick += GatewayPollTimer_Tick;
+                _gatewayPollTimer.Start();
+                SetStatus("Gateway batch queued. Worker phones will claim jobs through the controller; this PC sends no SMS.");
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var cancel = B("Cancel active batch", async (_, _) =>
+        {
+            try
+            {
+                if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId) || tenants.SelectedItem is not GatewayTenantChoice tenant)
+                    throw new InvalidOperationException("There is no active batch to cancel.");
+                using var result = await _gatewayClient.CancelCheckBatchAsync(_gatewayBatchId, tenant.Id, "Cancelled by PC operator");
+                await RefreshBatchAsync();
+                SetStatus("Cancellation requested. Any SMS already sent by a worker remains subject to the controller's four-minute safety cooldown.");
+            }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+
+        root.Children.Add(Card(Stack(H("Gateway-connected PC workspace"),
+            P("The PC remains a full offline-first DevMonitor client. Gateway operations are explicit, tenant-scoped and sent over HTTPS. This PC has no SMS modem or direct SMS sender."),
+            H("Controller connection", 17), new TextBlock { Text = "HTTPS controller URL" }, controllerUrl,
+            new TextBlock { Text = "Google OAuth Desktop client ID" }, googleClientId,
+            new WrapPanel { Children = { signIn, reconnect, signOut, openCredentials, refresh } },
+            H("Workspace and workers", 17), new TextBlock { Text = "Workspace" }, tenants,
+            new WrapPanel { Children = { tenantName, createTenant } },
+            new TextBlock { Text = "Gateway worker (automatic selection is safest when you have multiple eligible workers)" }, gateways,
+            status), Brushes.SteelBlue));
+        root.Children.Add(Card(Stack(H("Authorised device checks", 17),
+            P("Select the devices to authorise or check. Device grants are explicit and the controller independently verifies your Firebase account, tenant membership, worker ownership/pool opt-in and job state."),
+            new WrapPanel { Children = { selectAll, clearSelection, grant, start, cancel } }, deviceGrid,
+            batchStatus, jobsGrid), Brushes.CadetBlue));
+        if (deviceRows.Count == 0)
+            SetStatus("No PC device list is saved yet. Import or sync the device list first, then return here.");
+        return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
+    }
+
+    private async void GatewayPollTimer_Tick(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId)) return;
+            var tenantId = _db.GetSetting("gateway_pc_tenant_id");
+            if (string.IsNullOrWhiteSpace(tenantId)) return;
+            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenantId);
+            if (!doc.RootElement.TryGetProperty("batch", out var batch) || !batch.TryGetProperty("status", out var state)) return;
+            var status = state.GetString() ?? "";
+            if (status is "COMPLETED" or "PARTIAL" or "FAILED" or "CANCELLED") _gatewayPollTimer?.Stop();
+            if (_page == "Gateway") Render("Gateway", false);
+        }
+        catch (Exception ex) { StatusText.Text = "Gateway reconnecting: " + ex.Message; }
+    }
+
     private UIElement SettingsPage()
     {
         var telemetry = new CheckBox { Content = "Enable anonymous local usage diagnostics", IsChecked = AppTelemetry.IsEnabled, Margin = new Thickness(0, 5, 0, 8), FontSize = 14 };
@@ -1448,5 +1735,5 @@ public partial class MainWindow : Window
             H("Two-month HQ store",17), P("Only the current and immediately previous calendar months are accepted. Older coverage is rejected; same or newer coverage replaces the month's complete snapshot.")), Brushes.Gray) };
     }
 
-    protected override void OnClosed(EventArgs e){_syncBridge?.Dispose();_syncDiscovery?.Dispose();base.OnClosed(e);_db.Dispose();}
+    protected override void OnClosed(EventArgs e){_gatewayPollTimer?.Stop();_gatewayClient?.Dispose();_syncBridge?.Dispose();_syncDiscovery?.Dispose();base.OnClosed(e);_db.Dispose();}
 }
