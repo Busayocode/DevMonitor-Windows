@@ -2,7 +2,11 @@
 -- This runs against Wrangler's disposable local D1 database in CI.
 
 CREATE TABLE IF NOT EXISTS smoke_assertions (label TEXT NOT NULL, ok INTEGER NOT NULL);
-CREATE TRIGGER IF NOT EXISTS smoke_assertion_guard BEFORE INSERT ON smoke_assertions WHEN NEW.ok<>1 BEGIN SELECT RAISE(ABORT,'Smoke assertion failed: ' || NEW.label); END;
+DROP TRIGGER IF EXISTS smoke_assertion_guard;
+CREATE TRIGGER smoke_assertion_after_send BEFORE INSERT ON smoke_assertions WHEN NEW.ok<>1 AND NEW.label='after-send-in-flight-preserved' BEGIN SELECT RAISE(ABORT,'SMOKE_ASSERTION_FAILED_AFTER_SEND'); END;
+CREATE TRIGGER smoke_assertion_cancelled_result BEFORE INSERT ON smoke_assertions WHEN NEW.ok<>1 AND NEW.label='cancelled-result-and-120-second-quiet' BEGIN SELECT RAISE(ABORT,'SMOKE_ASSERTION_FAILED_120_SECOND_QUIET'); END;
+CREATE TRIGGER smoke_assertion_pre_send BEFORE INSERT ON smoke_assertions WHEN NEW.ok<>1 AND NEW.label='pre-send-cancel-no-cooldown' BEGIN SELECT RAISE(ABORT,'SMOKE_ASSERTION_FAILED_PRE_SEND'); END;
+CREATE TRIGGER smoke_assertion_uncertain BEFORE INSERT ON smoke_assertions WHEN NEW.ok<>1 AND NEW.label='uncertain-send-quarantined' BEGIN SELECT RAISE(ABORT,'SMOKE_ASSERTION_FAILED_QUARANTINE'); END;
 
 INSERT INTO dm_users(id,auth_subject) VALUES
  ('11111111-1111-4111-8111-111111111111','smoke-test-firebase-uid');
