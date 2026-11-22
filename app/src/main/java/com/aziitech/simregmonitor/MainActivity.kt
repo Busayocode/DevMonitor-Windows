@@ -3021,10 +3021,14 @@ class MainActivity : ComponentActivity() {
             }
             if (running) {
                 val cancelledAt = System.currentTimeMillis()
-                cooldownUntil = cancelledAt + 4L * 60L * 1000L
+                val currentLocalRecord = waitingCode?.let { records[it] }
+                val localSmsMayStillReply = currentLocalRecord != null &&
+                    currentLocalRecord.repetitionsSent > 0 &&
+                    currentLocalRecord.status in setOf(AttemptStatus.WAITING, AttemptStatus.TIMEOUT, AttemptStatus.UNRECOGNIZED)
+                cooldownUntil = if (localSmsMayStillReply) cancelledAt + 4L * 60L * 1000L else 0L
                 store.setSetting("sms_checker_cooldown_until", cooldownUntil.toString())
-                // A new cancellation supersedes any older queued request. The next
-                // Start press during this window will populate the pending request.
+                // Only a submitted or unresolved local SMS starts the four-minute
+                // safety barrier. A cancellation before any send does not stall the next run.
                 pendingCooldownCodes = emptyList()
                 store.setSetting("sms_checker_pending_codes", "")
                 store.setSetting("sms_checker_pending_retry", "false")
