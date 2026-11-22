@@ -660,3 +660,12 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 - [x] Cloudflare Worker type-check, test suite and Wrangler dry-run build passed in run `44997199080`; this did not deploy the Worker or apply D1 migrations.
 - [ ] Android Full/Gateway/Hybrid build and unit tests are still running in the same workflow.
+
+
+## 44. Hybrid remote dispatch coordinator — 22 Nov 2026
+
+- [x] Added an app-side coordinator that checks the signed-in user's owned Gateway phones and filters to healthy, recently heartbeating workers with SMS, telephony and network readiness.
+- [x] Coordinator builds one ordered local/Gateway assignment plan and submits only Gateway-assigned devices in one idempotent controller batch; local device IDs are returned to the caller for the existing local SMS loop.
+- [x] Controller Gateway listing now exposes 30-day observed average reply latency for future latency-aware reassignment.
+- [ ] This coordinator is not yet invoked by MainActivity; local/remote results are not yet presented as one SMS Checker operation.
+- [ ] Latest CI run `44997342472` is validating this new coordinator and the controller latency field.
