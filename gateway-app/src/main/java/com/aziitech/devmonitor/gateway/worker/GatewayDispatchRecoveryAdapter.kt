@@ -111,6 +111,23 @@ class GatewayDispatchRecoveryAdapter {
         }
 
         if (server.batchCancellationRequested) {
+            if (server.state.equals("AMBIGUOUS", ignoreCase = true)) {
+                runCatching {
+                    controller.markAmbiguous(
+                        server.jobId,
+                        server.attemptId,
+                        "Cancelled Gateway attempt passed its original reply deadline; operator reconciliation is required.",
+                        ledger,
+                        leaseTokens
+                    )
+                }
+                return quarantine(
+                    gate,
+                    "Parent batch cancellation left an expired ambiguous SMS attempt. It remains quarantined; the four-minute timer does not clear unresolved work.",
+                    server.jobId,
+                    server.attemptId
+                )
+            }
             val cancellation = runCatching {
                 controller.cancelAttempt(
                     jobId = server.jobId,
