@@ -187,7 +187,7 @@ jobs:
           $deletedArchivePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
           foreach ($variant in $variantPatterns.Keys) {
             $files = @(Get-ChildItem $root -Recurse -File -Filter $variantPatterns[$variant] |
-              Sort-Object LastWriteTimeUtc -Descending, Name -Descending)
+              Sort-Object @{ Expression = 'LastWriteTimeUtc'; Descending = $true }, @{ Expression = 'Name'; Descending = $true })
             if ($files.Count -gt 15) {
               foreach ($obsolete in $files | Select-Object -Skip 15) {
                 $relativePath = $obsolete.FullName.Substring($root.Length + 1).Replace("\", "/")
