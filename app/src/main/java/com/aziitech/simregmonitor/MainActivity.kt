@@ -2642,7 +2642,7 @@ class MainActivity : ComponentActivity() {
 
                 while (isActive) {
                     while (pauseAfterCurrent && isActive) {
-                        OperationForegroundService.update(this@MainActivity, "SMS Checker", "Paused — waiting to resume", processedCodes.size, runTotal, paused = true, pauseRequested = true, controls = true)
+                        OperationForegroundService.update(this@MainActivity, "SMS Checker", "Paused — waiting to resume", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, paused = true, pauseRequested = true, controls = true)
                         delay(300)
                     }
                     // Drain the original request first, then consume any device
@@ -2673,7 +2673,7 @@ class MainActivity : ComponentActivity() {
 
                     currentIndex = processedCodes.lastIndex
                     waitingCode = code
-                    OperationForegroundService.update(this@MainActivity, "SMS Checker", "Checking $code", processedCodes.size, runTotal, controls = true)
+                    OperationForegroundService.update(this@MainActivity, "SMS Checker", "Checking $code", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, controls = true)
                     val attempt = if (codeRetryOnly) {
                         (existing?.attempt ?: 1) + 1
                     } else {
@@ -2729,7 +2729,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         "Sent ${sent}× via SMS to $destination using ${simLabel(activeSims, selectedSubId)}. Waiting up to ${timeoutMinutes} minutes: $code"
                     }
-                    OperationForegroundService.update(this@MainActivity, "SMS Checker", "Waiting for 3030 reply — $code", processedCodes.size, runTotal, controls = true)
+                    OperationForegroundService.update(this@MainActivity, "SMS Checker", "Waiting for 3030 reply — $code", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, controls = true)
                     var matched: SimRegResult? = null
                     var lastId = baseline
                     val seen = mutableSetOf<String>()
