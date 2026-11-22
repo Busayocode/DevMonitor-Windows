@@ -8394,7 +8394,8 @@ class MainActivity : ComponentActivity() {
                                                 if (!row.isNull("revoked_at") && row.has("revoked_at")) continue
                                                 val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
                                                 val label = row.optString("display_name", "Gateway phone") + " • " +
-                                                    row.optString("health_state", "UNKNOWN")
+                                                    row.optString("health_state", "UNKNOWN") + " • " +
+                                                    row.optString("quality_state", "HEALTHY")
                                                 add(id to label)
                                             }
                                         }
