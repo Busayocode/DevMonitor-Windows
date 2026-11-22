@@ -677,7 +677,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Existing active attempts still pass through durable recovery, exact-attempt reconciliation and correlated 3030 reply intake before the no-new-claims guard.
 - [x] A fresh queue item is left unclaimed in the controller; the phone no longer reserves work it cannot execute.
 - [x] Preserved the visible outbound-SMS-disabled status and did not add any live send path, default-on switch, or physical SMS test.
-- [ ] Add the guarded, operator-opt-in SMS dispatch stage and its durable send/late-reply protections; keep it default-OFF until separately approved.
+- [x] Added the guarded, operator-opt-in SMS dispatch stage with durable send callback and late-reply correlation; the setting is default-OFF.
 - [ ] Add automated service-level regression coverage proving that no new lease is claimed while dispatch is disabled.
 - [ ] Wire Hybrid Mode into MainActivity only after the worker execution path and tests are complete.
 - [ ] No Worker deployment, D1 migration, live SMS, production merge or signed release was performed.
@@ -689,5 +689,21 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added unit tests proving disabled outbound SMS cannot claim fresh queue work and that the policy only permits claims when explicitly enabled.
 - [x] Wired the Gateway foreground service to the tested policy with outbound SMS explicitly false in this build.
 - [x] The guard is applied after recovery/reconciliation, so it blocks fresh queue leases without bypassing existing-attempt safety handling.
-- [ ] Re-run the full Android/Worker integration workflow after this policy/test addition; do not mark this slice CI-passed until the new run is confirmed.
-- [ ] The true policy case is a pure policy test only; no UI toggle or live sender is enabled by this change.
+- [ ] Re-run and verify the full Android/Worker integration workflow after the latest service/UI wiring; do not mark this slice CI-passed until the new run is confirmed.
+- [x] Added a dedicated Gateway UI control with a confirmation dialog; it is disabled by default and requires SMS permissions, a registered HTTPS identity, a selected READY SIM and a running service.
+
+
+## 47. Guarded Gateway SMS execution and operator control — 22 Nov 2026
+
+- [x] Connected GatewayForegroundService to GatewaySmsDispatchCoordinator. It now handles a fresh controller lease only when the local operator opt-in is true and the phone remains ready.
+- [x] The opt-in is persisted in Gateway runtime preferences and defaults to false on every existing/new installation unless the operator explicitly enables it.
+- [x] Added a dedicated Gateway screen control with a confirmation dialog that explains real SMS to 3030 will be sent from the selected SIM. The control is enabled only when the service is active, Gateway identity/HTTPS are configured, SMS permissions are granted and a ready SIM is selected.
+- [x] The service rechecks the opt-in immediately before dispatch; when disabled it does not claim fresh work.
+- [x] Dispatch reuses the existing controller-authorised SENDING transition, durable SQLite transaction record, attempt-specific SMS_SENT PendingIntent, selected-subscription revalidation and two-minute reply deadline.
+- [x] The existing inbox processor still accepts only strictly parsed, fingerprinted replies correlated to the exact durable active attempt. Controller submission uncertainty quarantines the channel instead of automatically replaying a potentially committed result.
+- [x] Disabling dispatch prevents new claims but does not pretend to recall an already-submitted SMS; existing attempts continue through safe callback/reply reconciliation.
+- [ ] Run and inspect the full Android/Gateway/Hybrid and Cloudflare CI after this wiring. Latest source edits have not yet been verified by a confirmed green run.
+- [ ] Physical SIM/3030 validation remains pending. No SMS was sent during source implementation.
+- [ ] The Full app's Hybrid Mode screen, tenant selection/onboarding, device grants, combined operation progress, remote result mapping and per-worker controls remain to be integrated.
+- [ ] The controller Worker and D1 schema remain undeployed; tenant onboarding/batch API features are source-only until a separately approved deployment/migration.
+- [ ] Windows v353 source is still missing; do not claim Windows parity.
