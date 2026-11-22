@@ -36,8 +36,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gateway"
         minSdk = 23
         targetSdk = 35
-        versionCode = 357
-        versionName = "5.0.0-GATEWAY-WORKER-V357"
+        versionCode = 358
+        versionName = "5.0.0-GATEWAY-WORKER-V358"
     }
 
     buildTypes {
@@ -81,7 +81,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("com.google.zxing:core:3.5.3")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
