@@ -174,7 +174,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    for(let i=0;i<devices.length;i++){const d=devices[i],preferred=workerIds.length?workerIds[i%workerIds.length]:(b.preferred_gateway_id||null);stmts.push(db.prepare("INSERT INTO dm_check_jobs(id,batch_id,tenant_id,requested_by_user_id,canonical_device_id,query_profile,preferred_gateway_id,enqueued_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(uid(),bid,b.tenant_id,me.id,d.device_id,d.query_profile,preferred,n,n));}
    try{await db.batch(stmts)}catch{const replay=await first(db,"SELECT id,request_fingerprint,status,total_jobs FROM dm_check_batches WHERE tenant_id=? AND requested_by_user_id=? AND client_idempotency_key=?",b.tenant_id,me.id,key);if(replay&&replay.request_fingerprint===fingerprint)return response({batch_id:replay.id,status:replay.status,total_jobs:replay.total_jobs,replayed:true},200,origin);throw new ApiError(409,"Batch creation conflicted with existing tenant or device data")}await rebalance(db);return response({batch_id:bid,status:"QUEUED",total_jobs:devices.length,replayed:false,initial_distribution:workerIds.length?"EQUAL_PER_WORKER":"SERVER_ADAPTIVE",initial_workers:workerIds.length},202,origin)
   }
-  const workerAction=p.match(/^\\/v1\\/client\\/check-batches\\/([0-9a-f-]+)\\/workers\\/([0-9a-f-]+)\\/(cancel|move)$/i);
+  const workerAction=p.match(/^\/v1\/client\/check-batches\/([0-9a-f-]+)\/workers\/([0-9a-f-]+)\/(cancel|move)$/i);
   if(workerAction&&m==="POST"){
    const me=await authUser(req,env),bid=workerAction[1],source=workerAction[2],action=workerAction[3],batch=await first(db,"SELECT id,tenant_id FROM dm_check_batches WHERE id=? AND requested_by_user_id=?",bid,me.id);
    if(!batch)throw new ApiError(404,"Batch not found");
