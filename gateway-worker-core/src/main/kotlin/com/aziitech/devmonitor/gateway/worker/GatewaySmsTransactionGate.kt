@@ -256,6 +256,7 @@ class GatewaySmsTransactionGate(
             transaction = null,
             drainUntil = null,
             cancellationCooldownUntil = null,
+            cancellationRequestedAt = null,
             lastResolutionNote = "$operatorId: $resolutionNote"
         ))
     }
