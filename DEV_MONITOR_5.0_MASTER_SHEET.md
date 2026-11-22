@@ -775,3 +775,15 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Physical SIM/3030 test remains pending. Operator SMS control is default-OFF; no real SMS was sent during source work.
 - [ ] Worker deployment and D1 schema migrations remain pending separate approval; app Hybrid mode requires the controller deployment and matching schema to be available.
 - [ ] Windows v353 source remains missing, so Windows parity is not yet complete.
+
+
+## 52. Four-minute cancellation safety barrier — 22 Nov 2026
+
+- [x] Controller starts the shared four-minute cancellation safety deadline only when the exact active attempt is in AWAITING_REPLY with both send_started_at and sms_sent_at confirmed.
+- [x] The deadline is persisted in dm_gateway_attempt_cancellations and extends the global dispatch quiet_until using the later expiry; the separate two-minute inter-user quiet interval cannot shorten it.
+- [x] Pre-send cancellation does not start the four-minute timer. SENDING/AMBIGUOUS uncertainty is quarantined instead of being misclassified as a confirmed-sent cancellation.
+- [x] GatewayWorkerControllerClient requires and persists the controller's absolute cooldown_until in the phone's SQLite channel snapshot.
+- [x] GatewaySmsTransactionGate enters CANCELLATION_COOLDOWN while retaining the exact original transaction. 3030 replies received during that interval are recorded as unassigned and are not submitted as results.
+- [x] The absolute expiry survives worker process recreation; new transactions remain blocked until the expiry, while the ordinary post-reply quiet period remains zero.
+- [x] Added regression tests for four-minute expiry, process restart persistence, unassigned late replies, pre-send cancellation and uncertain-send quarantine.
+- [ ] Latest CI must confirm the new cancellation tests and controller cooldown changes.
