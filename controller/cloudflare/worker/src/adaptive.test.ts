@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   INTER_USER_COOLDOWN_MS,
   CANCELLATION_SAFETY_COOLDOWN_MS,
+  isPriorityGatewayAvailable,
   laterIsoDeadline,
   DEFAULT_QUALITY_POLICY,
   qualityPolicyFromEnv,
@@ -23,6 +24,26 @@ describe("adaptive Gateway policy", () => {
 
   it("enforces a four-minute shared cooldown after confirmed-send cancellation", () => {
     expect(CANCELLATION_SAFETY_COOLDOWN_MS).toBe(240_000);
+  });
+
+  it("releases owner priority when its Gateway is offline, revoked, or not SMS-ready", () => {
+    const ready = {
+      owner_user_id: "owner-a",
+      revoked_at: null,
+      health_state: "READY",
+      heartbeat_at: "2026-11-22T12:00:00.000Z",
+      sms_permission_ready: 1,
+      telephony_ready: 1,
+      network_ready: 1
+    };
+    const now = Date.parse("2026-11-22T12:01:00.000Z");
+    expect(isPriorityGatewayAvailable(ready, "owner-a", now)).toBe(true);
+    expect(isPriorityGatewayAvailable({ ...ready, heartbeat_at: "2026-11-22T11:58:29.000Z" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, health_state: "OFFLINE" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, revoked_at: "2026-11-22T12:00:30.000Z" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, sms_permission_ready: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable(ready, "owner-b", now)).toBe(false);
+    expect(isPriorityGatewayAvailable(null, "owner-a", now)).toBe(false);
   });
 
   it("preserves the longer cancellation deadline when a requester turn ends", () => {
