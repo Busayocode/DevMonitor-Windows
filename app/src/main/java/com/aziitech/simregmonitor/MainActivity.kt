@@ -2464,6 +2464,7 @@ class MainActivity : ComponentActivity() {
                         remoteBatch = split.remoteBatch
                         hybridRemoteTotal = split.remoteDeviceIds.size
                         hybridRemoteCompleted = 0
+                        hybridWorkerStatuses = emptyList()
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = if (remoteBatch == null) {
@@ -2539,7 +2540,7 @@ class MainActivity : ComponentActivity() {
                                             val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
                                             val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
                                             val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                            if (values == null || (batchStart != null && resultTime != null && resultTime < batchStart)) continue
+                                            if (values == null || batchStart == null || resultTime == null || resultTime < batchStart) continue
                                             val result = SimRegResult(
                                                 code = code,
                                                 type = QueryType.from(code),
@@ -2567,7 +2568,7 @@ class MainActivity : ComponentActivity() {
                                                     firstAttemptStatus = records[code]?.firstAttemptStatus
                                                 )
                                             )
-                                            val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank) ?: "Gateway"
+                                            val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to "$gatewayId • $checkedAt")
                                             merged.add(code)
                                         }
