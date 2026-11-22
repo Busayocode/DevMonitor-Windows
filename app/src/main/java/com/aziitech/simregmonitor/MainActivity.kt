@@ -8744,11 +8744,14 @@ class MainActivity : ComponentActivity() {
     private fun readCodesFromExcel(uri: Uri): List<String> = XlsxUtil.readCodes(this, uri)
 
     private fun createGatewayHybridApiClient(baseUrl: String): GatewayHybridApiClient =
-        GatewayHybridApiClient(baseUrl) {
-            FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()?.token
-                ?.takeIf(String::isNotBlank)
-                ?: throw IllegalStateException("Sign in to DevMonitor before using Hybrid Mode.")
-        }
+        GatewayHybridApiClient(
+            baseUrl = baseUrl,
+            firebaseIdToken = {
+                FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()?.token
+                    ?.takeIf(String::isNotBlank)
+                    ?: throw IllegalStateException("Sign in to DevMonitor before using Hybrid Mode.")
+            }
+        )
 
     private fun writeResultsToExcel(
         uri: Uri,
