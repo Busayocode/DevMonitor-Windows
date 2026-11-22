@@ -935,7 +935,7 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - Added `pc/dmpc/GatewayControllerClient.cs`: authenticated HTTPS transport for tenant, Gateway, device-grant, batch, queue/status, cancellation, latest-result and history endpoints. It uses an injected short-lived Firebase ID-token provider; it does not persist or log tokens and contains no SMS APIs.
 - Added `.github/workflows/build-pc-gateway-client.yml` to restore, compile and publish the Windows PC project on PC-source changes.
 - Initial PC build run #1 (45020716362) failed because the new file lacked `using System.Net.Http;`. This was corrected in commit `fc64816fd89c57300d43d1b9d675a734f7d6e408`; rerun #2 (45020802171) is the current validation.
-- This is a transport layer only. It is not yet wired into a PC sign-in flow or the PC navigation/UI. A secure Windows Firebase sign-in/token-refresh provider and user-facing Gateway workspace remain required.
+- PC validation run #2 (45020802171) passed restore, compile, self-contained win-x64 publish and artifact upload. Artifact `DevMonitor-PC-Gateway-Client-Validation` (ID 14754285089; expires 6 Dec 2026). This remains a transport layer only: it is not yet wired into a PC sign-in flow or the PC navigation/UI. A secure Windows Firebase sign-in/token-refresh provider and user-facing Gateway workspace remain required.
 
 ### Remaining app work
 - [ ] Build a separate SMS-free Gateway Edition Android app target. Reuse the established business logic/UI and daily history/report/payment rules without carrying over direct SMS sender/receiver code or permissions.
