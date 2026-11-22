@@ -8,6 +8,7 @@ on:
     paths:
       - 'app/**'
       - 'gateway-app/**'
+      - 'gateway-edition-app/**'
       - 'gateway-auth-android/**'
       - 'gateway-worker-core/**'
       - 'hybrid-core/**'
@@ -58,6 +59,7 @@ jobs:
           ./gradlew --no-daemon \
             :app:testDebugUnitTest \
             :gateway-app:testDebugUnitTest \
+            :gateway-edition-app:testDebugUnitTest \
             :gateway-auth-android:testDebugUnitTest \
             :gateway-worker-core:test \
             :hybrid-core:test
@@ -67,7 +69,8 @@ jobs:
           ./gradlew --no-daemon \
             -PRELEASE_STORE_FILE="$RELEASE_KEYSTORE_FILE" \
             :app:assembleRelease \
-            :gateway-app:assembleRelease
+            :gateway-app:assembleRelease \
+            :gateway-edition-app:assembleRelease
 
       - name: Verify both release APK signatures
         shell: bash
@@ -127,13 +130,50 @@ jobs:
           print("Both APKs are verified with the established FieldPulse release certificate.")
           PY
 
+      - name: Verify Gateway Edition signature and native-SMS exclusion
+        shell: bash
+        run: |
+          set -euo pipefail
+          EDITION_APK="$(find gateway-edition-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$EDITION_APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --verbose --print-certs "$EDITION_APK"
+          CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$EDITION_APK")"
+          CERT_SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*certificate SHA-1 digest: *([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test "$CERT_SHA1" = "8ac31b96527df89683d584a6d599100d885df536"
+          PERMISSIONS="$("$AAPT" dump permissions "$EDITION_APK")"
+          if printf '%s\n' "$PERMISSIONS" | grep -E 'SEND_SMS|RECEIVE_SMS|READ_SMS|READ_PHONE_STATE'; then
+            echo "::error::Gateway Edition APK declares a native SMS or SIM permission."
+            exit 1
+          fi
+          python3 - "$EDITION_APK" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          forbidden = (
+              b"android/telephony/SmsManager",
+              b"android.permission.SEND_SMS",
+              b"android.permission.RECEIVE_SMS",
+              b"android.permission.READ_SMS",
+              b"sendTextMessage",
+              b"SmsDeliveryReceiver",
+          )
+          with zipfile.ZipFile(apk) as archive:
+              dex = b"".join(archive.read(name) for name in archive.namelist() if name.endswith(".dex"))
+          for item in forbidden:
+              if item in dex:
+                  raise SystemExit("Gateway Edition contains forbidden native SMS code: " + item.decode())
+          print("Gateway Edition contains no native SMS sender/receiver API or SMS permission strings.")
+          PY
+
       - name: Upload signed release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-5.0-signed-release-apks
+          name: DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks
           path: |
             app/build/outputs/apk/release/*.apk
             gateway-app/build/outputs/apk/release/*.apk
+            gateway-edition-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
 
