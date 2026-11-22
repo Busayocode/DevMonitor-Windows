@@ -450,6 +450,14 @@ private fun GatewayQueueContent(
         )
         Text("Waiting jobs visible to this Gateway: $waitingCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Requester turn: ${dispatch?.optString("state") ?: "Unknown"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val cooldownSeconds = dispatch?.optInt("retry_after_seconds") ?: 0
+        if (cooldownSeconds > 0) {
+            Text(
+                "Cooldown · %d:%02d remaining before the next requester can start.".format(cooldownSeconds / 60, cooldownSeconds % 60),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
         Text("Heartbeat: ${snapshot?.optString("heartbeat_at") ?: "Not available"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         DevMonitorButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
             Text(if (loading) "Refreshing queue…" else "Refresh queue")
