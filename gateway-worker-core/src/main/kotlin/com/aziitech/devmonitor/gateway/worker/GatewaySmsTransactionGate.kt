@@ -273,3 +273,5 @@ class GatewaySmsTransactionGate(
         }
     }
 }
+
+// CI validation branch: in-flight cancellation semantics are covered by GatewaySmsTransactionGateTest.
