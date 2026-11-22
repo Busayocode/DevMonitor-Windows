@@ -49,6 +49,7 @@ class GatewaySmsTransactionGate(
     private val postReplyQuietPeriod: Duration
 ) {
     companion object {
+        private val DEFAULT_CANCELLATION_COOLDOWN: Duration = Duration.ofMinutes(4)
     }
 
     init {
@@ -113,8 +114,10 @@ class GatewaySmsTransactionGate(
         val tx = current.transaction ?: return false
         if (current.state != SmsChannelState.ACTIVE || tx.attemptId != attemptId) return false
         store.save(current.copy(
+            state = SmsChannelState.CANCELLATION_COOLDOWN,
+            cancellationCooldownUntil = now.plus(DEFAULT_CANCELLATION_COOLDOWN),
             cancellationRequestedAt = now,
-            lastResolutionNote = "Cancellation requested after SMS submission; awaiting the original reply or timeout."
+            lastResolutionNote = "Cancellation after confirmed SMS submission; four-minute safety cooldown started. Replies during the cooldown remain unassigned."
         ))
         return true
     }
@@ -124,7 +127,8 @@ class GatewaySmsTransactionGate(
     fun applyControllerCancellation(
         attemptId: String,
         outcome: String,
-        cooldownUntil: Instant?
+        cooldownUntil: Instant?,
+        now: Instant = Instant.now()
     ) {
         require(attemptId.isNotBlank())
         val current = store.load()
@@ -152,9 +156,10 @@ class GatewaySmsTransactionGate(
                     ?: throw IllegalStateException("Controller did not provide the shared cancellation safety deadline")
                 val effectiveDeadline = current.cancellationCooldownUntil?.let { maxOf(it, deadline) } ?: deadline
                 store.save(current.copy(
-                    cancellationRequestedAt = current.cancellationRequestedAt ?: Instant.now(),
+                    state = SmsChannelState.CANCELLATION_COOLDOWN,
                     cancellationCooldownUntil = effectiveDeadline,
-                    lastResolutionNote = "Cancellation requested after SMS submission; the original reply remains correlated and a shared four-minute safety cooldown is retained."
+                    cancellationRequestedAt = current.cancellationRequestedAt ?: now,
+                    lastResolutionNote = "Cancellation after confirmed SMS submission; original transaction retained, four-minute safety cooldown active, and replies during cooldown remain unassigned."
                 ))
             }
             "BLOCKED_QUARANTINED" -> quarantine(
