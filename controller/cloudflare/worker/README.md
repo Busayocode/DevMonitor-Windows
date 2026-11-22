@@ -7,13 +7,16 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 - Firebase Authentication ID-token verification against the configured Firebase project, issuer, audience, expiry and required claims.
 - Random 256-bit Gateway installation credentials; only SHA-256 digests are stored.
 - Tenant membership and active device-grant checks.
-- Idempotent client batch creation, whole-batch Gateway assignment, queue visibility and cancellation.
-- Personal Gateway registration, listing, pool participation, revocation and heartbeat health transitions.
-- Single-active-attempt Gateway claiming with a 120-second lease.
-- Standard reply timeout 120 seconds; Partner reply timeout 180 seconds.
+- Idempotent client batch creation, per-device worker preferences, queue visibility and whole-operation cancellation.
+- Equal initial preference across up to ten paired personal Gateways, followed by pull-based adaptive work stealing: every idle eligible worker can claim unstarted work from the same requester turn.
+- Per-worker cancel/move controls. They exclude a worker from future claims or redirect unstarted jobs; already-sent SMS attempts remain bound to their original Gateway.
+- A server-authoritative requester-turn queue. One authenticated requester account is active at a time; the requester's multiple phones are workers for one turn, not separate queue users.
+- A separate 120-second inter-user quiet interval after the requester's last successful reply or terminal timeout. Standard reply timeout remains 120 seconds and Partner reply timeout remains 180 seconds; a full timeout is followed by the separate two-minute quiet interval.
 - Exact attempt/lease-token checks for send-start, SMS_SENT acknowledgement, result, cancellation, ambiguous outcome and definitive pre-send failure.
-- Durable four-minute cooldown, created only when an exact AWAITING_REPLY attempt has persisted SMS_SENT evidence. Every claim checks the saved deadline.
-- SENDING/AMBIGUOUS cancellation or expiry quarantines the Gateway. Such attempts are never automatically retried.
+- Cancellation after confirmed SMS_SENT no longer closes the attempt or starts a local four-minute timer. It records the cancellation request and preserves the original reply window; the result may still update shared cache while the cancelled operation stops.
+- Shared latest-result cache with source attempt, Gateway, parser version and timestamps; fresh jobs remain distinct from cache reads.
+- Rolling Gateway result-quality monitoring. Repeated unusable results trigger suspension only when peer Gateways are succeeding on comparable device/profile work. The failed device is queued for a fresh attempt on another Gateway; the suspended worker enters probation after five minutes and needs three consecutive valid results to recover.
+- SENDING/AMBIGUOUS cancellation or expiry quarantines the Gateway. Uncertain attempts are never automatically retried.
 - Daily result cache with two-month retention; scheduled queue snapshots with 30-day retention.
 - Bounded scheduled recovery once per minute. This replaces the old infinite 15-second/60-second loops; safety-critical deadlines are checked synchronously by API operations.
 - Tenant-admin analytics and controller-operator actions for explicit ambiguous-attempt resolution and Gateway quarantine release.
@@ -22,9 +25,10 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 
 1. Android remains the only SMS sender. The backend never sends an SMS.
 2. Cancellation before send is only safe for LEASED with no send-start or SMS_SENT evidence.
-3. The four-minute cooldown applies only after confirmed SMS_SENT and cancellation of that exact attempt.
-4. No additional post-reply quiet period: a valid completed reply makes the next claim eligible immediately.
-5. SENDING, AWAITING_REPLY timeout, and AMBIGUOUS outcomes are quarantined rather than blindly retried.
+3. Cancellation after confirmed SMS_SENT never cancels the in-flight request; it remains bound to its original attempt until reply or timeout.
+4. The server enforces a separate two-minute quiet interval between different requester accounts after the prior turn is resolved. It is not multiplied by the number of phones belonging to one requester.
+5. A timeout after a possible SMS send quarantines that physical Gateway; the next requester may proceed after the global quiet interval, but the quarantined phone cannot accept new work until safe recovery.
+6. Invalid results are retried on another eligible Gateway; repeated Gateway-specific failures trigger evidence-based suspension and probationary recovery.
 6. The backend never exposes a stored lease token through active-attempt recovery.
 7. A result must match the authenticated Gateway, exact job, exact attempt and hashed lease token.
 
@@ -38,7 +42,7 @@ Scheduled recovery runs once per minute, not every 15 seconds. Claim/cooldown en
 
 ## Local validation
 
-The GitHub Actions workflow performs npm dependency installation, strict TypeScript checking, safety invariant tests, local D1 schema initialization/validation and a Wrangler Worker dry-run build.
+The GitHub Actions workflow performs npm dependency installation, strict TypeScript checking, safety and adaptive-policy tests, local D1 schema initialization/validation, cancellation/cooldown smoke checks and a Wrangler Worker dry-run build.
 
 Workflow: .github/workflows/gateway-cloudflare-runtime.yml.
 
@@ -49,11 +53,11 @@ No bank card, domain purchase, Oracle account, VPS, paid service or SMS provider
 1. Create a free Cloudflare account.
 2. In Workers & Pages → D1 SQL Database, create a database named devmonitor-gateway.
 3. Copy its database ID and replace the all-zero placeholder in wrangler.jsonc.
-4. In the D1 Console, apply schema.sql once to the newly created empty database. Never reapply it to a populated production database as a reset.
+4. In the D1 Console, apply schema.sql once to a newly created empty database. For an existing database, apply migrations/0002_adaptive_hybrid_reliability.sql exactly once; never reapply schema.sql to a populated database as a reset.
 5. In Workers & Pages, connect the repository using Cloudflare Workers Builds. Set the project root to controller/cloudflare/worker, the build command to npm run build and the deploy command to npm run deploy. Select the gateway-5.0-cloudflare-adaptation branch.
 6. Set Worker variable FIREBASE_PROJECT_ID to the exact Firebase Project ID (the existing Fieldpulse Firebase project is intended; verify the exact ID in Firebase Project settings).
 7. Keep the default workers.dev HTTPS hostname. No custom domain or DuckDNS is needed.
-8. Verify GET /health, Firebase user authentication, Gateway registration, heartbeat, batch create/read, claim, cancellation and result flows before building an Android app configured with this URL.
+8. Verify GET /health, Firebase user authentication, Gateway registration, heartbeat, batch create/read, multi-worker claims, per-worker move/cancel, whole-operation cancellation, reply timeout, result-quality suspension/recovery and requester cooldown before building an Android app configured with this URL.
 
 Do not copy Firebase service-account private keys into this Worker. ID-token verification uses Google's public signing keys. Do not put Gateway bearer credentials in source control.
 
