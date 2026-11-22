@@ -840,3 +840,12 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Pool participation remains OFF by default; the owner must explicitly allow a Gateway to process other tenant users' authorised requests.
 - [x] Controller claim logic remains authoritative and independently checks pool opt-in, tenant membership and active device grants.
 - [ ] Confirm this UI/API addition in the next Android/Worker CI run.
+
+
+## 53. Tenant-scoped Gateway pool discovery — 22 Nov 2026
+
+- [x] Added authenticated tenant-scoped Gateway discovery. It returns the signed-in user's own Gateways plus only those owned by members of the same tenant who explicitly opted into pool participation.
+- [x] Hybrid setup now lists owned and shared-pool Gateways; pool settings can be changed only by the Gateway owner.
+- [x] Hybrid dispatch uses tenant-scoped discovery rather than personal-only Gateway discovery.
+- [x] Batch creation independently validates each selected Gateway as either owned by the requester or explicitly opted into the same tenant by its owner.
+- [ ] Confirm the tenant pool endpoint and shared-Gateway batch validation in Cloudflare CI, then confirm Android integration CI.
