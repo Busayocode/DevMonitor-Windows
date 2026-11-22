@@ -76,3 +76,20 @@ Controller operator access is a separate global privilege. Grant it only to a tr
 - Android is not pointed at this endpoint; outbound SMS remains disabled pending controlled physical Glo/3030 tests.
 
 The original PostgreSQL backend branch remains the reference/fallback until parity tests pass. Do not merge this branch into the Android or main application branch without an explicit review.
+
+
+### Gateway quality policy defaults and overrides
+
+The default conservative policy uses the latest 5 worker outcomes, requires at least 3 invalid results, and compares at least 3 peer outcomes. A worker is suspended only when its invalid rate is at least 60% while comparable peers have at least a 70% success rate. Suspension lasts 5 minutes; probation requires 3 consecutive valid results. Numeric zero is a valid metric, not an invalid response.
+
+These values can be overridden with Cloudflare Worker variables:
+
+- GATEWAY_QUALITY_SAMPLE_SIZE
+- GATEWAY_QUALITY_INVALID_THRESHOLD
+- GATEWAY_PEER_SAMPLE_MINIMUM
+- GATEWAY_PEER_SUCCESS_RATE_MINIMUM
+- GATEWAY_QUALITY_SUSPENSION_MS
+- GATEWAY_QUALITY_RECOVERY_SUCCESSES
+
+Values are clamped to safe ranges in code. Keep the default thresholds until physical-device observations justify tuning them.
+
