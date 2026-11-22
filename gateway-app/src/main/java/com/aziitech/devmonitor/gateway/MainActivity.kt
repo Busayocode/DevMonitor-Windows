@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var readySimCount by mutableStateOf(0)
     private var availableGatewaySims by mutableStateOf<List<GatewaySimOption>>(emptyList())
     private var selectedSimSubscriptionId by mutableStateOf<Int?>(null)
+    private var outboundSmsEnabled by mutableStateOf(false)
     private val firebaseTokens by lazy { FirebaseAuthIdTokenProvider() }
     private val credentialStore by lazy { AndroidGatewayCredentialStore(applicationContext) }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -106,6 +107,8 @@ class MainActivity : ComponentActivity() {
         controllerUrl = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_CONTROLLER_URL, "").orEmpty()
         workerState = GatewayForegroundService.readState(this)
+        outboundSmsEnabled = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
+            .getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "No operator action has been requested.")
             .orEmpty()
@@ -158,6 +161,8 @@ class MainActivity : ComponentActivity() {
                     onStartWorker = { requestGatewayWorkerStart() },
                     onStopWorker = { stopGatewayWorker() },
                     onCancelActiveJob = { requestActiveJobCancellation() },
+                    outboundSmsEnabled = outboundSmsEnabled,
+                    onOutboundSmsEnabledChange = { enabled -> setOutboundSmsEnabled(enabled) },
                     onControllerUrlChange = {
                         controllerUrl = it
                         getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
@@ -387,7 +392,32 @@ class MainActivity : ComponentActivity() {
             .setAction(GatewayForegroundService.ACTION_START)
         workerState = "STARTING"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        status = "Gateway heartbeat service requested. SMS sending and receiving remain disabled."
+        status = if (outboundSmsEnabled) "Gateway service requested. Operator-enabled 3030 dispatch may begin after readiness checks." else "Gateway heartbeat service requested. Outbound SMS dispatch remains OFF."
+    }
+
+    private fun setOutboundSmsEnabled(enabled: Boolean) {
+        if (enabled) {
+            val readiness = GatewayPhoneReadiness.inspect(this)
+            if (!readiness.smsPermissionReady || !readiness.telephonyReady || readiness.selectedSubscriptionId == null) {
+                status = "Cannot enable dispatch: SMS permissions and one explicitly selected READY SIM are required."
+                outboundSmsEnabled = false
+                return
+            }
+            if (gatewayId == null || !controllerUrl.startsWith("https://", ignoreCase = true)) {
+                status = "Cannot enable dispatch until this phone has a registered Gateway identity and pinned HTTPS controller."
+                outboundSmsEnabled = false
+                return
+            }
+        }
+        outboundSmsEnabled = enabled
+        getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+            .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, enabled)
+            .apply()
+        status = if (enabled) {
+            "Outbound 3030 dispatch enabled by operator. The running Gateway service will process authorised work after its next recovery and readiness checks."
+        } else {
+            "Outbound 3030 dispatch disabled. No new queue jobs will be claimed; an SMS already submitted remains in flight until safely resolved."
+        }
     }
 
     private fun requestActiveJobCancellation() {
