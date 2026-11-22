@@ -433,7 +433,8 @@ class GatewayForegroundService : Service() {
                 "CANCELLED_BEFORE_SEND" ->
                     "Job cancelled before SMS submission. The controller confirmed closure; no SMS was sent."
                 "CANCEL_REQUESTED_IN_FLIGHT" ->
-                    "Cancellation requested. The sent SMS cannot be recalled; its original reply window remains active. After the turn resolves, the server enforces a two-minute quiet interval before the next requester."
+                    "Cancellation requested. The sent SMS cannot be recalled; its original reply window remains active. Shared Cooldown · %d:%02d remaining before any new requester may start."
+                        .format(result.cooldownSeconds / 60, result.cooldownSeconds % 60)
                 "BLOCKED_QUARANTINED" ->
                     "Cancellation was blocked because the attempt was uncertain. Controller and local channel are quarantined; operator reconciliation is required."
                 else -> "Controller returned an unrecognised cancellation outcome. Treat this attempt as unresolved."
