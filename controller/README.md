@@ -102,3 +102,8 @@ The OpenAPI contract and reference FastAPI handlers are now implemented in sourc
 The controller has advanced beyond the initial V001–V008 description above. The current foundation branch contains migrations **V001–V013**, including request-level multi-Gateway scheduling, queue visibility/cancellation/analytics, heartbeat failover and Gateway health-transition audit. The current API/service implementation and validation status are tracked in `docs/DevMonitor-5.0-Phase-3-Controller-Foundation.md`.
 
 Do not use the older V001–V008 list in this README as the current complete migration inventory. Apply V001–V013 in order to a clean, dedicated test database when performing the next validation. This remains an undeployed reference implementation; no production database or paid hosting has been provisioned.
+
+
+## Adaptive Hybrid scheduler supersession — 22 November 2026
+
+The V001–V013 PostgreSQL/FastAPI reference scheduler remains historical reference code. Its request-level FIFO and whole-batch single-Gateway assignment model is superseded by the approved DevMonitor 5.0 adaptive Hybrid requirements in the Master Development Sheet, section 12/13. The Cloudflare Worker adaptation is being updated first. PostgreSQL/FastAPI parity is a separate implementation task and must not be described as complete until its claim function, transaction triggers, API routes, migrations and tests are updated.
