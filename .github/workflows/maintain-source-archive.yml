@@ -67,7 +67,7 @@ jobs:
           $integrationCommit = (git -C source-integration rev-parse HEAD).Trim()
           $shortCommit = $integrationCommit.Substring(0,12)
           $appGradle = Get-Content "source-integration/app/build.gradle.kts" -Raw
-          $versionMatch = [regex]::Match($appGradle, "versionCode\\s*=\\s*(\\d+)")
+          $versionMatch = [regex]::Match($appGradle, "versionCode\s*=\s*(\d+)")
           if (-not $versionMatch.Success) { throw "Could not read Android versionCode from app/build.gradle.kts." }
           $appVersion = $versionMatch.Groups[1].Value
 
