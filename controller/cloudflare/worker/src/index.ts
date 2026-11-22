@@ -103,12 +103,12 @@ async function rebalance(db:D1Database){
  }
 }
 async function resolveExpiredReplyWindows(db:D1Database){
- const n=now(),expired=await all(db,"SELECT a.id,a.job_id,a.gateway_id,j.batch_id,g.health_state gateway_health FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_gateways g ON g.id=a.gateway_id WHERE a.state='AWAITING_REPLY' AND a.reply_deadline_at<=? LIMIT 20",n);
+ const n=now(),expired=await all(db,"SELECT a.id,a.job_id,a.gateway_id,a.state attempt_state,j.batch_id,g.health_state gateway_health FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_gateways g ON g.id=a.gateway_id WHERE (a.state='AWAITING_REPLY' AND a.reply_deadline_at<=?) OR (a.state='SENDING' AND a.lease_expires_at<=?) LIMIT 20",n,n);
  for(const a of expired){
   await db.batch([
-   db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code='REPLY_WINDOW_EXPIRED',completed_at=? WHERE id=? AND state='AWAITING_REPLY' AND reply_deadline_at<=?").bind(n,a.id,n),
-   db.prepare("UPDATE dm_check_jobs SET state=CASE WHEN EXISTS(SELECT 1 FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome='CANCELLED_AFTER_SEND') THEN 'CANCELLED' ELSE 'AMBIGUOUS' END,updated_at=? WHERE id=? AND state='AWAITING_REPLY' AND active_attempt_id=?").bind(a.id,n,a.job_id,a.id),
-   db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='Reply window expired; inbox correlation requires review',accept_pool_jobs=0,updated_at=? WHERE id=? AND health_state<>'QUARANTINED'").bind(n,a.gateway_id)
+   db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code=CASE WHEN state='SENDING' THEN 'SEND_STATE_UNCERTAIN' ELSE 'REPLY_WINDOW_EXPIRED' END,completed_at=? WHERE id=? AND ((state='AWAITING_REPLY' AND reply_deadline_at<=?) OR (state='SENDING' AND lease_expires_at<=?))").bind(n,a.id,n,n),
+   db.prepare("UPDATE dm_check_jobs SET state=CASE WHEN EXISTS(SELECT 1 FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome='CANCELLED_AFTER_SEND') THEN 'CANCELLED' ELSE 'AMBIGUOUS' END,updated_at=? WHERE id=? AND state IN('SENDING','AWAITING_REPLY') AND active_attempt_id=?").bind(a.id,n,a.job_id,a.id),
+   db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='SMS send/reply outcome is uncertain; inbox correlation requires review',accept_pool_jobs=0,updated_at=? WHERE id=? AND health_state<>'QUARANTINED'").bind(n,a.gateway_id)
   ]);
   if(a.gateway_health!=="QUARANTINED")await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at) VALUES(?,?,?,?)",a.gateway_id,a.gateway_health,"QUARANTINED",n);
   await refreshBatch(db,a.batch_id);
