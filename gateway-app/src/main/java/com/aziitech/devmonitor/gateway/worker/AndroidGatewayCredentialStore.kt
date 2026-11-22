@@ -54,6 +54,32 @@ class AndroidGatewayCredentialStore(context: Context) {
         )
     }
 
+    /** Stable 256-bit bootstrap secret, encrypted with the same Android Keystore key as the Gateway token. */
+    @Synchronized
+    fun loadOrCreateInstallationKey(): String {
+        preferences.getString(INSTALLATION_KEY, null)?.let { encoded ->
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > IV_BYTES) { "Stored community installation identity is malformed" }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(TAG_BITS, packed.copyOfRange(0, IV_BYTES))
+            )
+            return String(cipher.doFinal(packed.copyOfRange(IV_BYTES, packed.size)), Charsets.UTF_8)
+                .also { require(it.matches(Regex("^[0-9a-f]{64}$"))) }
+        }
+        val bytes = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val value = bytes.joinToString("") { "%02x".format(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val packed = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        check(preferences.edit().putString(INSTALLATION_KEY, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()) {
+            "Could not securely save this phone's community enrolment identity"
+        }
+        return value
+    }
+
     @Synchronized
     fun clear() {
         check(preferences.edit().remove(CREDENTIAL_KEY).commit()) {
@@ -86,5 +112,6 @@ class AndroidGatewayCredentialStore(context: Context) {
         const val IV_BYTES = 12
         const val TAG_BITS = 128
         const val CREDENTIAL_KEY = "encrypted_gateway_credential"
+        const val INSTALLATION_KEY = "encrypted_community_installation_key"
     }
 }
