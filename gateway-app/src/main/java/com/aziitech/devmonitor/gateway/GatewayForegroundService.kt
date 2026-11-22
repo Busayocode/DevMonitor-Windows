@@ -163,7 +163,9 @@ class GatewayForegroundService : Service() {
         val ledger = SqliteSmsChannelStateStore(applicationContext)
         val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
         val inbox = GatewayInboundSmsStore(applicationContext)
-        val gate = GatewaySmsTransactionGate(ledger, Duration.ofMinutes(2))
+        // The controller enforces the two-minute inter-user quiet interval only after a requester turn ends.
+        // Do not impose a per-reply pause here; same-user work may continue immediately.
+        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
         try {
             val recovery = GatewayDispatchRecoveryAdapter().reconcile(
                 controller = controller,
