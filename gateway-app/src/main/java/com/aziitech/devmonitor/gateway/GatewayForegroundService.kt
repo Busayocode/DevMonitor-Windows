@@ -189,10 +189,19 @@ class GatewayForegroundService : Service() {
                         else -> recovery.cooldownUntil?.let { cooldownStatusText(it) + " Original reply intake remains active." } ?: "Recovered the exact active attempt and resumed 3030 reply intake. No resend."
                     }
                 }
-                GatewayRecoveryStatus.NO_ACTIVE_WORK -> "No active controller attempt. No reply is assigned."
+                GatewayRecoveryStatus.NO_ACTIVE_WORK -> {
+                    val intake = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
+                    "No active controller attempt. Inbox reviewed: ${intake.unassigned} unassigned, ${intake.duplicates} duplicate."
+                }
                 GatewayRecoveryStatus.ELIGIBLE_LEASED_WORK -> "Controller lease is persisted; guarded dispatch will proceed only if operator opt-in and readiness remain valid."
-                GatewayRecoveryStatus.WAITING_FOR_DRAIN_WINDOW -> "Waiting for the configured channel interval."
-                GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN -> cooldownStatusText(recovery.cooldownUntil)
+                GatewayRecoveryStatus.WAITING_FOR_DRAIN_WINDOW -> {
+                    val intake = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
+                    "Waiting for the channel interval. Replies during the drain interval remain unassigned (${intake.unassigned} reviewed)."
+                }
+                GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN -> {
+                    val intake = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
+                    cooldownStatusText(recovery.cooldownUntil) + " Replies received during this safety interval remain unassigned (${intake.unassigned} reviewed)."
+                }
                 GatewayRecoveryStatus.QUARANTINED -> "Gateway channel quarantined: " + recovery.reason
             }
         } finally {
