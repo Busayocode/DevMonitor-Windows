@@ -83,7 +83,10 @@ class HybridRemoteRunCoordinator(
                                 val checkedAt = cached?.optString("checked_at").orEmpty()
                                 val checkedInstant = runCatching { Instant.parse(checkedAt) }.getOrNull()
                                 // Never merge an older shared-cache row into this operation.
-                                if (cached != null && checkedInstant != null && !checkedInstant.isBefore(createdAt)) {
+                                val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
+                                if (cached != null && checkedInstant != null &&
+                                    !checkedInstant.isBefore(createdAt) && cacheBelongsToThisJob
+                                ) {
                                     val record = cached.toHybridQueryRecord(code, job.optInt("attempt_count", 1))
                                     newRecords[code] = record
                                     merged += code
