@@ -83,3 +83,16 @@ jobs:
           path: gateway-app/build/outputs/apk/debug/gateway-app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Package Gateway source ZIP
+        run: |
+          zip -r DevMonitor-Gateway-5.0-source.zip . \
+            -x ".git/*" ".gradle/*" "*/.gradle/*" "*/build/*"
+
+      - name: Upload Gateway source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-5.0-source
+          path: DevMonitor-Gateway-5.0-source.zip
+          if-no-files-found: error
+          retention-days: 14
