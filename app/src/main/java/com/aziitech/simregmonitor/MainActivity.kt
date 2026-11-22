@@ -8533,7 +8533,8 @@ class MainActivity : ComponentActivity() {
                             val gatewayId = worker.optString("gateway_id")
                             val workerName = worker.optString("display_name").ifBlank { "Gateway phone" }
                             val workerStatus = worker.optString("worker_status").ifBlank { "UNKNOWN" }
-                            val targets = hybridSelectedGatewayIds.filter { it != gatewayId }
+                            val canManageWorker = hybridGatewayOwnership[gatewayId] == true
+                            val targets = hybridSelectedGatewayIds.filter { it != gatewayId && hybridGatewayOwnership[it] == true }
                             var targetGatewayId by remember(gatewayId) {
                                 mutableStateOf(targets.firstOrNull().orEmpty())
                             }
@@ -8542,6 +8543,9 @@ class MainActivity : ComponentActivity() {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(workerName, fontWeight = FontWeight.Bold)
                                     Text("Status: $workerStatus", style = MaterialTheme.typography.bodySmall)
+                                    if (!canManageWorker) {
+                                        Text("Shared Gateway • managed by its owner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     Text(
                                         "Waiting ${worker.optInt("waiting_devices")} • Active ${worker.optInt("active_devices")} • Completed ${worker.optInt("completed_devices")}",
                                         style = MaterialTheme.typography.bodySmall,
@@ -8572,12 +8576,12 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
-                                            enabled = !hybridWorkerActionBusy && gatewayId.isNotBlank()
+                                            enabled = !hybridWorkerActionBusy && canManageWorker && gatewayId.isNotBlank()
                                         ) { Text("Stop new work") }
                                         Box {
                                             TextButton(
                                                 onClick = { targetMenuExpanded = true },
-                                                enabled = !hybridWorkerActionBusy && targets.isNotEmpty()
+                                                enabled = !hybridWorkerActionBusy && canManageWorker && targets.isNotEmpty()
                                             ) { Text("Move to another") }
                                             DropdownMenu(
                                                 expanded = targetMenuExpanded,
@@ -8616,7 +8620,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
-                                            enabled = !hybridWorkerActionBusy && gatewayId.isNotBlank() &&
+                                            enabled = !hybridWorkerActionBusy && canManageWorker && gatewayId.isNotBlank() &&
                                                 targetGatewayId.isNotBlank() && targets.isNotEmpty()
                                         ) { Text("Move unstarted") }
                                     }
