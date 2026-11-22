@@ -182,7 +182,7 @@ jobs:
             "Gateway-Worker" = "DevMonitor-Gateway-Worker-v*-SOURCE.zip"
             "Gateway-Controller" = "DevMonitor-Gateway-Controller-v*-SOURCE.zip"
             "Gateway-Edition" = "DevMonitor-Gateway-Edition-v*-SOURCE.zip"
-            "Windows-PC" = "DevMonitor-PC-v*-Source-*-SOURCE.zip"
+            "Windows-PC" = "DevMonitor-PC-v*.zip"
           }
           $deletedArchivePaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
           foreach ($variant in $variantPatterns.Keys) {
@@ -197,8 +197,8 @@ jobs:
               }
             }
           }
-          # Retain the original v353 baseline and legacy PC version ZIPs as
-          # historical recovery points; only commit-linked snapshots rotate.
+          # The protected Android v353 baseline is the sole ZIP exempt from
+          # rotation. All versioned PC source ZIPs share one 15-package stream.
           $oldManifest = @($oldManifest | Where-Object {
             (Test-Path -LiteralPath (Join-Path $root $_.path)) -and
             -not $deletedArchivePaths.Contains($_.path)
