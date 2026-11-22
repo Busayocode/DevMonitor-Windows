@@ -205,7 +205,7 @@ jobs:
           name: DevMonitor-Android-Source-ZIP-Input
           path: ${{ env.ZIP_FILE }}
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 3
 
       - name: Extract DevMonitor project
         shell: bash
@@ -300,7 +300,7 @@ jobs:
           name: DevMonitor-Android-SMS-Permission-Audit
           path: sms-permission-audit.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Preserve original Android source snapshot for review
         shell: bash
@@ -537,7 +537,7 @@ jobs:
           name: DevMonitor-An-v352-Glo-SIM-Auto-Source
           path: DevMonitor-An-v352-4.7.0-TARGET-GLO-SIM-AUTO-SOURCE.zip
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 3
 
       - name: Verify Android v353 cancellation cooldown source
         if: github.ref_name == 'sms-checker-cancel-cooldown-v353'
@@ -787,6 +787,7 @@ jobs:
           name: ${{ env.ARTIFACT_BASE }}
           path: ${{ env.FINAL_APK }}
           if-no-files-found: error
+          retention-days: 7
 
       - name: Publish directly downloadable Android APK
         uses: softprops/action-gh-release@v2
@@ -826,7 +827,7 @@ jobs:
           name: DevMonitor-Windows-Source-ZIP-Input
           path: ${{ needs.detect.outputs.windows_zip }}
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 3
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
@@ -934,7 +935,7 @@ jobs:
           name: DevMonitor-Windows-Installer
           path: ${{ env.PROJECT_DIR }}\installer\DevMonitor-Setup-*.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Publish directly downloadable Windows installer
         uses: softprops/action-gh-release@v2
@@ -952,5 +953,5 @@ jobs:
           name: DevMonitor-Windows-Portable
           path: ${{ env.PROJECT_DIR }}\publish\**
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
