@@ -326,18 +326,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        DevMonitorAnalytics.initialize(this)
-        handleExternalExcelIntent(intent)
-        // Initialize AdMob. Test App ID is used until the publisher replaces it with their own.
+
+        // Third-party SDK startup must never prevent the app shell from opening.
+        // Some devices do not have the Xiaomi billing service or fully available
+        // Google Play services; treat these integrations as optional at launch.
+        runCatching { DevMonitorAnalytics.initialize(this) }
+        runCatching { handleExternalExcelIntent(intent) }
+
         val isVerifiedAppOwner = runCatching {
             BroadcastReleaseManager(this).isCurrentUserBroadcastAdmin()
         }.getOrDefault(false)
+
         if (BuildConfig.MONETIZED_BUILD && !isVerifiedAppOwner) {
-            MobileAds.initialize(this)
-            DevMonitorInterstitialAd.preload(this)
-            DevMonitorRewardedAd.preload(this)
+            runCatching { MobileAds.initialize(this) }
+            runCatching { DevMonitorInterstitialAd.preload(this) }
+            runCatching { DevMonitorRewardedAd.preload(this) }
         }
-        billingManager.start()
+        runCatching { billingManager.start() }
+
         // Heavy operational work is user-initiated; do not schedule background monitoring.
         // Company reports are user-selected input only. There is no bundled historical
         // workbook and no automatic report import at startup.
