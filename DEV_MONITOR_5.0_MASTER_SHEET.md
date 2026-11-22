@@ -738,8 +738,8 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 
 - [x] Latest and history cache responses now include source job_id and attempt_id in addition to Gateway ID and timestamps.
 - [x] Full-app result merge checks exact job identity and a fresh checked_at timestamp before accepting a cached row.
-- [x] Added the same exact-job guard to the reusable Hybrid remote-run coordinator.
-- [ ] Latest Worker type-check/test/dry-run and Full/Gateway Android build/tests are running after these changes.
+- [x] The active SMS Checker run path and saved-batch recovery both require the cache row's job_id to match the exact batch job before merging.
+- [ ] Latest Worker type-check/test/dry-run and Full/Gateway Android build/tests must pass on the current integration head before this slice is marked validated.
 
 
 ## 50. Same-user Gateway throughput alignment — 22 Nov 2026
