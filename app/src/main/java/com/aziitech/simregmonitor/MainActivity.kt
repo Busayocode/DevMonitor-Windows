@@ -6748,6 +6748,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (hybridMode && hybridRemoteSummary.isNotBlank()) {
                                     Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                } else if (hybridMode && !hybridActiveBatchId.isNullOrBlank() && !running) {
+                                    Text("Saved Gateway operation ${hybridActiveBatchId!!.take(8)} is awaiting status reconciliation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (hybridMode && !hybridActiveBatchId.isNullOrBlank()) {
                                     DevMonitorOutlinedButton(
@@ -6775,7 +6777,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                         },
-                                        enabled = !hybridWorkerActionBusy && !running.not()
+                                        enabled = !hybridWorkerActionBusy
                                     ) { Text("Manage Gateway workers") }
                                 }
                             }
