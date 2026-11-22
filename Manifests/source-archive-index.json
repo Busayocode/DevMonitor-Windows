@@ -1,0 +1,62 @@
+[
+  {
+    "file": "DevMonitor-An-v353-4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-SOURCE.zip",
+    "path": "Android/DevMonitor-An-v353-4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-SOURCE.zip",
+    "platform": "Android Full",
+    "source_ref": "devmonitor-v353-source-baseline",
+    "source_commit": "1c8f7657218609990ca05f0a5af73dba12637b8b",
+    "sha256": "BAB5EBEBB99FE70BF607F40DAAAC3C7A4271CB70722B22E61D74F591777338B6",
+    "validation": "protected v353 source ZIP; baseline only",
+    "archived_utc": "2026-11-22T11:41:01.7379012Z"
+  },
+  {
+    "file": "DevMonitor-An-v354-Full-Hybrid-Project-54a9fe23456e-SOURCE.zip",
+    "path": "Android/DevMonitor-An-v354-Full-Hybrid-Project-54a9fe23456e-SOURCE.zip",
+    "platform": "Android Full",
+    "source_ref": "devmonitor-5.0-integration-work",
+    "source_commit": "54a9fe23456e8e4ee57ceab06355ada2de2f323d",
+    "sha256": "23AB8B6EC84AAE305FBA75F7D94B468714A3D4EB0EB51DD86FCFCC2E3A0D1DF5",
+    "validation": "source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required",
+    "archived_utc": "2026-11-22T11:41:01.7461678Z"
+  },
+  {
+    "file": "DevMonitor-An-v354-Full-Media-54a9fe23456e-SOURCE.zip",
+    "path": "Android/DevMonitor-An-v354-Full-Media-54a9fe23456e-SOURCE.zip",
+    "platform": "Android Full media",
+    "source_ref": "devmonitor-5.0-integration-work",
+    "source_commit": "54a9fe23456e8e4ee57ceab06355ada2de2f323d",
+    "sha256": "3A9E6FEFC55B89569C0E7346D220A9FB52A1BA8C79A3E46676ED0CA5C2B85954",
+    "validation": "companion media package for Full project ZIP",
+    "archived_utc": "2026-11-22T11:41:01.7495394Z"
+  },
+  {
+    "file": "DevMonitor-Gateway-Worker-v5.0-54a9fe23456e-SOURCE.zip",
+    "path": "Gateway/DevMonitor-Gateway-Worker-v5.0-54a9fe23456e-SOURCE.zip",
+    "platform": "Standalone Gateway worker",
+    "source_ref": "devmonitor-5.0-integration-work",
+    "source_commit": "54a9fe23456e8e4ee57ceab06355ada2de2f323d",
+    "sha256": "0CD15A3D1259C567866F88A60948271DA04BBC3A3AAE3FA34652C5A9EB8CCD34",
+    "validation": "source snapshot; worker runtime integration and live SMS round-trip still require validation",
+    "archived_utc": "2026-11-22T11:41:01.7505687Z"
+  },
+  {
+    "file": "DevMonitor-Gateway-Controller-v5.0-54a9fe23456e-SOURCE.zip",
+    "path": "Gateway/DevMonitor-Gateway-Controller-v5.0-54a9fe23456e-SOURCE.zip",
+    "platform": "Gateway controller",
+    "source_ref": "devmonitor-5.0-integration-work",
+    "source_commit": "54a9fe23456e8e4ee57ceab06355ada2de2f323d",
+    "sha256": "1930336E09D4A670F249F21929A298FA8BFEB539F95F52B9A0C6329B1DA66737",
+    "validation": "source snapshot; CI dry-run only, no deployment",
+    "archived_utc": "2026-11-22T11:41:01.7509634Z"
+  },
+  {
+    "file": "DevMonitor-PC-v340-4.7.0-TARGET-ANDROID-V340-PARITY-RECONCILIATION.zip",
+    "path": "PC/DevMonitor-PC-v340-4.7.0-TARGET-ANDROID-V340-PARITY-RECONCILIATION.zip",
+    "platform": "Windows PC",
+    "source_ref": "devmonitor-four-app-v353-work",
+    "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
+    "sha256": "B1198DB3FAAB3FB85A1A9A2A5B797F7FD6509CF16C7FD399BA41D446F50175F5",
+    "validation": "PC v340 source ZIP recovered; Gateway client integration not yet release-verified",
+    "archived_utc": "2026-11-22T11:41:01.7572540Z"
+  }
+]
