@@ -183,14 +183,14 @@ class GatewayForegroundService : Service() {
                         leaseTokens = leaseTokens
                     )
                     when {
-                        submitted > 0 -> "Submitted " + submitted + " verified 3030 result(s). No post-reply wait; SMS dispatch remains disabled."
+                        submitted > 0 -> recovery.cooldownUntil?.let { cooldownStatusText(it) + " Submitted " + submitted + " verified 3030 result(s); original replies remain correlated." } ?: "Submitted " + submitted + " verified 3030 result(s)."
                         intake.acceptedPendingController > 0 -> "Verified 3030 reply durably staged; guarded controller submission is pending."
                         intake.unassigned > 0 || intake.duplicates > 0 -> "3030 inbox reviewed: " + intake.unassigned + " unassigned, " + intake.duplicates + " duplicate."
-                        else -> "Recovered the exact active attempt and resumed 3030 reply intake. No resend."
+                        else -> recovery.cooldownUntil?.let { cooldownStatusText(it) + " Original reply intake remains active." } ?: "Recovered the exact active attempt and resumed 3030 reply intake. No resend."
                     }
                 }
-                GatewayRecoveryStatus.NO_ACTIVE_WORK -> "No active controller attempt. Automatic claim/send remains disabled."
-                GatewayRecoveryStatus.ELIGIBLE_LEASED_WORK -> "Controller lease found, but automatic claim/send remains disabled."
+                GatewayRecoveryStatus.NO_ACTIVE_WORK -> "No active controller attempt. No reply is assigned."
+                GatewayRecoveryStatus.ELIGIBLE_LEASED_WORK -> "Controller lease is persisted; guarded dispatch will proceed only if operator opt-in and readiness remain valid."
                 GatewayRecoveryStatus.WAITING_FOR_DRAIN_WINDOW -> "Waiting for the configured channel interval."
                 GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN -> cooldownStatusText(recovery.cooldownUntil)
                 GatewayRecoveryStatus.QUARANTINED -> "Gateway channel quarantined: " + recovery.reason
@@ -271,7 +271,7 @@ class GatewayForegroundService : Service() {
                 GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN ->
                     return cooldownStatusText(recovery.cooldownUntil)
                 GatewayRecoveryStatus.RESUME_WAITING_FOR_REPLY ->
-                    return "An existing 3030 query is waiting for its matching reply. No second SMS was sent."
+                    return recovery.cooldownUntil?.let { cooldownStatusText(it) + " Original reply intake remains active." } ?: "An existing 3030 query is waiting for its matching reply. No second SMS was sent."
                 GatewayRecoveryStatus.QUARANTINED ->
                     return "Gateway channel quarantined: " + recovery.reason
             }
