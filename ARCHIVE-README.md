@@ -38,4 +38,4 @@ The daily archive workflow keeps the newest **15 commit-linked source ZIP snapsh
 - Gateway Edition (when that variant is added)
 - Windows PC source
 
-The companion packages are retained in their own version streams. The protected Android v353 baseline ZIP and the historical PC intake ZIPs are exempt recovery points and are not automatically deleted. The SHA-256 manifest is carried forward for retained packages and pruned when a ZIP is removed. Retention applies only to source ZIPs in this archive branch; it does not delete app releases, source branches, or user files.
+The companion packages are retained in their own version streams. The protected Android v353 baseline ZIP is the sole retention exemption. All versioned PC source ZIPs, including the historical v340 intake ZIP, count toward the 15-package Windows PC limit. The SHA-256 manifest is carried forward for retained packages and pruned when a ZIP is removed. Retention applies only to source ZIPs in this archive branch; it does not delete app releases, source branches, or user files.
