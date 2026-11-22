@@ -50,6 +50,16 @@ class GatewayHybridApiClient(
     suspend fun listPersonalGateways(): JSONObject =
         request("GET", listOf("v1", "client", "gateways"))
 
+    /** Claims an existing community Gateway using its short-lived physical pairing code. */
+    suspend fun claimCommunityGateway(pairingCode: String): JSONObject {
+        require(pairingCode.matches(Regex("^[0-9]{8}$"))) { "Enter the 8-digit code shown on the Gateway phone." }
+        return request(
+            "POST",
+            listOf("v1", "client", "gateways", "claim"),
+            body = JSONObject().put("pairing_code", pairingCode)
+        )
+    }
+
     suspend fun listTenantGateways(tenantId: String): JSONObject {
         requireUuid(tenantId)
         return request("GET", listOf("v1", "client", "tenants", tenantId, "gateways"))
