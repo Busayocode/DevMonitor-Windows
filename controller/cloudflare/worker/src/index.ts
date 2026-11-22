@@ -202,7 +202,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const active=await first(db,"SELECT count(*) n FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=? AND a.gateway_id=? AND a.state IN('SENDING','AWAITING_REPLY','AMBIGUOUS')",bid,source);
    let cooldownUntil:string|null=null;
    if(action==="cancel"&&(active?.n||0)>0){
-    cooldownUntil=new Date(Date.now()+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
+    cooldownUntil=new Date(Date.parse(batchState.cancellation_requested_at)+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
     await extendGlobalDispatchCooldown(db,cooldownUntil);
    }
    await rebalance(db);
