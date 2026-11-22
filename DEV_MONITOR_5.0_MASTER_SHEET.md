@@ -654,3 +654,9 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Latest Cloudflare Worker type-check/test/build and Android compile/test are pending.
 - [ ] MainActivity Hybrid Mode selection, tenant setup UI, Gateway selection, remote batch launch/polling and merged local/remote results are still not wired. No remote jobs are submitted automatically.
 - [ ] Tenant onboarding endpoint is source-only until the Worker is deployed with the required D1 schema/migration; no live schema or deployment has been changed.
+
+
+### Validation update
+
+- [x] Cloudflare Worker type-check, test suite and Wrangler dry-run build passed in run `44997199080`; this did not deploy the Worker or apply D1 migrations.
+- [ ] Android Full/Gateway/Hybrid build and unit tests are still running in the same workflow.
