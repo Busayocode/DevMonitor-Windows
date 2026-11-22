@@ -90,6 +90,29 @@ class GatewayWorkerControllerClient(
         RegisteredGateway(gatewayId, root.toString())
     }
 
+    /** Enrol this phone as an account-free community gateway. The installation key is a
+     * high-entropy, device-local bootstrap secret used only for safe registration retries. */
+    suspend fun registerCommunityGateway(
+        displayName: String,
+        installationKey: String,
+        credentialStore: AndroidGatewayCredentialStore
+    ): RegisteredGateway = withContext(Dispatchers.IO) {
+        require(displayName.isNotBlank() && displayName.length <= 80)
+        require(installationKey.matches(Regex("^[0-9a-fA-F]{64}$")))
+        val response = postPublic(
+            "v1/community/gateways",
+            JSONObject().put("display_name", displayName.trim())
+                .put("installation_key", installationKey)
+        )
+        val gatewayId = response.getString("gateway_id").also(::requireUuid)
+        val gatewayToken = response.getString("gateway_token")
+        require(gatewayToken.matches(Regex("^[0-9a-fA-F]{64}$"))) {
+            "Controller returned an invalid Gateway credential"
+        }
+        credentialStore.save(gatewayId, gatewayToken, root.toString())
+        RegisteredGateway(gatewayId, root.toString())
+    }
+
     /** Report real phone readiness; do not claim SMS readiness until Android permissions/SIM checks exist. */
     suspend fun heartbeat(
         appVersion: String,
@@ -424,6 +447,22 @@ class GatewayWorkerControllerClient(
         val token = gatewayTokenProvider()
         if (token.isBlank()) throw IllegalStateException("Gateway credential is unavailable")
         postWithBearer(path, body, token, allowEmpty)
+    }
+
+    private fun postPublic(path: String, body: JSONObject): JSONObject {
+        val url = root.newBuilder().addPathSegments(path).build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        return http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IOException("Community enrolment returned HTTP ${response.code}: ${raw.take(240)}")
+            }
+            JSONObject(raw)
+        }
     }
 
     private fun postWithBearer(
