@@ -275,3 +275,5 @@ class GatewaySmsTransactionGate(
 }
 
 // CI validation branch: in-flight cancellation semantics are covered by GatewaySmsTransactionGateTest.
+
+// CI validation marker: preserve the SMS transaction after a user cancellation.
