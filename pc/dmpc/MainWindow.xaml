@@ -25,6 +25,7 @@
                 <StackPanel x:Name="NavPanel">
                     <Button Tag="Dashboard" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⌂  Dashboard"/>
                     <Button Tag="Sms" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▣  SMS Checker"/>
+                    <Button Tag="Gateway" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⇄  Gateway Workspace"/>
                     <Button Tag="Devices" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▤  My Devices"/>
                     <Button Tag="Report" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▥  Load Report"/>
                     <Button Tag="Monitor" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▦  Device Monitor"/>
