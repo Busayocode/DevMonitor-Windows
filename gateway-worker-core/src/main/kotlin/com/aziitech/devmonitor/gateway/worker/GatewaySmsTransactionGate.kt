@@ -114,10 +114,10 @@ class GatewaySmsTransactionGate(
         val tx = current.transaction ?: return false
         if (current.state != SmsChannelState.ACTIVE || tx.attemptId != attemptId) return false
         store.save(current.copy(
-            state = SmsChannelState.CANCELLATION_COOLDOWN,
-            cancellationCooldownUntil = now.plus(DEFAULT_CANCELLATION_COOLDOWN),
+            cancellationCooldownUntil = current.cancellationCooldownUntil?.let { maxOf(it, now.plus(DEFAULT_CANCELLATION_COOLDOWN)) }
+                ?: now.plus(DEFAULT_CANCELLATION_COOLDOWN),
             cancellationRequestedAt = now,
-            lastResolutionNote = "Cancellation after confirmed SMS submission; four-minute safety cooldown started. Replies during the cooldown remain unassigned."
+            lastResolutionNote = "Cancellation after confirmed SMS submission; the original reply remains correlated while the four-minute safety cooldown is retained."
         ))
         return true
     }
