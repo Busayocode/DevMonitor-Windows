@@ -87,6 +87,9 @@ class HybridRemoteDispatcher(
 
     private fun isReady(row: JSONObject): Boolean {
         if (row.optString("health_state") != "READY") return false
+        if (row.optString("quality_state", "HEALTHY") == "SUSPENDED") return false
+        val suspendedUntil = row.optString("suspended_until")
+        if (suspendedUntil.isNotBlank() && runCatching { Instant.parse(suspendedUntil).isAfter(Instant.now()) }.getOrDefault(false)) return false
         if (!row.optBoolean("sms_permission_ready") ||
             !row.optBoolean("telephony_ready") ||
             !row.optBoolean("network_ready") ||
