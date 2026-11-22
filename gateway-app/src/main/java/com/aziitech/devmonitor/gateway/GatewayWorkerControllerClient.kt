@@ -19,7 +19,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 
-data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)
+data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)\n\ndata class GatewayPairingDetails(val code: String, val expiresAt: String, val qrPayload: String)
 
 data class GatewayHeartbeatState(val gatewayId: String, val healthState: String)
 
@@ -111,6 +111,18 @@ class GatewayWorkerControllerClient(
         }
         credentialStore.save(gatewayId, gatewayToken, root.toString())
         RegisteredGateway(gatewayId, root.toString())
+    }
+
+    /** Create a five-minute, single-use code that proves physical access to this Gateway phone. */
+    suspend fun createClaimPairing(): GatewayPairingDetails {
+        val response = post("v1/gateway/claim-pairing", JSONObject())
+        val code = response.getString("pairing_code")
+        require(code.matches(Regex("^[0-9]{8}$"))) { "Controller returned an invalid pairing code" }
+        return GatewayPairingDetails(
+            code = code,
+            expiresAt = response.getString("expires_at"),
+            qrPayload = response.getString("qr_payload")
+        )
     }
 
     /** Report real phone readiness; do not claim SMS readiness until Android permissions/SIM checks exist. */
