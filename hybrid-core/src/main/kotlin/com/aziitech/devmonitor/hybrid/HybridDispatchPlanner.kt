@@ -6,7 +6,8 @@ enum class HybridDeviceState { UNSTARTED, IN_FLIGHT, COMPLETED, FAILED, CANCELLE
 data class HybridWorker(
     val id: String,
     val kind: HybridWorkerKind,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val averageReplyLatencyMs: Long? = null
 )
 
 data class HybridAssignment(
@@ -32,6 +33,7 @@ data class HybridProgress(
  * existing company/partner ordering when constructing the input list.
  */
 object HybridDispatchPlanner {
+    private const val DEFAULT_REPLY_LATENCY_MS = 120_000L
     fun initialPlan(deviceIds: List<String>, workers: List<HybridWorker>): List<HybridAssignment> {
         val devices = deviceIds.map(String::trim).filter(String::isNotEmpty).distinct()
         val eligible = workers.filter { it.enabled && it.id.isNotBlank() }
@@ -69,7 +71,7 @@ object HybridDispatchPlanner {
             worker.id to assignments.count {
                 it.workerId == worker.id &&
                     (it.state == HybridDeviceState.UNSTARTED || it.state == HybridDeviceState.IN_FLIGHT)
-            }
+            }.toLong()
         }.toMutableMap()
 
         return assignments.map { assignment ->
@@ -77,8 +79,12 @@ object HybridDispatchPlanner {
                 assignment.state != HybridDeviceState.UNSTARTED
             ) return@map assignment
 
-            val target = candidates.minByOrNull { load[it.id] ?: 0 } ?: return@map assignment
-            load[target.id] = (load[target.id] ?: 0) + 1
+            // Prefer the worker with the shortest estimated outstanding workload.
+            // Missing latency data uses the conservative 120-second profile.
+            val target = candidates.minByOrNull { worker ->
+                (load[worker.id] ?: 0L) * (worker.averageReplyLatencyMs?.coerceAtLeast(1L) ?: DEFAULT_REPLY_LATENCY_MS)
+            } ?: return@map assignment
+            load[target.id] = (load[target.id] ?: 0L) + 1L
             assignment.copy(workerId = target.id)
         }
     }
