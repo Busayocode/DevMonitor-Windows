@@ -8,8 +8,8 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 - Random 256-bit Gateway installation credentials; only SHA-256 digests are stored.
 - Tenant membership and active device-grant checks.
 - Idempotent client batch creation, per-device worker preferences, queue visibility and whole-operation cancellation.
-- Equal initial preference across up to ten paired personal Gateways, followed by pull-based adaptive work stealing: every idle eligible worker can claim unstarted work from the same requester turn.
-- Per-worker cancel/move controls. They exclude a worker from future claims or redirect unstarted jobs; already-sent SMS attempts remain bound to their original Gateway.
+- Equal initial preference across up to ten paired personal Gateways, followed by pull-based adaptive work stealing: an idle eligible worker can claim unstarted work from the same requester turn when the preferred worker is busy/unavailable or when its recent observed SMS reply latency is faster. HQ reply-arrival latency, not raw SMS send speed, is used as the execution signal.
+- Per-worker cancel/move controls at POST /v1/client/check-batches/{batch_id}/workers/{gateway_id}/cancel and POST /v1/client/check-batches/{batch_id}/workers/{gateway_id}/move. They exclude a worker from future claims or redirect unstarted jobs; already-sent SMS attempts remain bound to their original Gateway.
 - A server-authoritative requester-turn queue. One authenticated requester account is active at a time; the requester's multiple phones are workers for one turn, not separate queue users.
 - A separate 120-second inter-user quiet interval after the requester's last successful reply or terminal timeout. Standard reply timeout remains 120 seconds and Partner reply timeout remains 180 seconds; a full timeout is followed by the separate two-minute quiet interval.
 - Exact attempt/lease-token checks for send-start, SMS_SENT acknowledgement, result, cancellation, ambiguous outcome and definitive pre-send failure.
