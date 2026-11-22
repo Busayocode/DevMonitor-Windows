@@ -9,6 +9,7 @@ on:
       - 'gateway-app/**'
       - 'gateway-auth-android/**'
       - 'gateway-worker-core/**'
+      - 'hybrid-core/**'
       - 'controller/cloudflare/worker/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
@@ -37,7 +38,8 @@ jobs:
             :gateway-app:assembleDebug \
             :gateway-app:testDebugUnitTest \
             :gateway-auth-android:testDebugUnitTest \
-            :gateway-worker-core:test
+            :gateway-worker-core:test \\
+            :hybrid-core:test
       - name: Upload un-signed debug APKs
         uses: actions/upload-artifact@v4
         with:
