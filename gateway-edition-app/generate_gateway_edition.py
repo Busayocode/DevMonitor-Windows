@@ -188,7 +188,7 @@ main = main.replace(
 )
 main = main.replace("if (showSimMenu) {", "if (showSimMenu && !BuildConfig.GATEWAY_EDITION) {")
 main, partner_count = re.subn(
-    r'if \\(partnerActionMode == "SUMMARY"\\) \\{\\s*selectedTab = 1\\s*val sims = refreshSims\\(\\)\\s*if \\(sims.isEmpty\\(\\)\\) requestPhoneStatePermission\\(\\)\\s*pendingPartnerSummaryCodeAfterSim = resolved\\s*showSimMenu = true\\s*\\} else \\{',
+    r'if \(partnerActionMode == "SUMMARY"\) \{\s*selectedTab = 1\s*val sims = refreshSims\(\)\s*if \(sims.isEmpty\(\)\) requestPhoneStatePermission\(\)\s*pendingPartnerSummaryCodeAfterSim = resolved\s*showSimMenu = true\s*\} else \{',
     """if (partnerActionMode == "SUMMARY") {
                 selectedTab = 1
                 if (BuildConfig.GATEWAY_EDITION) {
