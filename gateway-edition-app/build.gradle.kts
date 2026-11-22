@@ -43,20 +43,20 @@ android {
         versionCode = 354
         versionName = "5.0.0-GATEWAY-EDITION-V354"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
-        buildConfigField("String", "FIREBASE_APP_ID", "\\"1:276884313547:android:6e3b35256b82b6d304d24e\\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\\"fieldpulse-b3eb3\\"")
-        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\\"fieldpulse-b3eb3.firebasestorage.app\\"")
-        buildConfigField("String", "ADMOB_APP_ID", "\\"ca-app-pub-4714577695045180~3822025586\\"")
-        buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\\"ca-app-pub-4714577695045180/2678615670\\"")
-        buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\\"ca-app-pub-4714577695045180/7739370665\\"")
-        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\\"ca-app-pub-4714577695045180/9511512135\\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:6e3b35256b82b6d304d24e\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"fieldpulse-b3eb3\"")
+        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"fieldpulse-b3eb3.firebasestorage.app\"")
+        buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-4714577695045180~3822025586\"")
+        buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/7739370665\"")
+        buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/9511512135\"")
         buildConfigField("Boolean", "MONETIZED_BUILD", "true")
-        buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\\"fieldpulse_remove_ads_monthly\\"")
-        buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\\"fieldpulse_remove_ads_yearly\\"")
-        buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\\"\\"")
-        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\\"1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI\\"")
-        buildConfigField("String", "DRIVE_REPORT_API_KEY", "\\"\\"")
+        buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"fieldpulse_remove_ads_monthly\"")
+        buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
+        buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
+        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI\"")
+        buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"\"")
         manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-4714577695045180~3822025586"
     }
     buildTypes {
