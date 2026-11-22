@@ -634,3 +634,12 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added the direct OkHttp dependency and kept the existing local SMS sender/listener unchanged.
 - [ ] CI validation for this client is pending.
 - [ ] The client is not yet invoked from MainActivity. Tenant selection/provisioning and authorized device grants remain a prerequisite; no remote batch is submitted automatically.
+
+
+## 42. Tenant/device discovery contract — 22 Nov 2026
+
+- [x] Added authenticated read-only `GET /v1/client/tenants`; it returns only tenants for which the Firebase-authenticated user has membership.
+- [x] Added authenticated read-only `GET /v1/client/tenants/{tenant_id}/devices`; it requires tenant membership and returns only active device grants.
+- [x] Added matching Full-app API client methods. No tenant or device grant is inferred from a local profile ID.
+- [ ] CI type-check/test/dry-run for these route changes is pending.
+- [ ] Tenant creation, membership provisioning and the initial authorized-device grant process are not yet exposed in the app. Existing controller batch submission remains blocked until a tenant and its explicit grants exist.
