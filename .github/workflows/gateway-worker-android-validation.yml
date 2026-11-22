@@ -47,6 +47,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          cmdline-tools-version: latest
 
       - name: Verify Firebase package configuration
         shell: bash
