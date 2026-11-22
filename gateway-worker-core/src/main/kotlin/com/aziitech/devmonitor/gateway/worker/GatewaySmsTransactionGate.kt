@@ -148,9 +148,13 @@ class GatewaySmsTransactionGate(
                 check(active != null && active.attemptId == attemptId && current.state == SmsChannelState.ACTIVE) {
                     "The original in-flight SMS transaction is not present; refusing to clear its safety state"
                 }
+                val deadline = cooldownUntil
+                    ?: throw IllegalStateException("Controller did not provide the shared cancellation safety deadline")
+                val effectiveDeadline = current.cancellationCooldownUntil?.let { maxOf(it, deadline) } ?: deadline
                 store.save(current.copy(
                     cancellationRequestedAt = current.cancellationRequestedAt ?: Instant.now(),
-                    lastResolutionNote = "Cancellation requested; original SMS reply window remains active. No local cooldown timer is started."
+                    cancellationCooldownUntil = effectiveDeadline,
+                    lastResolutionNote = "Cancellation requested after SMS submission; the original reply remains correlated and a shared four-minute safety cooldown is retained."
                 ))
             }
             "BLOCKED_QUARANTINED" -> quarantine(
@@ -189,9 +193,12 @@ class GatewaySmsTransactionGate(
                     store.save(current.copy(seenMessageFingerprints = seen))
                     InboundSmsDecision.Unassigned("Message did not produce a valid normalized 3030 result")
                 } else {
+                    val naturalDrainUntil = receivedAt.plus(postReplyQuietPeriod)
+                    val effectiveDrainUntil = current.cancellationCooldownUntil?.let { maxOf(naturalDrainUntil, it) }
+                        ?: naturalDrainUntil
                     store.save(current.copy(
                         state = SmsChannelState.DRAINING,
-                        drainUntil = receivedAt.plus(postReplyQuietPeriod),
+                        drainUntil = effectiveDrainUntil,
                         cancellationRequestedAt = null,
                         seenMessageFingerprints = seen
                     ))
@@ -199,8 +206,10 @@ class GatewaySmsTransactionGate(
                 }
             }
             SmsChannelState.DRAINING -> {
+                val naturalDrainUntil = receivedAt.plus(postReplyQuietPeriod)
+                val effectiveDrainUntil = listOfNotNull(current.drainUntil, current.cancellationCooldownUntil, naturalDrainUntil).maxOrNull()
                 store.save(current.copy(
-                    drainUntil = receivedAt.plus(postReplyQuietPeriod),
+                    drainUntil = effectiveDrainUntil,
                     seenMessageFingerprints = seen
                 ))
                 InboundSmsDecision.Unassigned("Message arrived during the post-reply drain window")
