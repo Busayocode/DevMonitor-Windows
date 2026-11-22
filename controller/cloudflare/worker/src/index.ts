@@ -323,6 +323,31 @@ async function handle(req:Request,env:Env):Promise<Response>{
    await rebalance(db);
    return response({gateway_id:gid,gateway_token:secret,community:true},201,origin);
   }
+  if(m==="POST"&&p==="/v1/gateway/claim-pairing"){
+   const g=await authGateway(req,env),owner=await first(db,"SELECT auth_subject FROM dm_users WHERE id=?",g.owner_user_id);
+   if(!owner?.auth_subject?.startsWith("community-gateway:"))throw new ApiError(409,"This Gateway is already claimed by an account");
+   if(g.revoked_at)throw new ApiError(404,"Gateway not found");
+   const n=now(),digits=new Uint32Array(1);crypto.getRandomValues(digits);
+   const code=String(digits[0]%100000000).padStart(8,"0"),expiresAt=new Date(Date.now()+5*60_000).toISOString();
+   await run(db,"UPDATE dm_gateway_pairing_codes SET used_at=? WHERE gateway_id=? AND used_at IS NULL",n,g.id);
+   await run(db,"INSERT INTO dm_gateway_pairing_codes(id,gateway_id,code_hash,expires_at,created_at) VALUES(?,?,?,?,?)",uid(),g.id,await digest(code),expiresAt,n);
+   return response({pairing_code:code,expires_at:expiresAt,qr_payload:"devmonitor-gateway-claim:"+code,gateway_id:g.id},201,origin);
+  }
+  if(m==="POST"&&p==="/v1/client/gateways/claim"){
+   const me=await authUser(req,env),b=await readBody(req);
+   if(!onlyKeys(b,["pairing_code"])||typeof b.pairing_code!=="string"||!/^[0-9]{8}$/.test(b.pairing_code))throw new ApiError(400,"Enter the 8-digit Gateway pairing code");
+   const n=now(),pair=await first(db,"SELECT id,gateway_id FROM dm_gateway_pairing_codes WHERE code_hash=? AND used_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1",await digest(b.pairing_code),n);
+   if(!pair)throw new ApiError(404,"Pairing code is invalid or expired. Generate a new code on the Gateway phone.");
+   const gateway=await first(db,"SELECT g.id,g.display_name,g.owner_user_id,u.auth_subject FROM dm_gateways g JOIN dm_users u ON u.id=g.owner_user_id WHERE g.id=? AND g.revoked_at IS NULL",pair.gateway_id);
+   if(!gateway||!gateway.auth_subject?.startsWith("community-gateway:"))throw new ApiError(409,"This Gateway is already claimed or unavailable");
+   const result=await db.batch([
+    db.prepare("UPDATE dm_gateway_pairing_codes SET used_at=? WHERE id=? AND used_at IS NULL AND expires_at>?").bind(n,pair.id,n),
+    db.prepare("UPDATE dm_gateways SET owner_user_id=?,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL").bind(me.id,n,gateway.id,gateway.owner_user_id)
+   ]);
+   if((result[0]?.meta?.changes||0)!==1||(result[1]?.meta?.changes||0)!==1)throw new ApiError(409,"This pairing code has already been used or the Gateway was claimed by another account");
+   await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,details,created_at) VALUES(?,?,?,?,?)",me.id,gateway.id,"COMMUNITY_GATEWAY_CLAIMED",JSON.stringify({claim_method:"one_time_pairing_code"}),n);
+   return response({gateway_id:gateway.id,display_name:gateway.display_name,claimed:true},200,origin);
+  }
   if(m==="GET"&&p==="/v1/client/gateways"){const me=await authUser(req,env);return response({gateways:await all(db,"SELECT g.id,g.display_name,g.health_state,g.accept_pool_jobs,g.app_version,g.sms_permission_ready,g.telephony_ready,g.network_ready,g.heartbeat_at,g.last_successful_3030_at,g.revoked_at,(SELECT avg((julianday(a.reply_received_at)-julianday(a.sms_sent_at))*86400.0) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.sms_sent_at IS NOT NULL AND a.reply_received_at IS NOT NULL AND a.reply_received_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')) average_reply_seconds,COALESCE(q.quality_state,'HEALTHY') quality_state,COALESCE(q.consecutive_valid,0) consecutive_valid,q.suspended_until FROM dm_gateways g LEFT JOIN dm_gateway_quality_state q ON q.gateway_id=g.id WHERE g.owner_user_id=? ORDER BY g.created_at",me.id)},200,origin)}
   if(m==="POST"&&p==="/v1/client/gateways"){const me=await authUser(req,env),b=await readBody(req);if(!onlyKeys(b,["display_name"])||!validText(b.display_name,80))throw new ApiError(400,"display_name required");const gid=uid(),secret=token(),n=now();await run(db,"INSERT INTO dm_gateways(id,owner_user_id,display_name,credential_hash,accept_pool_jobs,created_at,updated_at) VALUES(?,?,?,?,1,?,?)",gid,me.id,b.display_name.trim(),await digest(secret),n,n);await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,created_at) VALUES(?,?,?,?)",me.id,gid,"PERSONAL_GATEWAY_REGISTERED",n);return response({gateway_id:gid,gateway_token:secret},201,origin)}
   const pr=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)\/pool-participation$/i);if(pr&&m==="PATCH"){const me=await authUser(req,env),b=await readBody(req);if(!onlyKeys(b,["accept_pool_jobs"])||typeof b.accept_pool_jobs!=="boolean")throw new ApiError(400,"accept_pool_jobs must be boolean");const x=await run(db,"UPDATE dm_gateways SET accept_pool_jobs=?,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",+b.accept_pool_jobs,now(),pr[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,details,created_at) VALUES(?,?,?,?,?)",me.id,pr[1],b.accept_pool_jobs?"POOL_OPT_IN":"POOL_OPT_OUT",JSON.stringify({accept_pool_jobs:b.accept_pool_jobs}),now());await rebalance(db);return response({gateway_id:pr[1],accept_pool_jobs:b.accept_pool_jobs},200,origin)}
