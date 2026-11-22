@@ -8379,11 +8379,13 @@ class MainActivity : ComponentActivity() {
                                             hybridTenantName = created.optString("display_name", hybridTenantName)
                                             hybridTenantOptions = listOf(hybridTenantId to hybridTenantName)
                                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Workspace created. You are its owner. Next, explicitly grant the current device list."
                                         } else {
                                             hybridTenantId = existing.first
                                             hybridTenantName = existing.second
                                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Connected to your existing workspace."
                                         }
                                         val authorised = api.listAuthorizedDevices(hybridTenantId).optJSONArray("devices")
