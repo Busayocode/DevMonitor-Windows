@@ -149,7 +149,9 @@ class GatewaySmsTransactionGate(
             }
             "CANCEL_REQUESTED_IN_FLIGHT", "CANCELLED_AFTER_SEND" -> {
                 val active = current.transaction
-                check(active != null && active.attemptId == attemptId && current.state == SmsChannelState.ACTIVE) {
+                check(active != null && active.attemptId == attemptId &&
+                    current.state in setOf(SmsChannelState.ACTIVE, SmsChannelState.CANCELLATION_COOLDOWN)
+                ) {
                     "The original in-flight SMS transaction is not present; refusing to clear its safety state"
                 }
                 val deadline = cooldownUntil
