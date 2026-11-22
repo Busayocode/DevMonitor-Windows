@@ -982,7 +982,7 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - [x] Created separate Gateway Edition project and companion media ZIPs, tied to active source commit `4674c819b5e0124b707e2fdb9d1671120bf513ee`, with SHA-256 entries in the manifest.
 - [x] Created the updated PC v340 source snapshot including the Gateway controller workspace code.
 - [x] Exercised the 15-per-variant retention policy against an over-limit PC stream; the old PC v322 ZIP was removed from the archive candidate set and the archive commit completed.
-- [ ] A newer active-branch change replaced the Gateway Edition Python source generator with a portable Gradle Kotlin task. The next archive snapshot must capture that newer source commit before treating the archived Gateway Edition ZIP as the current buildable package.
+- [x] Archive run [#45026010346](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45026010346) completed successfully and refreshed the Gateway Edition project/media and PC source ZIPs from active commit `5138c51ecb581b461ca396026b6b0652a4e0b635`. The latest Gateway Edition package uses the portable Gradle Kotlin source task and does not require Python. Root-level duplicate PC ZIPs were removed from the archive; all PC ZIPs now live under `PC/`.
 
 ### Windows PC result/history completion — 22 Nov 2026
 - [x] Added explicit "Load completed results" UI. It retrieves each completed job's latest result and displays it only if the returned `job_id` exactly matches the job in the active batch; newer/delayed results are not attributed to the wrong batch.
