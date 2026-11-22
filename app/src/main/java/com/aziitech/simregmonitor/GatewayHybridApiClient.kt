@@ -54,6 +54,31 @@ class GatewayHybridApiClient(
     suspend fun listTenants(): JSONObject =
         request("GET", listOf("v1", "client", "tenants"))
 
+    /** Creates a private tenant owned by the currently authenticated Firebase user. */
+    suspend fun createTenant(displayName: String): JSONObject {
+        require(displayName.isNotBlank() && displayName.length <= 80)
+        return request(
+            "POST",
+            listOf("v1", "client", "tenants"),
+            body = JSONObject().put("display_name", displayName.trim())
+        )
+    }
+
+    /** Grants only the supplied device IDs; controller requires OWNER/ADMIN membership. */
+    suspend fun grantDevices(tenantId: String, deviceIds: List<String>): JSONObject {
+        requireUuid(tenantId)
+        require(deviceIds.isNotEmpty() && deviceIds.size <= 500)
+        require(deviceIds.all { it.isNotBlank() && it.length <= 128 })
+        require(deviceIds.distinct().size == deviceIds.size)
+        return request(
+            "POST",
+            listOf("v1", "client", "tenants", tenantId, "devices"),
+            body = JSONObject().put("devices", JSONArray().apply {
+                deviceIds.forEach { deviceId -> put(deviceId) }
+            })
+        )
+    }
+
     /** Lists only active device grants for a tenant the signed-in user belongs to. */
     suspend fun listAuthorizedDevices(tenantId: String): JSONObject {
         requireUuid(tenantId)
