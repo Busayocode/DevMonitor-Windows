@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
         var hybridRemoteSummary by remember { mutableStateOf("") }
         var hybridRemoteCompleted by remember { mutableIntStateOf(0) }
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
+        var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var showSmsDeviceManager by remember { mutableStateOf(false) }
         var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
@@ -6530,6 +6531,27 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         item {
+                            AuroraGlassCard(Modifier.fillMaxWidth(), if (hybridMode) AuroraEmerald else AuroraBlue) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)
+                                        Text(
+                                            if (hybridMode) "This run will split work between this phone and your selected Gateway phones."
+                                            else "The existing direct-SMS workflow remains the default.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
+                                        Text("Hybrid setup")
+                                    }
+                                }
+                                if (hybridMode && hybridRemoteSummary.isNotBlank()) {
+                                    Text(hybridRemoteSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                        item {
                             if (!running && cooldownRemainingMs > 0L) {
                                 val totalSeconds = (cooldownRemainingMs + 999L) / 1000L
                                 AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
@@ -7861,6 +7883,180 @@ class MainActivity : ComponentActivity() {
                 },
                 confirmButton = { TextButton(onClick = { renameSmsCheckerDevice(originalCode, smsDeviceEditValue) }, enabled = !running && smsDeviceEditValue.isNotBlank()) { Text("Save changes") } },
                 dismissButton = { TextButton(onClick = { smsDeviceEditTarget = null }) { Text("Cancel") } }
+            )
+        }
+
+        if (showHybridSetup) {
+            AlertDialog(
+                onDismissRequest = { if (!hybridSetupBusy) showHybridSetup = false },
+                title = { Text("DevMonitor Hybrid Mode") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Text("Local-only remains the default. Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch part of a run to Gateway phones.")
+                        TextField(
+                            value = hybridControllerUrl,
+                            onValueChange = { hybridControllerUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Cloudflare controller HTTPS URL") },
+                            placeholder = { Text("https://your-worker.workers.dev") },
+                            singleLine = true
+                        )
+                        TextField(
+                            value = hybridTenantName,
+                            onValueChange = { hybridTenantName = it.take(80) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Workspace name") },
+                            singleLine = true
+                        )
+                        Text("Workspace: " + if (hybridTenantId.isBlank()) "Not connected" else hybridTenantId, style = MaterialTheme.typography.bodySmall)
+                        DevMonitorOutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    hybridSetupBusy = true
+                                    try {
+                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                        store.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
+                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                        val tenants = api.listTenants().optJSONArray("tenants")
+                                        val existing = (0 until (tenants?.length() ?: 0))
+                                            .mapNotNull { tenants?.optJSONObject(it) }
+                                            .firstOrNull { it.optString("tenant_id") == hybridTenantId }
+                                        if (existing == null) {
+                                            val created = api.createTenant(hybridTenantName.trim().ifBlank { "DevMonitor Hybrid" })
+                                            hybridTenantId = created.getString("tenant_id")
+                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            hybridSetupMessage = "Workspace created. You are its owner. Next, explicitly grant the current device list."
+                                        } else {
+                                            hybridTenantName = existing.optString("display_name", hybridTenantName)
+                                            hybridSetupMessage = "Connected to your existing workspace."
+                                        }
+                                        val authorised = api.listAuthorizedDevices(hybridTenantId).optJSONArray("devices")
+                                        val granted = buildSet {
+                                            for (i in 0 until (authorised?.length() ?: 0)) {
+                                                authorised?.optJSONObject(i)?.optString("canonical_device_id")
+                                                    ?.takeIf(String::isNotBlank)?.let(::add)
+                                            }
+                                        }
+                                        hybridDevicesGranted = codes.isNotEmpty() && codes.all { canonicalDeviceCode(it) in granted }
+                                    } catch (failure: Exception) {
+                                        hybridSetupMessage = "Connection failed: " + (failure.message ?: "Unknown controller error")
+                                    } finally {
+                                        hybridSetupBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) && hybridTenantName.isNotBlank()
+                        ) { Text(if (hybridTenantId.isBlank()) "Connect and create workspace" else "Connect / verify workspace") }
+                        DevMonitorOutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    hybridSetupBusy = true
+                                    try {
+                                        if (hybridTenantId.isBlank()) throw IllegalStateException("Connect and create a workspace first.")
+                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                        val deviceIds = codes.map(::canonicalDeviceCode).filter(String::isNotBlank).distinct()
+                                        if (deviceIds.isEmpty()) throw IllegalStateException("There are no devices in the current SMS Checker list.")
+                                        val grant = api.grantDevices(hybridTenantId, deviceIds)
+                                        hybridDevicesGranted = grant.optInt("granted_devices") == deviceIds.size
+                                        hybridSetupMessage = "Authorised $deviceIds.size device IDs for this workspace."
+                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                    } catch (failure: Exception) {
+                                        hybridSetupMessage = "Device authorisation failed: " + (failure.message ?: "Unknown controller error")
+                                    } finally {
+                                        hybridSetupBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hybridSetupBusy && hybridTenantId.isNotBlank() && codes.isNotEmpty()
+                        ) { Text("Grant current SMS Checker device list") }
+                        DevMonitorOutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    hybridSetupBusy = true
+                                    try {
+                                        val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                        val gateways = api.listPersonalGateways().optJSONArray("gateways")
+                                        hybridGatewayOptions = buildList {
+                                            for (i in 0 until (gateways?.length() ?: 0)) {
+                                                val row = gateways?.optJSONObject(i) ?: continue
+                                                if (!row.isNull("revoked_at") && row.has("revoked_at")) continue
+                                                val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
+                                                val label = row.optString("display_name", "Gateway phone") + " • " +
+                                                    row.optString("health_state", "UNKNOWN")
+                                                add(id to label)
+                                            }
+                                        }
+                                        hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No registered Gateway phones were found for this account." else "Select the Gateway phones allowed to receive this work."
+                                        val saved = store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)
+                                        hybridSelectedGatewayIds.clear()
+                                        hybridSelectedGatewayIds.addAll(saved.filter { id -> hybridGatewayOptions.any { it.first == id } })
+                                    } catch (failure: Exception) {
+                                        hybridSetupMessage = "Gateway discovery failed: " + (failure.message ?: "Unknown controller error")
+                                    } finally {
+                                        hybridSetupBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hybridSetupBusy && hybridTenantId.isNotBlank()
+                        ) { Text("Refresh my Gateway phones") }
+                        if (hybridGatewayOptions.isNotEmpty()) {
+                            Text("Select Gateway workers", fontWeight = FontWeight.Bold)
+                            hybridGatewayOptions.forEach { (id, label) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = id in hybridSelectedGatewayIds,
+                                        onCheckedChange = { checked ->
+                                            if (checked) {
+                                                if (hybridSelectedGatewayIds.size < 10) hybridSelectedGatewayIds.add(id)
+                                            } else hybridSelectedGatewayIds.remove(id)
+                                        }
+                                    )
+                                    Text(label, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        Text(
+                            if (hybridDevicesGranted) "Current device list is authorised." else "Current device list has not yet been verified as authorised.",
+                            color = if (hybridDevicesGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (hybridSetupMessage.isNotBlank()) {
+                            Text(hybridSetupMessage, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            hybridMode = true
+                            store.setSetting("gateway_hybrid_enabled", "true")
+                            store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                            store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
+                            showHybridSetup = false
+                            message = "Hybrid Mode enabled. New runs will use local and selected Gateway workers."
+                        },
+                        enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) &&
+                            hybridTenantId.isNotBlank() && hybridDevicesGranted && hybridSelectedGatewayIds.isNotEmpty()
+                    ) { Text("Enable Hybrid Mode") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            hybridMode = false
+                            store.setSetting("gateway_hybrid_enabled", "false")
+                            showHybridSetup = false
+                            message = "Local-only mode selected. Existing direct-SMS behaviour is unchanged."
+                        }) { Text("Use Local Only") }
+                        TextButton(onClick = { if (!hybridSetupBusy) showHybridSetup = false }) { Text("Close") }
+                    }
+                }
             )
         }
 
