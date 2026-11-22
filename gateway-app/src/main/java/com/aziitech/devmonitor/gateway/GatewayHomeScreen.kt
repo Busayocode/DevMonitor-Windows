@@ -378,7 +378,7 @@ private fun GatewayOverviewContent(
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
             Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             AuroraStatusPill(if (gatewayId != null) "GATEWAY REGISTERED" else "ENROLLMENT REQUIRED", if (gatewayId != null) AuroraEmerald else AuroraCyan)
-            Text("Gateway ID: \${gatewayId ?: "Not assigned"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Gateway ID: ${gatewayId ?: "Not assigned"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
