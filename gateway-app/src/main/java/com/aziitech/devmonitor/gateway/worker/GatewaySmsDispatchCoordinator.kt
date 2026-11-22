@@ -112,6 +112,51 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             )
         }
 
+        // Revalidate the exact controller attempt immediately before Android submission.
+        // A Full-app batch cancellation must win over a still-running local dispatch.
+        val latestControllerAttempt = runCatching {
+            controller.fetchActiveAttempt(leaseTokens)
+        }.getOrElse { failure ->
+            safelyMarkAmbiguous(
+                work,
+                "Could not revalidate controller authorization immediately before SMS submission: ${failure.javaClass.simpleName}",
+                controller, ledger, leaseTokens, gate
+            )
+            return GatewayCoordinatedDispatch.NotSent(
+                "Controller authorization could not be revalidated. No Android SMS call was made."
+            )
+        }
+        if (latestControllerAttempt == null ||
+            latestControllerAttempt.jobId != work.jobId ||
+            latestControllerAttempt.attemptId != work.attemptId ||
+            latestControllerAttempt.state != "SENDING" ||
+            !latestControllerAttempt.localLeaseTokenAvailable
+        ) {
+            safelyMarkAmbiguous(
+                work,
+                "Controller no longer reports the exact persisted SENDING attempt immediately before SMS submission.",
+                controller, ledger, leaseTokens, gate
+            )
+            return GatewayCoordinatedDispatch.NotSent(
+                "The exact controller SENDING authorization is no longer valid. No Android SMS call was made."
+            )
+        }
+        if (latestControllerAttempt.batchCancellationRequested) {
+            val cancellation = runCatching {
+                controller.cancelAttempt(
+                    jobId = work.jobId,
+                    attemptId = work.attemptId,
+                    reason = "Parent Hybrid batch was cancelled before Android SMS submission",
+                    ledger = ledger,
+                    leaseTokens = leaseTokens,
+                    transactionGate = gate
+                )
+            }.getOrNull()
+            return GatewayCoordinatedDispatch.NotSent(
+                "Parent batch cancellation blocked SMS submission. Outcome: ${cancellation?.outcome ?: "reconciliation required"}."
+            )
+        }
+
         val dispatchResult = runCatching {
             sender.sendQuery(
                 selectedSubscriptionId = selectedSubscriptionId,
