@@ -51,3 +51,5 @@ export function nextQualityState(
   }
   return { state: current, consecutiveValid: 0 };
 }
+
+// CI validation branch: exercise the adaptive Gateway policy in the worker workflow.
