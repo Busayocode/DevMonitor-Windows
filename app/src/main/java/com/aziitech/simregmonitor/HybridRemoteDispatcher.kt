@@ -45,7 +45,7 @@ class HybridRemoteDispatcher(
                         HybridWorker(
                             id = id,
                             kind = HybridWorkerKind.GATEWAY,
-                            averageReplyLatencyMs = row.optDouble("average_reply_latency_ms")
+                            averageReplyLatencyMs = row.optDouble("average_reply_seconds")
                                 .takeIf { it.isFinite() && it > 0.0 }
                                 ?.times(1000.0)?.toLong()
                         )
