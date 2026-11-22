@@ -67,7 +67,7 @@ class SqliteSmsChannelStateStoreTest {
         assertEquals(SmsChannelState.ACTIVE, restoredGate.state(now.plusSeconds(90)))
         assertEquals("attempt-cancel", store!!.load().transaction?.attemptId)
         assertEquals(now, store!!.load().cancellationRequestedAt)
-        assertEquals(null, store!!.load().cancellationCooldownUntil)
+        assertEquals(now.plus(Duration.ofMinutes(4)), store!!.load().cancellationCooldownUntil)
     }
 
     @Test
