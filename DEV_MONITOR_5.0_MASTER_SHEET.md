@@ -967,7 +967,7 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - [x] Added strict remote-only dispatch to `HybridRemoteDispatcher`; Full retains its existing local+optional-Gateway behavior because `remoteOnly` defaults to false. Gateway Edition cannot fall back to this phone's SIM if no worker is eligible.
 - [x] The generated Gateway Edition source excludes the native SMS receiver/delivery-tracker files, strips the SmsManager sender methods and SMS permission prompts, and substitutes an empty inbox adapter. The module manifest omits SEND_SMS, RECEIVE_SMS, READ_SMS and READ_PHONE_STATE.
 - [x] CI source generation checks reject native SMS sender/receiver references. The release workflow now builds the APK and performs manifest/DEX checks for SMS permissions and APIs.
-- [ ] Release APK and DEX/manifest verification are pending in [run #45023732003](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45023732003).
+- [ ] Latest Android validation is [run #45025161628](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025161628): Full/Gateway/worker unit-test stage passed; signed three-APK release build and final signature/manifest/DEX verification are still running.
 - [ ] Firebase must register the new Android package and release SHA-1 before Google sign-in can be accepted. See [Gateway Edition Firebase registration](docs/GATEWAY-EDITION-FIREBASE-REGISTRATION.md). The current Firebase app ID in the new module is explicitly temporary and copied from Full for CI compilation only; replace it with the new app ID after registration.
 - [ ] Physical Android sign-in, worker discovery, device grants, remote-only check, cancellation/cooldown, results/history and no-SMS runtime acceptance remain required.
 
