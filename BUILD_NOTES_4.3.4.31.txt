@@ -1,0 +1,10 @@
+DevMonitor 4.3.4.31
+
+Changes:
+- Import path no longer builds/replaces the historical Device Monitor bridge during report import.
+- Import is limited to workbook parsing, normalization, and persistence in the Loaded Reports database.
+- Continuous Loaded Reports database reads are moved to Dispatchers.IO so multi-month data loading does not block the Compose main thread.
+- Stored report/inventory reads are also moved to Dispatchers.IO.
+- Added timing logs for continuous/stored report loading.
+- Payment/incentive analytics remain deferred until the user explicitly opens the payment view.
+- This revision does not yet add the dashboard-to-loaded-report waiting screen; that is the next UI step after performance stabilization.

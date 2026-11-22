@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isStaff() {
+      return signedIn()
+        && request.auth.token.phone_number != null
+        && request.auth.token.phone_number.matches('\\+234805557[0-9]{4}');
+    }
+
+    match /app_config/devmonitor_version {
+    allow read: if true;
+    allow write: if isStaff();
+  }
+
+  match /app_config/devmonitor_broadcast {
+    allow read: if true;
+    allow write: if isStaff();
+  }
+
+
+  // Broadcast delivery is public-read; only the configured administrator UID may write.
+  // Administrator UID must match BroadcastReleaseManager.ADMIN_FIREBASE_UID in the Android source.
+  match /devmonitor_version/devmonitor_broadcast {
+    allow read: if true;
+    allow create, update, delete: if request.auth != null
+      && request.auth.uid == "ybRtiiwBqCgkoYRSKV1UuziNjgh1";
+  }
+
+  match /app_releases/{releaseId} {
+    allow read: if true;
+    allow create, update, delete: if isStaff();
+  }
+
+  }
+}
