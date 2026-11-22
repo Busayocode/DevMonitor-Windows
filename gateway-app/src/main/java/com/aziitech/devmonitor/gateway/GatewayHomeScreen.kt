@@ -701,9 +701,9 @@ private fun GatewayAccountContent(
         }
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
-        Text("Legacy personal registration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Community gateway enrolment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "This creates a new account-owned Gateway using the current controller API. It is retained for compatibility; it does not yet claim an existing community gateway.",
+            "Register this phone directly into the shared community pool. No DevMonitor sign-in or personal Google account is required. You can optionally sign in later to claim this Gateway; claiming must preserve its Gateway ID.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
@@ -726,8 +726,8 @@ private fun GatewayAccountContent(
         DevMonitorButton(
             onClick = onRegisterGateway,
             modifier = Modifier.fillMaxWidth(),
-            enabled = signedIn && gatewayId == null && controllerUrl.isNotBlank() && gatewayDisplayName.isNotBlank() && !busy
-        ) { Text("Register personal Gateway") }
+            enabled = gatewayId == null && controllerUrl.startsWith("https://", ignoreCase = true) && gatewayDisplayName.isNotBlank() && !busy
+        ) { Text("Register community Gateway") }
         DevMonitorOutlinedButton(
             onClick = onTestController,
             modifier = Modifier.fillMaxWidth(),
