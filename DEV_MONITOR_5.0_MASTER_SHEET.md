@@ -823,3 +823,11 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Gateway durable state keeps the old transaction correlated while the four-minute deadline drains; the service continues listening and shows the Cooldown countdown.
 - [x] Added pure Worker policy tests for the two-minute requester interval, four-minute cancellation interval and preservation of the longer existing deadline.
 - [ ] Full integration CI after the latest edits is still awaiting a confirmed result.
+
+
+## 51. Gateway quality-aware Hybrid selection — 22 Nov 2026
+
+- [x] Full-app Gateway discovery now reads controller quality state and suspension deadline.
+- [x] Hybrid dispatch excludes suspended Gateways and any Gateway whose suspension deadline is still in the future, in addition to health, heartbeat, SMS permission, selected SIM and network checks.
+- [x] The Hybrid setup list displays both operational health and reliability quality state before the operator selects workers.
+- [ ] Confirm through the full integration CI run that the updated Android selection logic and Worker changes compile and pass tests.
