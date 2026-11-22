@@ -39,27 +39,41 @@ async function refreshBatch(db:D1Database,b:string){
 }
 async function advanceRequesterTurn(db:D1Database){
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
- let state=await first(db,"SELECT active_user_id,last_user_id,quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+ let state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const n=now();
  if(state?.active_user_id){
-  const remaining=await first(db,"SELECT count(*) n FROM dm_check_jobs WHERE requested_by_user_id=? AND state IN('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY')",state.active_user_id);
-  if((remaining?.n||0)>0)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null};
-  const minimumUntil=new Date(Date.now()+INTER_USER_COOLDOWN_MS).toISOString();
-  const until=laterIsoDeadline(state?.quiet_until,minimumUntil);
-  await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=NULL,last_user_id=?,quiet_until=?,updated_at=? WHERE singleton_id=1 AND active_user_id=?",state.active_user_id,until,n,state.active_user_id);
-  state=await first(db,"SELECT active_user_id,last_user_id,quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1");
-  if(state?.active_user_id)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null};
-  return {state:"INTER_USER_COOLDOWN",active_user_id:null,quiet_until:state?.quiet_until||until};
+  if(state.priority_user_id&&state.active_user_id!==state.priority_user_id){
+   const inflight=await first(db,"SELECT count(*) n FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.requested_by_user_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')",state.active_user_id);
+   if((inflight?.n||0)>0)return {state:"PREEMPT_DRAIN",active_user_id:state.active_user_id,quiet_until:null,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id};
+   const until=laterIsoDeadline(state?.quiet_until,new Date(Date.now()+INTER_USER_COOLDOWN_MS).toISOString());
+   await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=NULL,last_user_id=?,quiet_until=?,updated_at=? WHERE singleton_id=1 AND active_user_id=?",state.active_user_id,until,n,state.active_user_id);
+   state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+  }else{
+   const remaining=await first(db,"SELECT count(*) n FROM dm_check_jobs WHERE requested_by_user_id=? AND state IN('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY')",state.active_user_id);
+   if((remaining?.n||0)>0)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id};
+   const until=laterIsoDeadline(state?.quiet_until,new Date(Date.now()+INTER_USER_COOLDOWN_MS).toISOString());
+   await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=NULL,last_user_id=?,quiet_until=?,priority_user_id=CASE WHEN priority_user_id=? THEN NULL ELSE priority_user_id END,priority_gateway_id=CASE WHEN priority_user_id=? THEN NULL ELSE priority_gateway_id END,updated_at=? WHERE singleton_id=1 AND active_user_id=?",state.active_user_id,until,state.active_user_id,state.active_user_id,n,state.active_user_id);
+   state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+  }
  }
+ if(state?.active_user_id)return {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id};
  if(state?.quiet_until&&Date.parse(state.quiet_until)>Date.now())
-  return {state:"INTER_USER_COOLDOWN",active_user_id:null,quiet_until:state.quiet_until};
+  return {state:"INTER_USER_COOLDOWN",active_user_id:null,quiet_until:state.quiet_until,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id};
+ if(state?.priority_user_id){
+  const priorityPending=await first(db,"SELECT count(*) n FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL",state.priority_user_id);
+  if((priorityPending?.n||0)>0){
+   await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=?,turn_started_at=?,quiet_until=NULL,updated_at=? WHERE singleton_id=1 AND active_user_id IS NULL AND (quiet_until IS NULL OR quiet_until<=?)",state.priority_user_id,n,n,n);
+   return {state:"ACTIVE",active_user_id:state.priority_user_id,quiet_until:null,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id};
+  }
+  await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1",n);
+ }
  const candidate=await first(db,"SELECT j.requested_by_user_id FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL AND EXISTS(SELECT 1 FROM dm_gateways g WHERE g.revoked_at IS NULL AND g.health_state='READY' AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND g.sms_permission_ready=1 AND g.telephony_ready=1 AND g.network_ready=1 AND 1=1 AND NOT EXISTS(SELECT 1 FROM dm_gateway_quality_state q WHERE q.gateway_id=g.id AND q.quality_state='SUSPENDED' AND (q.suspended_until IS NULL OR q.suspended_until>?)) AND NOT EXISTS(SELECT 1 FROM dm_batch_gateway_exclusions ex WHERE ex.batch_id=j.batch_id AND ex.gateway_id=g.id)) ORDER BY b.created_at,j.enqueued_at LIMIT 1",n);
- if(!candidate)return {state:"IDLE",active_user_id:null,quiet_until:null};
+ if(!candidate)return {state:"IDLE",active_user_id:null,quiet_until:null,priority_user_id:null,priority_gateway_id:null};
  await run(db,"UPDATE dm_gateway_dispatch_state SET active_user_id=?,turn_started_at=?,quiet_until=NULL,updated_at=? WHERE singleton_id=1 AND active_user_id IS NULL AND (quiet_until IS NULL OR quiet_until<=?)",candidate.requested_by_user_id,n,n,n);
- state=await first(db,"SELECT active_user_id,last_user_id,quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+ state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  return state?.active_user_id
-  ? {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null}
-  : {state:state?.quiet_until&&Date.parse(state.quiet_until)>Date.now()?"INTER_USER_COOLDOWN":"IDLE",active_user_id:null,quiet_until:state?.quiet_until||null};
+  ? {state:"ACTIVE",active_user_id:state.active_user_id,quiet_until:null,priority_user_id:state.priority_user_id,priority_gateway_id:state.priority_gateway_id}
+  : {state:state?.quiet_until&&Date.parse(state.quiet_until)>Date.now()?"INTER_USER_COOLDOWN":"IDLE",active_user_id:null,quiet_until:state?.quiet_until||null,priority_user_id:state?.priority_user_id||null,priority_gateway_id:state?.priority_gateway_id||null};
 }
 async function gatewayQualityReady(db:D1Database,gatewayId:string){
  const n=now();
@@ -93,9 +107,9 @@ async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:stri
 }
 async function dispatchSnapshot(db:D1Database){
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
- const state=await first(db,"SELECT active_user_id,last_user_id,quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+ const state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const remaining=state?.quiet_until?Math.max(0,Math.ceil((Date.parse(state.quiet_until)-Date.now())/1000)):0;
- return {state:state?.active_user_id?"ACTIVE":remaining>0?"INTER_USER_COOLDOWN":"IDLE",active_requester_id:state?.active_user_id||null,quiet_until:state?.quiet_until||null,retry_after_seconds:remaining};
+ return {state:state?.active_user_id?"ACTIVE":state?.priority_user_id?"PREEMPT_DRAIN":remaining>0?"INTER_USER_COOLDOWN":"IDLE",active_requester_id:state?.active_user_id||null,priority_requester_id:state?.priority_user_id||null,priority_gateway_id:state?.priority_gateway_id||null,quiet_until:state?.quiet_until||null,retry_after_seconds:remaining};
 }
 
 async function rebalance(db:D1Database){
@@ -125,10 +139,33 @@ async function claim(db:D1Database,gid:string){
  const g=await first(db,"SELECT * FROM dm_gateways WHERE id=? AND revoked_at IS NULL",gid);
  if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.telephony_ready||!g.network_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
  if(!await gatewayQualityReady(db,gid))return null;
- if(await first(db,"SELECT id FROM dm_job_attempts WHERE gateway_id=? AND state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",gid))return null;
+ // A claimed Gateway signals owner priority as soon as the owner has queued work.
+ const ownerPending=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",g.owner_user_id);
+ if(ownerPending){
+  await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=?,priority_gateway_id=?,updated_at=? WHERE singleton_id=1",g.owner_user_id,gid,now());
+ }
+ // Do not dispatch more community work once owner priority is raised. An unsent lease is safe to return;
+ // a sent/uncertain SMS is never cancelled and must settle before the owner turn can begin.
+ const activeAttempt=await first(db,"SELECT a.id,a.job_id,a.state,a.send_started_at,a.sms_sent_at,j.batch_id,j.requested_by_user_id FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",gid);
+ if(activeAttempt){
+  if(ownerPending&&activeAttempt.requested_by_user_id!==g.owner_user_id&&activeAttempt.state==="LEASED"&&!activeAttempt.send_started_at&&!activeAttempt.sms_sent_at){
+   const n=now();
+   await db.batch([
+    db.prepare("UPDATE dm_job_attempts SET state='REJECTED',completed_at=?,failure_code='OWNER_PRIORITY_YIELD_BEFORE_SEND' WHERE id=? AND state='LEASED' AND send_started_at IS NULL AND sms_sent_at IS NULL").bind(n,activeAttempt.id),
+    db.prepare("UPDATE dm_check_jobs SET state='RETRY_PENDING',active_attempt_id=NULL,updated_at=? WHERE id=? AND active_attempt_id=? AND state='LEASED'").bind(n,activeAttempt.job_id,activeAttempt.id)
+   ]);
+   await refreshBatch(db,activeAttempt.batch_id);
+  }else return null;
+ }
  const turn=await advanceRequesterTurn(db);
  if(turn.state!=="ACTIVE"||!turn.active_user_id)return null;
+ if(turn.priority_user_id&&turn.active_user_id===turn.priority_user_id&&turn.priority_gateway_id!==gid)return null;
  const activeUser=turn.active_user_id;
+ if(turn.priority_user_id===g.owner_user_id&&turn.priority_gateway_id===gid){
+  // Return every unfinished community batch assigned to this Gateway; original creation/enqueue
+  // timestamps are retained so the community queue can resume in its prior FIFO position.
+  await run(db,"UPDATE dm_check_batches SET assigned_gateway_id=NULL,assignment_updated_at=?,updated_at=? WHERE assigned_gateway_id=? AND requested_by_user_id<>? AND cancellation_requested_at IS NULL AND EXISTS(SELECT 1 FROM dm_check_jobs j WHERE j.batch_id=dm_check_batches.id AND j.state IN('QUEUED','RETRY_PENDING')) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=dm_check_batches.id AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))",now(),now(),gid,g.owner_user_id);
+ }
  const job=await first(db,"SELECT j.id FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id JOIN dm_gateways g ON g.id=? WHERE b.cancellation_requested_at IS NULL AND j.state IN ('QUEUED','RETRY_PENDING') AND (j.last_failed_gateway_id IS NULL OR j.last_failed_gateway_id<>?) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts failed WHERE failed.job_id=j.id AND failed.gateway_id=? AND failed.failure_code='UNUSABLE_RESULT') AND NOT EXISTS(SELECT 1 FROM dm_batch_gateway_exclusions ex WHERE ex.batch_id=j.batch_id AND ex.gateway_id=?) AND 1=1 AND (j.preferred_gateway_id IS NULL OR j.preferred_gateway_id=? OR NOT EXISTS(SELECT 1 FROM dm_gateways pg WHERE pg.id=j.preferred_gateway_id AND pg.revoked_at IS NULL AND pg.health_state='READY' AND pg.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND NOT EXISTS(SELECT 1 FROM dm_gateway_quality_state pq WHERE pq.gateway_id=pg.id AND pq.quality_state='SUSPENDED' AND (pq.suspended_until IS NULL OR pq.suspended_until>strftime('%Y-%m-%dT%H:%M:%fZ','now'))) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts pa WHERE pa.gateway_id=pg.id AND pa.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')) AND COALESCE((SELECT AVG((julianday(ca.reply_received_at)-julianday(ca.sms_sent_at))*86400.0) FROM (SELECT reply_received_at,sms_sent_at FROM dm_job_attempts WHERE gateway_id=g.id AND state='COMPLETED' AND reply_received_at IS NOT NULL AND sms_sent_at IS NOT NULL ORDER BY reply_received_at DESC LIMIT 10) ca),999999)>=COALESCE((SELECT AVG((julianday(pa.reply_received_at)-julianday(pa.sms_sent_at))*86400.0) FROM (SELECT reply_received_at,sms_sent_at FROM dm_job_attempts WHERE gateway_id=pg.id AND state='COMPLETED' AND reply_received_at IS NOT NULL AND sms_sent_at IS NOT NULL ORDER BY reply_received_at DESC LIMIT 10) pa),999999))) AND EXISTS(SELECT 1 FROM dm_tenant_device_access da WHERE da.tenant_id=j.tenant_id AND da.canonical_device_id=j.canonical_device_id AND da.access_state='ACTIVE') ORDER BY CASE WHEN j.requested_by_user_id=g.owner_user_id THEN 0 ELSE 1 END,CASE WHEN j.preferred_gateway_id=? THEN 0 ELSE 1 END,COALESCE((SELECT last_served_at FROM dm_requester_dispatch_state d WHERE d.tenant_id=j.tenant_id AND d.requested_by_user_id=j.requested_by_user_id),''),b.created_at,j.enqueued_at LIMIT 1",gid,gid,gid,gid,gid);if(!job)return null;
  const aid=uid(),secret=token(),secretHash=await digest(secret),n=now(),expiry=new Date(Date.now()+120000).toISOString();
  await db.batch([
