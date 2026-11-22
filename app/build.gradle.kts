@@ -29,8 +29,8 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
         applicationId = "com.aziitech.simregmonitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 354
-        versionName = "4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-V354"
+        versionCode = 355
+        versionName = "5.0.0-FULL-HYBRID-STARTUP-GUARD-V355"
         buildConfigField("String", "ADMOB_APP_ID", "\"${project.findProperty("ADMOB_APP_ID") ?: "ca-app-pub-4714577695045180~3822025586"}\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"${project.findProperty("ADMOB_BANNER_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/2678615670"}\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"${project.findProperty("ADMOB_INTERSTITIAL_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/7739370665"}\"")
