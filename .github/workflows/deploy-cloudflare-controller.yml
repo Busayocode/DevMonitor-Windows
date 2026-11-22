@@ -1,6 +1,12 @@
 name: DevMonitor Cloudflare Controller Deploy
 
 on:
+  push:
+    branches:
+      - devmonitor-four-app-v354-preserved-work
+    paths:
+      - 'controller/cloudflare/worker/**'
+      - '.github/workflows/deploy-cloudflare-controller.yml'
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
@@ -18,7 +24,7 @@ permissions:
 jobs:
   deploy:
     name: Validate and deploy Cloudflare controller
-    if: github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' && inputs.confirm_production_deploy == 'DEPLOY'
+    if: github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' && (github.event_name == 'push' || inputs.confirm_production_deploy == 'DEPLOY')
     runs-on: ubuntu-latest
     defaults:
       run:
