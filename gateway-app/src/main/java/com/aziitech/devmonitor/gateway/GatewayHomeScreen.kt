@@ -335,99 +335,39 @@ private fun GatewayOverviewContent(
     onTestController: () -> Unit,
     onRegisterGateway: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
-            title = "Gateway service",
-            value = if (signedIn) "Connected" else "Not connected",
-            subtitle = if (signedIn) "Your Gateway identity is authenticated." else "Sign in to prepare this phone as a Gateway.",
-            meta = "Dedicated SMS processing • Secure account ownership",
+            title = "Community gateway",
+            value = if (gatewayId != null) "Registered" else "Not enrolled",
+            subtitle = "This phone can help process authorised DevMonitor jobs for the shared gateway pool.",
+            meta = "Community mode is the default • Personal account is optional",
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AuroraMetricCard(
-                title = "AUTHENTICATION",
-                value = if (signedIn) "Ready" else "Pending",
-                subtitle = "Firebase account",
-                accent = if (signedIn) AuroraEmerald else AuroraBlue,
-                modifier = Modifier.weight(1f)
-            )
-            AuroraMetricCard(
-                title = "WORKER",
-                value = "Not started",
-                subtitle = "SMS service not active",
-                accent = AuroraCyan,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        AuroraSectionHeader(
-            eyebrow = "Gateway setup",
-            title = "Secure your Gateway",
-            subtitle = "Authenticate this dedicated phone before registering it with the controller."
-        )
-        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Google account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                AuroraStatusPill(if (signedIn) "SIGNED IN" else "NOT SIGNED IN", if (signedIn) AuroraEmerald else AuroraCyan)
-            }
+        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
+            Text("Get this gateway started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                if (signedIn) "Firebase authentication is active. You can verify token retrieval without exposing the token."
-                else "Use the Google account that owns this Gateway. Authentication is handled securely by Firebase.",
+                "Prepare SMS permissions and SIM selection in Setup. Once a secure gateway identity is enrolled, start the background service here.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            DevMonitorButton(
+                onClick = { },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = false
+            ) { Text("Community enrollment is being added") }
+        }
+        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
+            Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            AuroraStatusPill(if (gatewayId != null) "GATEWAY REGISTERED" else "ENROLLMENT REQUIRED", if (gatewayId != null) AuroraEmerald else AuroraCyan)
+            Text("Gateway ID: \${gatewayId ?: "Not assigned"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+            Text("Important", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Community gateways must be enrollable without signing into a personal account. This screen is being reorganised first; the current controller still requires account-bound registration, so the community start control remains unavailable until the secure public enrollment flow is implemented.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
-            DevMonitorButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-                Text(if (signedIn) "Switch Google account" else "Sign in with Google")
-            }
-            DevMonitorOutlinedButton(onClick = onVerifyToken, modifier = Modifier.fillMaxWidth(), enabled = signedIn && !busy) {
-                Text("Verify secure sign-in token")
-            }
-        }
-        AuroraSectionHeader(
-            eyebrow = "Controller connection",
-            title = "Register this Gateway phone",
-            subtitle = "Create this phone's separate worker identity using your signed-in Firebase account."
-        )
-        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
-            Text("Controller endpoint", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            androidx.compose.material3.OutlinedTextField(
-                value = controllerUrl,
-                onValueChange = onControllerUrlChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("HTTPS base URL") },
-                placeholder = { Text("https://controller.example") },
-                enabled = gatewayId == null && !busy
-            )
-            if (gatewayId != null) {
-                Text("This endpoint is pinned to the registered Gateway identity. Changing it requires a controlled identity recovery.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            androidx.compose.material3.OutlinedTextField(
-                value = gatewayDisplayName,
-                onValueChange = onGatewayDisplayNameChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Gateway phone name") },
-                placeholder = { Text("e.g. Office Gateway 1") },
-                enabled = gatewayId == null && !busy
-            )
-            DevMonitorButton(
-                onClick = onRegisterGateway,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = signedIn && gatewayId == null && controllerUrl.isNotBlank() && gatewayDisplayName.isNotBlank() && !busy
-            ) {
-                Text(if (gatewayId == null) "Register this Gateway phone" else "Gateway registered")
-            }
-            DevMonitorOutlinedButton(
-                onClick = onTestController,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = signedIn && controllerUrl.isNotBlank() && !busy
-            ) {
-                Text("Test authenticated connection")
-            }
-        }
-        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
-            Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
