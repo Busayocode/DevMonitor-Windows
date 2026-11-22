@@ -11,5 +11,7 @@ CREATE TABLE IF NOT EXISTS dm_gateway_enrollment_limits (
   PRIMARY KEY(ip_hash,bucket_day)
 );
 
+UPDATE dm_gateways SET accept_pool_jobs=1 WHERE revoked_at IS NULL;
+
 CREATE INDEX IF NOT EXISTS idx_gateway_enrollment_limits_day
   ON dm_gateway_enrollment_limits(bucket_day);
