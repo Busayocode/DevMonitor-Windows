@@ -34,4 +34,29 @@ SELECT CASE WHEN
  THEN 1 ELSE 0 END;
 
 
-SELECT 'PASS: after-send in-flight cancellation preservation' AS smoke_test_result;
+
+-- The original reply completes the attempt; then the requester-turn quiet interval starts.
+UPDATE dm_gateway_dispatch_state
+SET active_user_id='11111111-1111-4111-8111-111111111111',
+    turn_started_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+    quiet_until=NULL,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE singleton_id=1;
+UPDATE dm_job_attempts SET state='COMPLETED',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE id='66666666-6666-4666-8666-666666666666' AND state='AWAITING_REPLY';
+UPDATE dm_check_jobs SET state=CASE WHEN EXISTS(
+ SELECT 1 FROM dm_gateway_attempt_cancellations WHERE attempt_id='66666666-6666-4666-8666-666666666666' AND outcome='CANCELLED_AFTER_SEND'
+) THEN 'CANCELLED' ELSE 'COMPLETED' END,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE id='55555555-5555-4555-8555-555555555555' AND active_attempt_id='66666666-6666-4666-8666-666666666666';
+UPDATE dm_gateway_dispatch_state
+SET active_user_id=NULL,last_user_id='11111111-1111-4111-8111-111111111111',
+    quiet_until=strftime('%Y-%m-%dT%H:%M:%fZ','now','+2 minutes'),
+    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE singleton_id=1 AND active_user_id='11111111-1111-4111-8111-111111111111';
+INSERT INTO smoke_assertions(ok)
+SELECT CASE WHEN
+ (SELECT state FROM dm_job_attempts WHERE id='66666666-6666-4666-8666-666666666666')='COMPLETED'
+ AND (SELECT state FROM dm_check_jobs WHERE id='55555555-5555-4555-8555-555555555555')='CANCELLED'
+ AND abs((julianday((SELECT quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1))-julianday((SELECT updated_at FROM dm_gateway_dispatch_state WHERE singleton_id=1)))*86400.0-120)<2
+ THEN 1 ELSE 0 END;
+
+SELECT 'PASS: after-send in-flight cancellation and requester quiet interval' AS smoke_test_result;
