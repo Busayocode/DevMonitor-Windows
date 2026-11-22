@@ -50,6 +50,16 @@ class GatewayHybridApiClient(
     suspend fun listPersonalGateways(): JSONObject =
         request("GET", listOf("v1", "client", "gateways"))
 
+    /** Tenants are returned only when the signed-in Firebase user is a member. */
+    suspend fun listTenants(): JSONObject =
+        request("GET", listOf("v1", "client", "tenants"))
+
+    /** Lists only active device grants for a tenant the signed-in user belongs to. */
+    suspend fun listAuthorizedDevices(tenantId: String): JSONObject {
+        requireUuid(tenantId)
+        return request("GET", listOf("v1", "client", "tenants", tenantId, "devices"))
+    }
+
     suspend fun createCheckBatch(
         tenantId: String,
         devices: List<GatewayHybridDeviceRequest>,
