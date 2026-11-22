@@ -2878,7 +2878,10 @@ class MainActivity : ComponentActivity() {
                                 val checkedAt = cached?.optString("checked_at").orEmpty()
                                 val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
                                 val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                if (values != null && batchStart != null && resultTime != null && resultTime >= batchStart) {
+                                val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
+                                if (values != null && batchStart != null && resultTime != null &&
+                                    resultTime >= batchStart && cacheBelongsToThisJob
+                                ) {
                                     val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
                                     val result = SimRegResult(
                                         code, QueryType.from(code), receivedAt,
@@ -2899,6 +2902,7 @@ class MainActivity : ComponentActivity() {
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
                                     store.setSetting("gateway_hybrid_result_source:$code", source)
+                                    if (selectedTab != 6) store.recordObservation(result)
                                     completed++
                                 } else {
                                     freshnessMiss = true
