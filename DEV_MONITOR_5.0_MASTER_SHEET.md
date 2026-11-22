@@ -612,3 +612,15 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 5. Test the approved 120-second reply windows, two-minute inter-user quiet interval, separate four-minute cancellation safety barrier, ambiguous late replies, and multiple Gateway phones.
 6. Obtain the latest Windows source package before Windows parity work.
 7. Only after CI and controlled tests pass, request approval for test-environment D1 migration/deployment and controlled real-SMS validation.
+
+
+## 40. Hybrid orchestration core — 22 Nov 2026
+
+- [x] Added a pure Kotlin `:hybrid-core` module and attached it as a dependency of the v353 Full Android app on the integration branch.
+- [x] Initial planning distributes the supplied device order evenly across enabled local and Gateway workers; the planner preserves device ordering.
+- [x] Added latency-aware reassignment for unstarted work, preferring the lowest estimated outstanding workload. Missing latency data uses a conservative 120-second estimate.
+- [x] Added per-worker move/cancel and whole-operation cancellation policies that affect only unstarted work. In-flight, completed and failed work is never silently moved or freed.
+- [x] Added aggregate operation progress across local and Gateway assignments.
+- [x] Added unit tests for even distribution, ordering, move semantics, worker-failure reassignment, latency preference, cancellation safety and combined progress.
+- [ ] Latest Android/Hybrid module CI validation is running; do not label this slice CI-validated until the workflow completes successfully.
+- [ ] This is the tested-policy foundation only. It is not yet connected to the MainActivity SMS loop, controller transport, tenant/device grants, UI progress or remote result persistence.
