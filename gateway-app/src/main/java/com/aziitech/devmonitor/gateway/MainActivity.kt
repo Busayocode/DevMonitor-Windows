@@ -33,7 +33,8 @@ import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
     private var status by mutableStateOf("Sign in with Google to authenticate this dedicated Gateway phone.")
-    private var controllerUrl by mutableStateOf("")
+    private val defaultControllerUrl = "https://devmonitor-windows.isaiahoyegun.workers.dev"
+    private var controllerUrl by mutableStateOf(defaultControllerUrl)
     private var gatewayDisplayName by mutableStateOf(Build.MODEL.orEmpty().take(80).ifBlank { "DevMonitor Gateway phone" })
     private var gatewayId by mutableStateOf<String?>(null)
     private var busy by mutableStateOf(false)
@@ -106,8 +107,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         signedIn = FirebaseAuth.getInstance().currentUser != null
-        controllerUrl = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
-            .getString(GatewayForegroundService.KEY_CONTROLLER_URL, "").orEmpty()
+        val gatewayPreferences = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
+        controllerUrl = gatewayPreferences
+            .getString(GatewayForegroundService.KEY_CONTROLLER_URL, defaultControllerUrl)
+            .orEmpty()
+            .ifBlank { defaultControllerUrl }
+        // Seed the known production controller only when no endpoint has been saved.
+        // A previously registered Gateway's encrypted pinned endpoint still takes precedence below.
+        gatewayPreferences.edit()
+            .putString(GatewayForegroundService.KEY_CONTROLLER_URL, controllerUrl)
+            .apply()
         workerState = GatewayForegroundService.readState(this)
         outboundSmsEnabled = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
