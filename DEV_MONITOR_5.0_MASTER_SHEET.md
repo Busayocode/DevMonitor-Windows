@@ -976,3 +976,10 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - No keystore, alias, password or signing certificate was changed.
 - No Cloudflare deployment or production endpoint switch was performed.
 - Active base remains `devmonitor-four-app-v354-preserved-work`; protected v353 baseline remains untouched.
+
+### Permanent source archive update — 22 Nov 2026
+- [x] Archive workflow run [#45024934270](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45024934270) completed successfully.
+- [x] Created separate Gateway Edition project and companion media ZIPs, tied to active source commit `4674c819b5e0124b707e2fdb9d1671120bf513ee`, with SHA-256 entries in the manifest.
+- [x] Created the updated PC v340 source snapshot including the Gateway controller workspace code.
+- [x] Exercised the 15-per-variant retention policy against an over-limit PC stream; the old PC v322 ZIP was removed from the archive candidate set and the archive commit completed.
+- [ ] A newer active-branch change replaced the Gateway Edition Python source generator with a portable Gradle Kotlin task. The next archive snapshot must capture that newer source commit before treating the archived Gateway Edition ZIP as the current buildable package.
