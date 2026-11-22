@@ -1,0 +1,76 @@
+<Window x:Class="DevMonitor.Windows.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DevMonitor" Width="1380" Height="860"
+        MinWidth="1040" MinHeight="680"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+        PreviewKeyDown="MainWindow_PreviewKeyDown">
+    <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" Effect="{StaticResource SoftShadow}">
+            <DockPanel Margin="18,22,16,18">
+                <StackPanel DockPanel.Dock="Top">
+                    <Border Width="62" Height="62" CornerRadius="18" Background="#203B5E" Padding="8" Margin="2,0,0,14"><Image Source="Assets/devmonitor_icon.png" Stretch="Uniform"/></Border>
+                    <TextBlock Text="DevMonitor" Foreground="White" FontSize="23" FontWeight="Bold"/>
+                    <TextBlock Text="Your device command centre" Foreground="#AFC7D8" FontSize="12.5" Margin="1,3,0,22"/>
+                </StackPanel>
+                <ScrollViewer x:Name="NavScrollViewer"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              CanContentScroll="True"
+                              Focusable="False"
+                              PanningMode="VerticalOnly">
+                <StackPanel x:Name="NavPanel">
+                    <Button Tag="Dashboard" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⌂  Dashboard"/>
+                    <Button Tag="Sms" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▣  SMS Checker"/>
+                    <Button Tag="Devices" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▤  My Devices"/>
+                    <Button Tag="Report" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▥  Load Report"/>
+                    <Button Tag="Monitor" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▦  Device Monitor"/>
+                    <Button Tag="Earnings" Click="Nav_Click" Style="{StaticResource NavButton}" Content="₦  Earning Progress"/>
+                    <Button Tag="MonthOnMonth" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⇄  Month-on-Month"/>
+                    <Button Tag="Agents" Click="Nav_Click" Style="{StaticResource NavButton}" Content="♙  Agents &amp; Partners"/>
+                    <Button Tag="MyPartner" Click="Nav_Click" Style="{StaticResource NavButton}" Content="◎  My Partners"/>
+                    <Button Tag="ShareCards" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▣  Share Earnings Cards"/>
+                    <Button Tag="Tasks" Click="Nav_Click" Style="{StaticResource NavButton}" Content="✓  Tasks &amp; Follow-ups"/>
+                    <Button Tag="Notes" Click="Nav_Click" Style="{StaticResource NavButton}" Content="✎  Notes"/>
+                    <Button Tag="Activity" Click="Nav_Click" Style="{StaticResource NavButton}" Content="◷  Activity Timeline"/>
+                    <Button Tag="Inbox" Click="Nav_Click" Style="{StaticResource NavButton}" Content="●  Notifications"/>
+                    <Button Tag="Exports" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⇩  Export Centre"/>
+                    <Button Tag="LoadedReport" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▥  Loaded Report"/>
+                    <Button Tag="Trends" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▥  Trends &amp; Insights"/>
+                    <Button Tag="ActionCentre" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⚡  Action Centre"/>
+                    <Button Tag="Profile" Click="Nav_Click" Style="{StaticResource NavButton}" Content="◎  Profile &amp; Company"/>
+                    <Button Tag="Exchange" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⇄  Pair Phone ↔ PC"/>
+                    <Button Tag="AndroidData" Click="Nav_Click" Style="{StaticResource NavButton}" Content="▤  Android Data Archive"/>
+                    <Button Tag="Settings" Click="Nav_Click" Style="{StaticResource NavButton}" Content="⚙  Settings"/>
+                </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        <Grid Grid.Column="1" Margin="30,26,30,22">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,20">
+                <StackPanel>
+                    <TextBlock x:Name="PageEyebrow" Text="CONTROL CENTRE" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" FontSize="12"/>
+                    <TextBlock x:Name="PageTitle" Text="Dashboard" FontSize="29" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BackButton" Content="←  Back" Click="Back_Click" Style="{StaticResource SecondaryButton}" MinWidth="78" Margin="0,0,8,0" ToolTip="Return to the previous page (Esc)"/>
+                    <Button Content="⌂  Home" Click="Home_Click" Style="{StaticResource SecondaryButton}" MinWidth="78" Margin="0,0,14,0" ToolTip="Return to the dashboard"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0"><Ellipse x:Name="LinkStatusDot" Width="10" Height="10" Fill="#D97706" Margin="0,0,7,0" VerticalAlignment="Center"/><StackPanel><TextBlock x:Name="LinkStatusText" Text="PC link: not connected" Foreground="{StaticResource MutedBrush}" FontWeight="SemiBold"/><TextBlock x:Name="StatusText" Text="Ready" Foreground="{StaticResource MutedBrush}" FontSize="11"/></StackPanel></StackPanel>
+                    <Button Content="↻  Refresh" Click="Refresh_Click" Style="{StaticResource PrimaryButton}" MinWidth="96" ToolTip="Refresh the current page"/>
+                </StackPanel>
+            </DockPanel>
+            <Border x:Name="BroadcastBanner" Grid.Row="1" Visibility="Collapsed" Background="#183657" BorderBrush="#3478F6" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,14">
+                <DockPanel LastChildFill="True">
+                    <TextBlock Text="DEVMONITOR BROADCAST" Foreground="#7FE1D2" FontWeight="Bold" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="BroadcastBannerText" Foreground="White" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+            <ContentControl x:Name="PageHost" Grid.Row="2"/>
+            <TextBlock Grid.Row="3" x:Name="FooterText" Foreground="{StaticResource MutedBrush}" Margin="0,16,0,0"/>
+        </Grid>
+    </Grid>
+</Window>
