@@ -33,3 +33,5 @@ The controller independently enforces Firebase identity, tenant membership, devi
 - This first PC Gateway workspace exposes tenant selection, worker readiness, device grants, batch submission, status and cancellation. Device result values/history and the rest of the full Gateway Edition UI still need completion.
 - The controller endpoint is the existing configured endpoint; this work does not deploy or modify Cloudflare.
 - The PC's existing offline functions and Android↔PC LAN pairing remain separate and available.
+
+The Firebase Web API key used for the Identity Toolkit and Secure Token REST calls is a public project identifier, not an account credential. If that key has an Android-only application restriction, create/use a Firebase-compatible key that permits the Identity Toolkit and Secure Token APIs for the desktop client; do not add a browser referrer restriction to a native Windows executable. The Firebase ID and refresh tokens remain protected separately by Windows DPAPI.
