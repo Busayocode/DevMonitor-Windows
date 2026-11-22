@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - devmonitor-source-archive
-    paths:
-      - .github/workflows/maintain-source-archive.yml
-      - ARCHIVE-README.md
   workflow_dispatch:
 
 permissions:
@@ -103,6 +100,10 @@ jobs:
           git -C archive-repo config user.name "github-actions[bot]"
           git -C archive-repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C archive-repo add Android PC Gateway Manifests
-          git -C archive-repo commit -m "Archive verified DevMonitor source snapshots" 
-          if ($LASTEXITCODE -ne 0) { Write-Host "No archive changes to commit." }
+          git -C archive-repo diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "No archive changes to commit."
+            exit 0
+          }
+          git -C archive-repo commit -m "Archive verified DevMonitor source snapshots"
           git -C archive-repo push origin devmonitor-source-archive
