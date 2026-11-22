@@ -624,3 +624,13 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added unit tests for even distribution, ordering, move semantics, worker-failure reassignment, latency preference, cancellation safety and combined progress.
 - [ ] Latest Android/Hybrid module CI validation is running; do not label this slice CI-validated until the workflow completes successfully.
 - [ ] This is the tested-policy foundation only. It is not yet connected to the MainActivity SMS loop, controller transport, tenant/device grants, UI progress or remote result persistence.
+
+
+## 41. Full-app Gateway API transport — 22 Nov 2026
+
+- [x] Added `GatewayHybridApiClient` to the v353 Full app. It uses Firebase user bearer authentication and HTTPS-only controller URLs; it never uses or stores dedicated Gateway worker credentials.
+- [x] Implemented typed batch creation with an idempotency key, personal Gateway listing, batch/queue reads, whole-batch cancellation, per-worker cancel/move, and latest/history cache reads.
+- [x] Added canonical UUID checks for controller/tenant/Gateway IDs, device request validation, bounded request sizes and no automatic HTTP redirect following.
+- [x] Added the direct OkHttp dependency and kept the existing local SMS sender/listener unchanged.
+- [ ] CI validation for this client is pending.
+- [ ] The client is not yet invoked from MainActivity. Tenant selection/provisioning and authorized device grants remain a prerequisite; no remote batch is submitted automatically.
