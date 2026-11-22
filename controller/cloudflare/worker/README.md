@@ -12,6 +12,8 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 - Per-worker cancel/move controls at POST /v1/client/check-batches/{batch_id}/workers/{gateway_id}/cancel and POST /v1/client/check-batches/{batch_id}/workers/{gateway_id}/move. They exclude a worker from future claims or redirect unstarted jobs; already-sent SMS attempts remain bound to their original Gateway.
 - The batch queue response includes per-worker waiting/active/completed/unusable counts, readiness, quality state, probation/suspension deadline, observed reply latency and the current global requester-turn/cooldown state.
 - A server-authoritative requester-turn queue. One authenticated requester account is active at a time; the requester's multiple phones are workers for one turn, not separate queue users.
+- Claimed-Gateway owner priority: when an owner starts a check, the owner Gateway raises a persistent priority request. All workers stop claiming additional community jobs; unsent leases are safely returned, while already-sent or uncertain SMS attempts remain bound to their original Gateway and must settle before the owner turn begins.
+- Owner yield returns every unfinished community batch assigned to that Gateway to the shared queue without changing the original batch creation or device enqueue timestamps. The owner's jobs then receive the next eligible requester turn on that Gateway after the existing safety cooldown.
 - A separate 120-second inter-user quiet interval after the requester's last successful reply or terminal timeout. Standard reply timeout remains 120 seconds and Partner reply timeout remains 180 seconds; a full timeout is followed by the separate two-minute quiet interval.
 - Exact attempt/lease-token checks for send-start, SMS_SENT acknowledgement, result, cancellation, ambiguous outcome and definitive pre-send failure.
 - Cancellation after confirmed SMS_SENT no longer closes the attempt or starts a local four-minute timer. It records the cancellation request and preserves the original reply window; the result may still update shared cache while the cancelled operation stops.
@@ -28,6 +30,7 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 2. Cancellation before send is only safe for LEASED with no send-start or SMS_SENT evidence.
 3. Cancellation after confirmed SMS_SENT never cancels the in-flight request; it remains bound to its original attempt until reply or timeout.
 4. The server enforces a separate two-minute quiet interval between different requester accounts after the prior turn is resolved. It is not multiplied by the number of phones belonging to one requester.
+5. A claimed Gateway's owner may pre-empt future community dispatch, but cannot interrupt an SMS that has already been sent or whose send outcome is uncertain. The shared queue drains already-active attempts before switching requester turns.
 5. A timeout after a possible SMS send quarantines that physical Gateway; the next requester may proceed after the global quiet interval, but the quarantined phone cannot accept new work until safe recovery.
 6. Invalid results are retried on another eligible Gateway; repeated Gateway-specific failures trigger evidence-based suspension and probationary recovery.
 7. The backend never exposes a stored lease token through active-attempt recovery.
@@ -54,7 +57,7 @@ No bank card, domain purchase, Oracle account, VPS, paid service or SMS provider
 1. Create a free Cloudflare account.
 2. In Workers & Pages → D1 SQL Database, create a database named devmonitor-gateway.
 3. Copy its database ID and replace the all-zero placeholder in wrangler.jsonc.
-4. In the D1 Console, apply schema.sql once to a newly created empty database. For an existing database, apply migrations/0002_adaptive_hybrid_reliability.sql exactly once; never reapply schema.sql to a populated database as a reset.
+4. In the D1 Console, apply schema.sql once to a newly created empty database. For an existing database, apply all unapplied files in migrations/ in numerical order (0002 through 0006 for this branch); never reapply schema.sql to a populated database as a reset.
 5. In Workers & Pages, connect the repository using Cloudflare Workers Builds. Set the project root to controller/cloudflare/worker, the build command to npm run build and the deploy command to npm run deploy. Select the gateway-5.0-cloudflare-adaptation branch.
 6. Set Worker variable FIREBASE_PROJECT_ID to the exact Firebase Project ID (the existing Fieldpulse Firebase project is intended; verify the exact ID in Firebase Project settings).
 7. Keep the default workers.dev HTTPS hostname. No custom domain or DuckDNS is needed.
