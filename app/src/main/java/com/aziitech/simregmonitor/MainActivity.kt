@@ -2548,7 +2548,6 @@ class MainActivity : ComponentActivity() {
                                                 status = AttemptStatus.SUCCESS,
                                                 raw = values.toString()
                                             )
-                                            if (selectedTab != 6) store.recordObservation(result)
                                             updateRecord(
                                                 code,
                                                 QueryRecord(
