@@ -20,7 +20,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started dedicated SMS Gateway worker that maintains its controller heartbeat and, in a later validated stage, relays assigned service SMS responses." />
+                android:value="User-started dedicated SMS Gateway worker; outbound 3030 SMS is permitted only after explicit in-app operator opt-in." />
         </service>
         <receiver
             android:name=".worker.GatewaySmsSendResultReceiver"
