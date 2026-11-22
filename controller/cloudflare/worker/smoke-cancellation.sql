@@ -111,5 +111,3 @@ SELECT CASE WHEN
 
 SELECT 'PASS: in-flight cancellation, two-minute quiet interval, pre-send cancellation and uncertain-send quarantine' AS smoke_test_result;
 
-
--- Final CI validation run for the complete cancellation and requester-quiet smoke suite.
