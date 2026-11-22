@@ -1,0 +1,37 @@
+name: Inspect DevMonitor PC v340 Source
+on:
+  push:
+    branches:
+      - devmonitor-four-app-v353-work
+    paths:
+      - .github/workflows/inspect-pc-v340.yml
+permissions:
+  contents: read
+jobs:
+  inspect-pc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: devmonitor-four-app-v353-work
+      - name: Extract and inventory exact PC source archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = "DevMonitor-PC-v340-4.7.0-TARGET-ANDROID-V340-PARITY-RECONCILIATION.zip"
+          if (!(Test-Path $archive)) { throw "Missing PC source archive: $archive" }
+          Get-FileHash $archive -Algorithm SHA256
+          Expand-Archive -LiteralPath $archive -DestinationPath extracted-pc -Force
+          Get-ChildItem extracted-pc -Recurse -File | ForEach-Object {
+            "$($_.FullName.Substring((Resolve-Path extracted-pc).Path.Length + 1))	$($_.Length)"
+          } | Set-Content pc-v340-inventory.txt
+          Get-ChildItem extracted-pc -Recurse -Filter *.csproj | Select-Object -ExpandProperty FullName
+          Get-ChildItem extracted-pc -Recurse -Filter *.sln | Select-Object -ExpandProperty FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-v340-Extracted-Source
+          path: |
+            extracted-pc/
+            pc-v340-inventory.txt
+          retention-days: 7
+          if-no-files-found: error
