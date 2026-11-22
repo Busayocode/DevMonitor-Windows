@@ -390,9 +390,9 @@ private fun GatewayOverviewContent(
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-            Text("Important", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Help the community. Keep priority for your own jobs.", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Community gateways must be enrollable without signing into a personal account. This screen is being reorganised first; the current controller still requires account-bound registration, so the community start control remains unavailable until the secure public enrollment flow is implemented.",
+                "While this Gateway is available, it may send and receive SMS messages for other DevMonitor users' checks. You may therefore see SMS activity even when you have not started a check yourself. When you start your own SMS check, your jobs get priority on this Gateway. Any SMS already in progress is safely resolved first.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -699,6 +699,23 @@ private fun GatewayAccountContent(
             "Create a temporary code on this phone, then enter it from the signed-in Full DevMonitor account. The code proves physical access and transfers this same Gateway ID; it never exposes the permanent Gateway credential.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "Give your jobs priority",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = AuroraCyan
+        )
+        Text(
+            "Claiming links this Gateway to your account. It can keep helping the community, but when you start your own SMS check, your jobs get priority on this Gateway before it returns to community work. Community SMS activity may happen automatically while the Gateway is available, even when you have not started a check.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "Contribute a spare phone and keep priority when you need it.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold
         )
         DevMonitorButton(
             onClick = onCreatePairingCode,
