@@ -1,0 +1,80 @@
+name: Materialize and build DevMonitor PC v340 source
+
+on:
+  push:
+    branches:
+      - devmonitor-four-app-v354-preserved-work
+    paths:
+      - .github/workflows/materialize-and-build-pc.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pc-source:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout active v354-preserved work branch
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-four-app-v354-preserved-work
+          path: work
+          fetch-depth: 0
+
+      - name: Checkout confirmed PC v340 source ZIP
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-four-app-v353-work
+          path: pc-source
+          fetch-depth: 1
+
+      - name: Materialize PC source ZIP into the active work branch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Get-ChildItem "pc-source" -File -Filter "DevMonitor-PC-v340*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "PC v340 source ZIP was not found." }
+          $extract = Join-Path $env:RUNNER_TEMP "pc-v340-source"
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $extract -Force
+          $project = Get-ChildItem $extract -Recurse -File -Filter "DevMonitor.Windows.csproj" | Select-Object -First 1
+          if (-not $project) { throw "DevMonitor.Windows.csproj was not found in the PC source ZIP." }
+          $sourceRoot = Split-Path -Parent $project.FullName
+          $target = Join-Path (Resolve-Path "work").Path "pc/dmpc"
+          if (Test-Path $target) { throw "pc/dmpc already exists; refusing to overwrite existing PC work." }
+          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+          Copy-Item -LiteralPath $sourceRoot -Destination $target -Recurse -Force
+          Write-Host "Materialized PC project at $target"
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build and publish Windows PC app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet restore work/pc/dmpc/DevMonitor.Windows.csproj
+          dotnet build work/pc/dmpc/DevMonitor.Windows.csproj -c Release --no-restore
+          dotnet publish work/pc/dmpc/DevMonitor.Windows.csproj -c Release -r win-x64 --self-contained false -o work/pc/publish
+
+      - name: Upload Windows PC release folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-v340-Release
+          path: work/pc/publish/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Commit extracted PC source for ongoing integration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git -C work config user.name "github-actions[bot]"
+          git -C work config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C work add pc/dmpc
+          git -C work diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host "PC source already present; no source commit needed."; exit 0 }
+          git -C work commit -m "Materialize PC v340 source for Gateway client integration"
+          git -C work push origin devmonitor-four-app-v354-preserved-work
