@@ -1,0 +1,48 @@
+name: Restore original v353 Gradle properties on integration branch
+
+on:
+  push:
+    branches:
+      - devmonitor-5.0-integration-work
+    paths:
+      - '.github/workflows/restore-v353-gradle-properties.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: devmonitor-5.0-integration-work
+          fetch-depth: 0
+      - name: Restore original v353 Gradle properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="DevMonitor-An-v353-4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-SOURCE.zip"
+          test -s "$archive"
+          mkdir -p /tmp/v353
+          unzip -q "$archive" -d /tmp/v353
+          if [ -d /tmp/v353/app/src/main ]; then
+            source_root=/tmp/v353
+          else
+            app_dir="$(find /tmp/v353 -type d -path '*/app/src/main' -print -quit)"
+            test -n "$app_dir"
+            source_root="${app_dir%/app/src/main}"
+          fi
+          test -s "$source_root/gradle.properties"
+          cp "$source_root/gradle.properties" ./gradle.properties
+      - name: Commit restored configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties
+          git diff --cached --quiet && exit 0
+          git commit -m "Restore original v353 Gradle properties"
+          git push origin HEAD:devmonitor-5.0-integration-work
