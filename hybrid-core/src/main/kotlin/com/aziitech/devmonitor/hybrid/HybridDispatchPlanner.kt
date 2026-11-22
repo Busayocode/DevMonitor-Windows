@@ -82,7 +82,7 @@ object HybridDispatchPlanner {
             // Prefer the worker with the shortest estimated outstanding workload.
             // Missing latency data uses the conservative 120-second profile.
             val target = candidates.minByOrNull { worker ->
-                (load[worker.id] ?: 0L) * (worker.averageReplyLatencyMs?.coerceAtLeast(1L) ?: DEFAULT_REPLY_LATENCY_MS)
+                ((load[worker.id] ?: 0L) + 1L) * (worker.averageReplyLatencyMs?.coerceAtLeast(1L) ?: DEFAULT_REPLY_LATENCY_MS)
             } ?: return@map assignment
             load[target.id] = (load[target.id] ?: 0L) + 1L
             assignment.copy(workerId = target.id)
