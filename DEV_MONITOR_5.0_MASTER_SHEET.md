@@ -577,3 +577,10 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 4. Verify the 120-second response window, 2-minute inter-user quiet interval, 4-minute cancellation safety rule, 3030 ambiguous-response quarantine, and per-user multi-phone behavior in tests.
 5. Obtain the latest Windows source package before attempting Windows parity work.
 6. Only after CI and controlled tests pass, request approval for a test D1 migration/deployment and real SMS validation. No production deployment without explicit approval.
+
+### Security hold — source archive credentials
+- A source review found plaintext release-signing passwords and a Drive API key in the v353 archive's `gradle.properties`.
+- The active integration branch's extracted `gradle.properties` has been sanitized; these values are now blank and must be supplied through approved local/GitHub secret handling.
+- The original v353 ZIP and earlier Git commits still contain the original values. Treat them as exposed; rotate the Drive API key and release-signing passwords before any release use.
+- Do not publish a signed APK or deploy production services until credential rotation and repository-history cleanup have been completed.
+- No credential values are copied into this worksheet.
