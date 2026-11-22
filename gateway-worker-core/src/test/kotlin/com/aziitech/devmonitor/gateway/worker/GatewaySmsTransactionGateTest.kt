@@ -97,8 +97,10 @@ class GatewaySmsTransactionGateTest {
         val store = InMemorySmsChannelStateStore()
         val g = GatewaySmsTransactionGate(store, Duration.ZERO)
         begin(g)
-        g.applyControllerCancellation("attempt-tx-1", "CANCEL_REQUESTED_IN_FLIGHT", null)
+        val cooldownUntil = t0.plusSeconds(240)
+        g.applyControllerCancellation("attempt-tx-1", "CANCEL_REQUESTED_IN_FLIGHT", cooldownUntil)
         assertEquals(SmsChannelState.ACTIVE, g.state(t0.plusSeconds(60)))
+        assertEquals(cooldownUntil, store.load().cancellationCooldownUntil)
         assertEquals("attempt-tx-1", store.load().transaction?.attemptId)
         assertThrows(IllegalStateException::class.java) {
             g.begin("tx-2", "job-2", "attempt-2", "GLO-GD-342F", "standard",
@@ -106,6 +108,9 @@ class GatewaySmsTransactionGateTest {
         }
         val reply = g.on3030Message("cancelled-operation-reply", t0.plusSeconds(90), "TODAY=1;MTD=2")
         assertTrue(reply is InboundSmsDecision.Accepted)
+        assertEquals(SmsChannelState.DRAINING, g.state(t0.plusSeconds(90)))
+        assertEquals(SmsChannelState.DRAINING, g.state(t0.plusSeconds(239)))
+        assertEquals(SmsChannelState.IDLE, g.state(cooldownUntil))
     }
 
     @Test fun controllerPreSendCancellationReleasesTheUnsentTransaction() {
