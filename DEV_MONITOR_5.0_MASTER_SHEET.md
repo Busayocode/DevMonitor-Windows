@@ -899,3 +899,16 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - Cloudflare controller type-check, tests and dry-run build passed in the current four-app validation run; **no deployment** was performed.
 - Android unit tests and signed release APK build are still pending the current run result.
 - No APK should be described as a completed four-product release until Full, Gateway Edition, standalone Gateway worker and Windows PC each have their own validated output and acceptance evidence.
+
+
+## 55. v354 Android and PC baseline build evidence — 22 Nov 2026
+
+- [x] Android Full release APK built from the v354-preserved line in [workflow run #45018289369](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45018289369).
+- [x] Dedicated Standalone Gateway worker release APK built in the same run.
+- [x] All unit tests for Full, Gateway app/auth, worker-core and hybrid-core passed.
+- [x] Both Android release APK signatures were verified by CI against the existing FieldPulse release signing identity (SHA-1 ending `88:5D:F5:36`); no signing keys or passwords were changed.
+- [x] Signed APK artifact: `DevMonitor-5.0-signed-release-apks` (artifact ID `14753255787`).
+- [x] Windows PC v340 source baseline restored, built and published successfully on Windows with .NET 8 in [workflow run #45018744064](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45018744064); artifact `DevMonitor-PC-v340-Release` (ID `14753090698`).
+- [ ] These are build-verified outputs, not physical-device acceptance. No real 3030 SMS round-trip or production Cloudflare deployment is claimed.
+- [ ] Ordinary full-featured Gateway Edition APK is still not implemented. The built `gateway-app-release.apk` is the dedicated SMS worker app, not the Gateway client edition.
+- [ ] PC v340 build is the recovered baseline only; authenticated Gateway controller client integration remains outstanding.
