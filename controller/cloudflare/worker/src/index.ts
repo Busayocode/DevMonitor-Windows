@@ -329,6 +329,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    if(g.revoked_at)throw new ApiError(404,"Gateway not found");
    const n=now(),digits=new Uint32Array(1);crypto.getRandomValues(digits);
    const code=String(digits[0]%100000000).padStart(8,"0"),expiresAt=new Date(Date.now()+5*60_000).toISOString();
+   await run(db,"DELETE FROM dm_gateway_pairing_codes WHERE expires_at<? OR used_at IS NOT NULL",n);
    await run(db,"UPDATE dm_gateway_pairing_codes SET used_at=? WHERE gateway_id=? AND used_at IS NULL",n,g.id);
    await run(db,"INSERT INTO dm_gateway_pairing_codes(id,gateway_id,code_hash,expires_at,created_at) VALUES(?,?,?,?,?)",uid(),g.id,await digest(code),expiresAt,n);
    return response({pairing_code:code,expires_at:expiresAt,qr_payload:"devmonitor-gateway-claim:"+code,gateway_id:g.id},201,origin);
