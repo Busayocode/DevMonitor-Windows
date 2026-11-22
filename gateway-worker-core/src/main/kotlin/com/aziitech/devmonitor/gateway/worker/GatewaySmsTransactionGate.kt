@@ -157,8 +157,11 @@ class GatewaySmsTransactionGate(
                 val deadline = cooldownUntil
                     ?: throw IllegalStateException("Controller did not provide the shared cancellation safety deadline")
                 val effectiveDeadline = current.cancellationCooldownUntil?.let { maxOf(it, deadline) } ?: deadline
+                // Keep the original attempt ACTIVE so a delayed 3030 reply can
+                // still be correlated to it. The separate safety deadline is
+                // retained and becomes the drain deadline after that reply.
                 store.save(current.copy(
-                    state = SmsChannelState.CANCELLATION_COOLDOWN,
+                    state = SmsChannelState.ACTIVE,
                     cancellationCooldownUntil = effectiveDeadline,
                     cancellationRequestedAt = current.cancellationRequestedAt ?: now,
                     lastResolutionNote = "Cancellation after confirmed SMS submission; original transaction retained, four-minute safety cooldown active, and replies during cooldown remain unassigned."
