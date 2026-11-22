@@ -983,3 +983,9 @@ Do not count the worker app as the Gateway Edition. The current `:gateway-app` m
 - [x] Created the updated PC v340 source snapshot including the Gateway controller workspace code.
 - [x] Exercised the 15-per-variant retention policy against an over-limit PC stream; the old PC v322 ZIP was removed from the archive candidate set and the archive commit completed.
 - [ ] A newer active-branch change replaced the Gateway Edition Python source generator with a portable Gradle Kotlin task. The next archive snapshot must capture that newer source commit before treating the archived Gateway Edition ZIP as the current buildable package.
+
+### Windows PC result/history completion — 22 Nov 2026
+- [x] Added explicit "Load completed results" UI. It retrieves each completed job's latest result and displays it only if the returned `job_id` exactly matches the job in the active batch; newer/delayed results are not attributed to the wrong batch.
+- [x] Added selected-device history UI with date range validation capped at 63 calendar days, consistent with the two-month history boundary.
+- [x] PC source compiles, self-contained Windows x64 publish succeeds and artifact upload completed in [run #45025770826](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45025770826). Artifact ID `14755517480`, `DevMonitor-PC-Gateway-Client-Validation`.
+- [ ] The PC still requires a Google OAuth Desktop app client ID in Firebase project `fieldpulse-b3eb3` before sign-in can be tested. The current artifact is a validation build, not yet a physical acceptance release.
