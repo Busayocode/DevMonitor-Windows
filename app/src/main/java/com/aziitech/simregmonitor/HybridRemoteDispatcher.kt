@@ -35,7 +35,7 @@ class HybridRemoteDispatcher(
         val devices = deviceIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(devices.isNotEmpty()) { "No devices were supplied for Hybrid dispatch" }
 
-        val gatewayRows = api.listPersonalGateways().optJSONArray("gateways")
+        val gatewayRows = api.listTenantGateways(tenantId).optJSONArray("gateways")
         val readyGateways = buildList {
             if (gatewayRows != null) {
                 for (index in 0 until gatewayRows.length()) {
