@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   INTER_USER_COOLDOWN_MS,
+  CANCELLATION_SAFETY_COOLDOWN_MS,
+  laterIsoDeadline,
   DEFAULT_QUALITY_POLICY,
   qualityPolicyFromEnv,
   initialWorkerPreferences,
@@ -17,6 +19,17 @@ describe("adaptive Gateway policy", () => {
 
   it("uses a separate two-minute requester cooldown", () => {
     expect(INTER_USER_COOLDOWN_MS).toBe(120_000);
+  });
+
+  it("enforces a four-minute shared cooldown after confirmed-send cancellation", () => {
+    expect(CANCELLATION_SAFETY_COOLDOWN_MS).toBe(240_000);
+  });
+
+  it("preserves the longer cancellation deadline when a requester turn ends", () => {
+    const minimum = "2026-11-22T12:02:00.000Z";
+    expect(laterIsoDeadline("2026-11-22T12:04:00.000Z", minimum)).toBe("2026-11-22T12:04:00.000Z");
+    expect(laterIsoDeadline("2026-11-22T12:01:00.000Z", minimum)).toBe(minimum);
+    expect(laterIsoDeadline(null, minimum)).toBe(minimum);
   });
 
   it("allows conservative quality thresholds to be configured within safe bounds", () => {
