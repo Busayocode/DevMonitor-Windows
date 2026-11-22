@@ -67,9 +67,9 @@ async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:stri
  if(!job)return {state:"UNKNOWN"};
  await run(db,"INSERT OR IGNORE INTO dm_gateway_quality_events(gateway_id,tenant_id,job_id,canonical_device_id,query_profile,attempt_id,outcome,reason,created_at) VALUES(?,?,?,?,?,?,?,?,?)",gatewayId,tenantId,jobId,job.canonical_device_id,job.query_profile,attemptId,outcome,reason,n);
  const own=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE gateway_id=? ORDER BY created_at DESC,id DESC LIMIT ?",gatewayId,policy.sampleSize);
- const sameDevicePeers=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND canonical_device_id=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT ?",tenantId,job.canonical_device_id,gatewayId,policy.peerSampleMinimum);
- const peer=sameDevicePeers.length>=3?sameDevicePeers:await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND query_profile=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT ?",tenantId,job.query_profile,gatewayId,policy.peerSampleMinimum);
- const deviceFailureShared=sameDevicePeers.length>=3&&sameDevicePeers.every((x:any)=>x.outcome==="INVALID");
+ const sameDevicePeers=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND canonical_device_id=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.canonical_device_id,gatewayId);
+ const peer=sameDevicePeers.length>=3?sameDevicePeers:await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND query_profile=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.query_profile,gatewayId);
+ const deviceFailureShared=sameDevicePeers.length>=policy.peerSampleMinimum&&sameDevicePeers.every((x:any)=>x.outcome==="INVALID");
  const current=await first(db,"SELECT quality_state,consecutive_valid,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",gatewayId);
  if(!deviceFailureShared&&shouldSuspendGateway(own.map((x:any)=>x.outcome),peer.map((x:any)=>x.outcome),policy)){
   const until=new Date(Date.now()+policy.suspensionMs).toISOString();
