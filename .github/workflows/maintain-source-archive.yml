@@ -158,6 +158,15 @@ jobs:
           $null = New-SourceZip $gatewayWorker $workerPaths "Gateway" $workerSettings
           $null = New-SourceZip $controller @("controller/cloudflare/worker") "Gateway"
 
+          $pcProjectPath = "source-integration/pc/dmpc/DevMonitor.Windows.csproj"
+          if (-not (Test-Path $pcProjectPath)) { throw "The active work branch does not yet contain the materialized PC project." }
+          $pcProjectText = Get-Content $pcProjectPath -Raw
+          $pcVersionMatch = [regex]::Match($pcProjectText, "<Version>4\\.7\\.0\\.(\\d+)</Version>")
+          if (-not $pcVersionMatch.Success) { throw "Could not read the PC project version from DevMonitor.Windows.csproj." }
+          $pcAppVersion = $pcVersionMatch.Groups[1].Value
+          $pcSnapshot = "DevMonitor-PC-v$pcAppVersion-Source-$shortCommit-SOURCE.zip"
+          $null = New-SourceZip $pcSnapshot @("pc/dmpc") "PC"
+
           $v353Commit = (git -C source-v353 rev-parse HEAD).Trim()
           $pcCommit = (git -C source-pc rev-parse HEAD).Trim()
           $records = [System.Collections.Generic.List[object]]::new()
@@ -166,8 +175,9 @@ jobs:
           $records.Add([pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" })
           $records.Add([pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" })
           $records.Add([pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" })
+          $records.Add([pscustomobject]@{ file=$pcSnapshot; path="PC/$pcSnapshot"; platform="Windows PC"; source_ref="devmonitor-four-app-v354-preserved-work"; source_commit=$integrationCommit; validation="Materialized PC project source snapshot; baseline v340 build passed, Gateway client integration not yet release-verified" })
           foreach ($pc in $pcFiles) {
-            $records.Add([pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Versioned PC source ZIP preserved; Gateway client integration not yet release-verified" })
+            $records.Add([pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC history"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="Historical versioned PC source ZIP preserved" })
           }
           $manifest = foreach ($item in $records) {
             $filePath = Join-Path $root $item.path
