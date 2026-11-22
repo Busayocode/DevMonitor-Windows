@@ -912,3 +912,40 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] These are build-verified outputs, not physical-device acceptance. No real 3030 SMS round-trip or production Cloudflare deployment is claimed.
 - [ ] Ordinary full-featured Gateway Edition APK is still not implemented. The built `gateway-app-release.apk` is the dedicated SMS worker app, not the Gateway client edition.
 - [ ] PC v340 build is the recovered baseline only; authenticated Gateway controller client integration remains outstanding.
+
+## 13. Four-app delivery map and current continuation — 22 Nov 2026
+
+The delivery targets are four separately identifiable applications:
+
+1. **DevMonitor Full (Android):** retains the existing direct-SMS implementation; optional Hybrid Mode can send selected work through eligible Gateway workers.
+2. **DevMonitor Gateway Edition (Android):** full DevMonitor client/business feature set with controller-backed SMS Checker and no native SMS send/receive permissions or sender/receiver implementation.
+3. **Standalone Gateway Worker (Android):** dedicated phone role with SMS permissions, controller-assigned jobs, 3030 send/receive and verified result submission.
+4. **DevMonitor PC (Windows):** full desktop client; no direct SMS; authenticated Gateway controller transport.
+
+Do not count the worker app as the Gateway Edition. The current `:gateway-app` module is the worker-role app: its manifest deliberately contains SEND_SMS/RECEIVE_SMS and its screens/service are worker setup and dispatch. It is not the SMS-free Gateway Edition.
+
+### Current active source and safety boundary
+- Active development branch: `devmonitor-four-app-v354-preserved-work`.
+- v354 integration is preserved as the base; do not reset to v353 or replace it with a baseline ZIP.
+- Protected baseline: `devmonitor-v353-source-baseline`.
+- Production Full business/payment/MOM/Drive/SMS behavior remains protected.
+- No Cloudflare deployment, paid infrastructure provisioning, production endpoint switch, or merge to main is authorized by this work.
+
+### Work added during this continuation
+- Added `pc/dmpc/GatewayControllerClient.cs`: authenticated HTTPS transport for tenant, Gateway, device-grant, batch, queue/status, cancellation, latest-result and history endpoints. It uses an injected short-lived Firebase ID-token provider; it does not persist or log tokens and contains no SMS APIs.
+- Added `.github/workflows/build-pc-gateway-client.yml` to restore, compile and publish the Windows PC project on PC-source changes.
+- Initial PC build run #1 (45020716362) failed because the new file lacked `using System.Net.Http;`. This was corrected in commit `fc64816fd89c57300d43d1b9d675a734f7d6e408`; rerun #2 (45020802171) is the current validation.
+- This is a transport layer only. It is not yet wired into a PC sign-in flow or the PC navigation/UI. A secure Windows Firebase sign-in/token-refresh provider and user-facing Gateway workspace remain required.
+
+### Remaining app work
+- [ ] Build a separate SMS-free Gateway Edition Android app target. Reuse the established business logic/UI and daily history/report/payment rules without carrying over direct SMS sender/receiver code or permissions.
+- [ ] Complete secure Gateway Edition Firebase sign-in and controller connection.
+- [ ] Wire the PC controller client to a secure Firebase sign-in/token-refresh flow and a user-facing Gateway workspace.
+- [ ] Preserve PC offline functionality and Android↔PC direct LAN pairing; do not add a mandatory relay app.
+- [ ] Build and test each app separately, including manifest/permission inspection for Gateway Edition.
+- [ ] Run controller/worker integration tests and controlled physical 3030 send/reply tests before release claims.
+
+### Archive retention verification note
+- Permanent archive workflow run #17 (45020238263) completed successfully after the 15-snapshot retention changes.
+- The run exercised archive packaging and the retention scan without errors. Its current archive population did not emit any deletion messages, so an over-limit deletion case has not yet been observed in a live run.
+- The protected v353 baseline is exempt; each configured app/package variant has its own latest-15 stream.
