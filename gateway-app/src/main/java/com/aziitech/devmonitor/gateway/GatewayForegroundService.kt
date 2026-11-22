@@ -202,7 +202,10 @@ class GatewayForegroundService : Service() {
                     val intake = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
                     cooldownStatusText(recovery.cooldownUntil) + " Replies received during this safety interval remain unassigned (${intake.unassigned} reviewed)."
                 }
-                GatewayRecoveryStatus.QUARANTINED -> "Gateway channel quarantined: " + recovery.reason
+                GatewayRecoveryStatus.QUARANTINED -> {
+                    val intake = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
+                    "Gateway channel quarantined: " + recovery.reason + " Inbox replies remain unassigned (${intake.unassigned} reviewed)."
+                }
             }
         } finally {
             inbox.close()
