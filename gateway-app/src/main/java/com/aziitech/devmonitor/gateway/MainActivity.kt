@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
                     onStopWorker = { stopGatewayWorker() },
                     onCancelActiveJob = { requestActiveJobCancellation() },
                     outboundSmsEnabled = outboundSmsEnabled,
-                    onOutboundSmsEnabledChange = { enabled -> setOutboundSmsEnabled(enabled) },
+                    onOutboundSmsEnabledChange = { enabled -> setOutboundSmsDispatchEnabled(enabled) },
                     queueSnapshot = queueSnapshot,
                     queueLoading = queueLoading,
                     onRefreshQueue = { refreshGatewayQueue() },
@@ -433,7 +433,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun setOutboundSmsEnabled(enabled: Boolean) {
+    private fun setOutboundSmsDispatchEnabled(enabled: Boolean) {
         if (enabled) {
             val readiness = GatewayPhoneReadiness.inspect(this)
             if (!readiness.smsPermissionReady || !readiness.telephonyReady || readiness.selectedSubscriptionId == null) {
