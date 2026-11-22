@@ -1,0 +1,70 @@
+name: DevMonitor Cloudflare Controller Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Type DEPLOY to publish the controller to the live workers.dev endpoint"
+        required: true
+        type: string
+
+concurrency:
+  group: devmonitor-cloudflare-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Validate and deploy Cloudflare controller
+    if: github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' && inputs.confirm_production_deploy == 'DEPLOY'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: controller/cloudflare/worker
+    steps:
+      - name: Check out the authorized integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-four-app-v354-preserved-work
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: controller/cloudflare/worker/package.json
+
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run controller checks
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Deploy the controller to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: controller/cloudflare/worker
+          command: deploy
+
+      - name: Verify public Worker health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://devmonitor-windows.isaiahoyegun.workers.dev"
+          for attempt in {1..12}; do
+            RESPONSE="$(curl --fail --silent --show-error "$URL/health" || true)"
+            if printf '%s' "$RESPONSE" | grep -q '"status":"ok"'; then
+              echo "Cloudflare Worker health check passed: $RESPONSE"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Cloudflare Worker health endpoint did not return status=ok."
+          exit 1
