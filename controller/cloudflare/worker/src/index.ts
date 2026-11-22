@@ -1,7 +1,7 @@
 import { replyTimeoutSeconds } from "./safety";
-import { INTER_USER_COOLDOWN_MS, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, shouldSuspendGateway } from "./adaptive";
+import { INTER_USER_COOLDOWN_MS, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-interface Env { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
+interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
 type R = Record<string, any>;
 const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const now = () => new Date().toISOString();
@@ -62,17 +62,17 @@ async function gatewayQualityReady(db:D1Database,gatewayId:string){
  const q=await first(db,"SELECT quality_state,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",gatewayId);
  return !q||q.quality_state!=="SUSPENDED";
 }
-async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:string,jobId:string,attemptId:string,outcome:"VALID"|"INVALID",reason:string|null){
+async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:string,jobId:string,attemptId:string,outcome:"VALID"|"INVALID",reason:string|null,policy:QualityPolicy){
  const n=now(),job=await first(db,"SELECT canonical_device_id,query_profile FROM dm_check_jobs WHERE id=?",jobId);
  if(!job)return {state:"UNKNOWN"};
  await run(db,"INSERT OR IGNORE INTO dm_gateway_quality_events(gateway_id,tenant_id,job_id,canonical_device_id,query_profile,attempt_id,outcome,reason,created_at) VALUES(?,?,?,?,?,?,?,?,?)",gatewayId,tenantId,jobId,job.canonical_device_id,job.query_profile,attemptId,outcome,reason,n);
- const own=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE gateway_id=? ORDER BY created_at DESC,id DESC LIMIT 5",gatewayId);
+ const own=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE gateway_id=? ORDER BY created_at DESC,id DESC LIMIT ?",gatewayId,policy.sampleSize);
  const sameDevicePeers=await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND canonical_device_id=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.canonical_device_id,gatewayId);
  const peer=sameDevicePeers.length>=3?sameDevicePeers:await all(db,"SELECT outcome FROM dm_gateway_quality_events WHERE tenant_id=? AND query_profile=? AND gateway_id<>? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 minutes') ORDER BY created_at DESC,id DESC LIMIT 20",tenantId,job.query_profile,gatewayId);
- const deviceFailureShared=sameDevicePeers.length>=3&&sameDevicePeers.every((x:any)=>x.outcome==="INVALID");
+ const deviceFailureShared=sameDevicePeers.length>=policy.peerSampleMinimum&&sameDevicePeers.every((x:any)=>x.outcome==="INVALID");
  const current=await first(db,"SELECT quality_state,consecutive_valid,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",gatewayId);
- if(!deviceFailureShared&&shouldSuspendGateway(own.map((x:any)=>x.outcome),peer.map((x:any)=>x.outcome))){
-  const until=new Date(Date.now()+5*60_000).toISOString();
+ if(!deviceFailureShared&&shouldSuspendGateway(own.map((x:any)=>x.outcome),peer.map((x:any)=>x.outcome),policy)){
+  const until=new Date(Date.now()+policy.suspensionMs).toISOString();
   await run(db,"INSERT INTO dm_gateway_quality_state(gateway_id,quality_state,suspended_until,consecutive_valid,updated_at) VALUES(?,'SUSPENDED',?,0,?) ON CONFLICT(gateway_id) DO UPDATE SET quality_state='SUSPENDED',suspended_until=excluded.suspended_until,consecutive_valid=0,updated_at=excluded.updated_at",gatewayId,until,n);
   await run(db,"UPDATE dm_check_batches SET assigned_gateway_id=NULL,assignment_updated_at=?,updated_at=? WHERE assigned_gateway_id=? AND NOT EXISTS(SELECT 1 FROM dm_check_jobs j WHERE j.batch_id=dm_check_batches.id AND j.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))",n,n,gatewayId);
   await run(db,"INSERT INTO dm_gateway_audit_events(gateway_id,event_type,details,created_at) VALUES(?,?,?,?)",gatewayId,"GATEWAY_QUALITY_SUSPENDED",JSON.stringify({own_recent:own.map((x:any)=>x.outcome),peer_recent:peer.map((x:any)=>x.outcome),suspended_until:until}),n);
@@ -80,7 +80,7 @@ async function recordGatewayQuality(db:D1Database,gatewayId:string,tenantId:stri
  }
  const oldState=current?.quality_state||"HEALTHY";
  if(oldState==="SUSPENDED"&&current?.suspended_until&&Date.parse(current.suspended_until)>Date.now())return {state:"SUSPENDED",suspended_until:current.suspended_until};
- const next=nextQualityState(oldState,outcome,current?.consecutive_valid||0);
+ const next=nextQualityState(oldState,outcome,current?.consecutive_valid||0,policy.recoverySuccesses);
  const until=next.state==="SUSPENDED"?new Date(Date.now()+5*60_000).toISOString():null;
  await run(db,"INSERT INTO dm_gateway_quality_state(gateway_id,quality_state,suspended_until,consecutive_valid,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(gateway_id) DO UPDATE SET quality_state=excluded.quality_state,suspended_until=excluded.suspended_until,consecutive_valid=excluded.consecutive_valid,updated_at=excluded.updated_at",gatewayId,next.state,until,next.consecutiveValid,n);
  if(next.state==="SUSPENDED")await run(db,"INSERT INTO dm_gateway_audit_events(gateway_id,event_type,details,created_at) VALUES(?,?,?,?)",gatewayId,"GATEWAY_QUALITY_SUSPENDED",JSON.stringify({reason:"invalid result during probation",suspended_until:until}),n);
@@ -220,7 +220,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
     if(b.values.reportDateTime!=null&&!validText(b.values.reportDateTime,120,0))throw new ApiError(400,"Invalid reportDateTime");
     if(isNaN(new Date(b.checked_at).getTime())||isNaN(new Date(b.received_at).getTime()))throw new ApiError(400,"Invalid result timestamps");
     if(!isUsefulGatewayResult(b.values)){
-     await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"INVALID","Parsed reply contained no usable numeric metrics");
+     await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"INVALID","Parsed reply contained no usable numeric metrics",qualityPolicyFromEnv(env));
      const cancelled=await first(db,"SELECT attempt_id FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome='CANCELLED_AFTER_SEND'",b.attempt_id);
      const nextState=cancelled?"CANCELLED":"RETRY_PENDING";
      await db.batch([
@@ -232,7 +232,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
      const quality=await first(db,"SELECT quality_state,suspended_until FROM dm_gateway_quality_state WHERE gateway_id=?",g.id);
      return response({job_id:jid,state:nextState,result_usable:false,excluded_gateway_id:g.id,gateway_quality:quality?.quality_state||"SUSPECT",note:cancelled?"The cancelled operation stopped; the reply was not useful and was not cached.":"The reply was not useful; this device has been queued for a fresh attempt on another eligible Gateway."},202,origin);
     }
-    await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"VALID",null);
+    await recordGatewayQuality(db,g.id,a.tenant_id,jid,b.attempt_id,"VALID",null,qualityPolicyFromEnv(env));
     const x=await db.batch([
      db.prepare("INSERT INTO dm_daily_sms_results(id,tenant_id,canonical_device_id,business_date,checked_at,received_at,values_json,gateway_id,job_id,attempt_id,parser_version,created_at) SELECT ?,j.tenant_id,j.canonical_device_id,?,?,?,?,?,?,?,?,? FROM dm_check_jobs j JOIN dm_job_attempts a ON a.job_id=j.id WHERE j.id=? AND a.id=? AND a.gateway_id=? AND a.lease_token_hash=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY') AND j.state IN('LEASED','SENDING','AWAITING_REPLY') ON CONFLICT(tenant_id,canonical_device_id,business_date) DO UPDATE SET checked_at=excluded.checked_at,received_at=excluded.received_at,values_json=excluded.values_json,gateway_id=excluded.gateway_id,job_id=excluded.job_id,attempt_id=excluded.attempt_id,parser_version=excluded.parser_version WHERE excluded.checked_at>dm_daily_sms_results.checked_at").bind(uid(),b.business_date,new Date(b.checked_at).toISOString(),new Date(b.received_at).toISOString(),JSON.stringify(b.values),g.id,jid,b.attempt_id,b.parser_version,n,jid,b.attempt_id,g.id,th),
      db.prepare("UPDATE dm_job_attempts SET state='COMPLETED',reply_received_at=?,completed_at=? WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state IN('LEASED','SENDING','AWAITING_REPLY')").bind(new Date(b.received_at).toISOString(),n,b.attempt_id,g.id,th),
