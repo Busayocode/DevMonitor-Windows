@@ -541,13 +541,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun communityInstallationKey(): String {
+        val prefs = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
+        prefs.getString("community_installation_key", null)?.let { return it }
+        val bytes = ByteArray(32)
+        java.security.SecureRandom().nextBytes(bytes)
+        val generated = bytes.joinToString("") { "%02x".format(it) }
+        check(prefs.edit().putString("community_installation_key", generated).commit()) {
+            "Could not securely retain this phone's community enrolment identity"
+        }
+        return generated
+    }
+
     private fun registerGateway() {
         val baseUrl = controllerUrl.trim()
         val displayName = gatewayDisplayName.trim()
-        if (!signedIn || FirebaseAuth.getInstance().currentUser == null) {
-            status = "Sign in with Google before registering this phone."
-            return
-        }
         if (gatewayId != null) {
             status = "This installation is already registered as Gateway $gatewayId. It will not create a duplicate registration."
             return
@@ -558,9 +566,8 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             busy = true
-            status = "Registering this phone securely with the controller…"
+            status = "Enrolling this phone in the community gateway pool…"
             try {
-                val firebaseIdToken = firebaseTokens.getIdToken(forceRefresh = true)
                 val client = GatewayWorkerControllerClient(
                     baseUrl = baseUrl,
                     gatewayTokenProvider = {
@@ -570,12 +577,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 )
-                val registered = client.registerGateway(displayName, firebaseIdToken, credentialStore)
+                val registered = client.registerCommunityGateway(displayName, communityInstallationKey(), credentialStore)
                 gatewayId = registered.gatewayId
                 controllerUrl = registered.controllerBaseUrl
                 getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
                     .putString(GatewayForegroundService.KEY_CONTROLLER_URL, registered.controllerBaseUrl).apply()
-                status = "Gateway registration succeeded. Its private controller credential and pinned endpoint are encrypted on this phone."
+                status = "Community Gateway enrolled. No DevMonitor or Google account is required. Its controller credential is encrypted on this phone."
             } catch (error: Exception) {
                 status = "Gateway registration failed: ${error.localizedMessage ?: "Unknown error"}"
             } finally {
