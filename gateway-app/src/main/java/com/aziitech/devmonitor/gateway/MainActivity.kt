@@ -541,18 +541,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun communityInstallationKey(): String {
-        val prefs = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
-        prefs.getString("community_installation_key", null)?.let { return it }
-        val bytes = ByteArray(32)
-        java.security.SecureRandom().nextBytes(bytes)
-        val generated = bytes.joinToString("") { "%02x".format(it) }
-        check(prefs.edit().putString("community_installation_key", generated).commit()) {
-            "Could not securely retain this phone's community enrolment identity"
-        }
-        return generated
-    }
-
     private fun registerGateway() {
         val baseUrl = controllerUrl.trim()
         val displayName = gatewayDisplayName.trim()
@@ -577,7 +565,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 )
-                val registered = client.registerCommunityGateway(displayName, communityInstallationKey(), credentialStore)
+                val registered = client.registerCommunityGateway(displayName, credentialStore.loadOrCreateInstallationKey(), credentialStore)
                 gatewayId = registered.gatewayId
                 controllerUrl = registered.controllerBaseUrl
                 getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
