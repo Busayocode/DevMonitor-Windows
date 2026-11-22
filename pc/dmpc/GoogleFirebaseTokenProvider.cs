@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -188,7 +189,7 @@ public sealed class GoogleFirebaseTokenProvider : IGatewayAccessTokenProvider
         if (string.IsNullOrWhiteSpace(requestLine))
             throw new InvalidOperationException("Google sign-in returned an empty browser callback.");
 
-        var parts = requestLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var parts = requestLine.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2 || !parts[1].StartsWith("/", StringComparison.Ordinal))
             throw new InvalidOperationException("Google sign-in callback was malformed.");
         var callback = new Uri($"http://127.0.0.1:{port}{parts[1]}");
