@@ -50,6 +50,15 @@ class GatewayHybridApiClient(
     suspend fun listPersonalGateways(): JSONObject =
         request("GET", listOf("v1", "client", "gateways"))
 
+    suspend fun setGatewayPoolParticipation(gatewayId: String, enabled: Boolean): JSONObject {
+        requireUuid(gatewayId)
+        return request(
+            "PATCH",
+            listOf("v1", "client", "gateways", gatewayId, "pool-participation"),
+            body = JSONObject().put("accept_pool_jobs", enabled)
+        )
+    }
+
     /** Tenants are returned only when the signed-in Firebase user is a member. */
     suspend fun listTenants(): JSONObject =
         request("GET", listOf("v1", "client", "tenants"))
@@ -233,6 +242,9 @@ class GatewayHybridApiClient(
         when (method) {
             "GET" -> builder.get()
             "POST" -> builder.post(
+                (body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA_TYPE)
+            )
+            "PATCH" -> builder.patch(
                 (body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA_TYPE)
             )
             else -> throw IllegalArgumentException("Unsupported controller method")
