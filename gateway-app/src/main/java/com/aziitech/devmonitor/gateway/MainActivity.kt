@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
         val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
             refreshSmsReadiness()
-            status = "SMS permissions are already granted. SIM status refreshed; SMS sending and receiving are not implemented yet."
+            status = "SMS permissions are already granted. SIM status refreshed; No SMS was sent or received."
         } else {
             status = "Android will ask for the permissions needed for the dedicated Gateway role. This does not start an SMS operation."
             smsPermissionLauncher.launch(missing.toTypedArray())
