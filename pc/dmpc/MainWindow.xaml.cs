@@ -1447,6 +1447,10 @@ public partial class MainWindow : Window
             new GatewayDeviceSelection { Selected = false, DeviceId = id, QueryProfile = id.StartsWith("GLO-DD-", StringComparison.OrdinalIgnoreCase) || id.StartsWith("GLO-FD-", StringComparison.OrdinalIgnoreCase) ? "PARTNER" : "STANDARD" }).ToList();
         var deviceGrid = new DataGrid { ItemsSource = deviceRows, AutoGenerateColumns = true, IsReadOnly = false, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
         var jobsGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 220, MinHeight = 120, Margin = new Thickness(0, 6, 0, 10) };
+        var resultsGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 210, MinHeight = 100, Margin = new Thickness(0, 6, 0, 10) };
+        var historyGrid = new DataGrid { AutoGenerateColumns = true, IsReadOnly = true, CanUserAddRows = false, Height = 210, MinHeight = 100, Margin = new Thickness(0, 6, 0, 10) };
+        var historyFrom = new TextBox { Text = DateOnly.FromDateTime(DateTime.Today.AddDays(-30)).ToString("yyyy-MM-dd"), Width = 125 };
+        var historyTo = new TextBox { Text = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd"), Width = 125 };
         _gatewayJobsGrid = jobsGrid;
         var root = new StackPanel();
 
@@ -1537,6 +1541,90 @@ public partial class MainWindow : Window
             var completed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "COMPLETED");
             var failed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "FAILED");
             SetStatus($"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active. Results remain tenant-scoped on the controller.");
+        }
+
+        async Task LoadCompletedResultsAsync()
+        {
+            if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId) || tenants.SelectedItem is not GatewayTenantChoice tenant)
+                throw new InvalidOperationException("Connect to a workspace and refresh a batch first.");
+            using var batchDoc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id);
+            var rootNode = batchDoc.RootElement;
+            if (!rootNode.TryGetProperty("jobs", out var jobs) || jobs.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException("The controller did not return batch jobs.");
+
+            var rows = new List<object>();
+            foreach (var job in jobs.EnumerateArray())
+            {
+                var state = job.TryGetProperty("state", out var stateValue) ? stateValue.GetString() ?? "" : "";
+                if (state != "COMPLETED") continue;
+                var deviceId = job.TryGetProperty("canonical_device_id", out var deviceValue) ? deviceValue.GetString() ?? "" : "";
+                var expectedJobId = job.TryGetProperty("id", out var jobValue) ? jobValue.GetString() ?? "" : "";
+                if (deviceId.Length == 0 || expectedJobId.Length == 0) continue;
+
+                try
+                {
+                    using var resultDoc = await _gatewayClient.GetLatestDeviceResultAsync(tenant.Id, deviceId);
+                    var result = resultDoc.RootElement;
+                    var actualJobId = result.TryGetProperty("job_id", out var actualJobValue) ? actualJobValue.GetString() ?? "" : "";
+                    if (!string.Equals(actualJobId, expectedJobId, StringComparison.OrdinalIgnoreCase))
+                        continue; // Never attribute a newer result to this older batch.
+                    var values = result.TryGetProperty("values_json", out var valuesValue)
+                        ? System.Text.Json.JsonSerializer.Serialize(valuesValue, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })
+                        : "{}";
+                    rows.Add(new
+                    {
+                        Device = deviceId,
+                        BusinessDate = result.TryGetProperty("business_date", out var dateValue) ? dateValue.ToString() : "",
+                        CheckedAt = result.TryGetProperty("checked_at", out var checkedValue) ? checkedValue.ToString() : "",
+                        Gateway = result.TryGetProperty("gateway_id", out var gatewayValue) ? gatewayValue.ToString() : "",
+                        Attempt = result.TryGetProperty("attempt_id", out var attemptValue) ? attemptValue.ToString() : "",
+                        Values = values
+                    });
+                }
+                catch (System.Net.Http.HttpRequestException)
+                {
+                    // A completed job can precede result persistence by a short interval; skip and retry on demand.
+                }
+            }
+            resultsGrid.ItemsSource = rows;
+            SetStatus($"Loaded {rows.Count} result(s) correlated to this batch by exact job ID. Unmatched newer results were intentionally excluded.");
+        }
+
+        async Task LoadSelectedDeviceHistoryAsync()
+        {
+            if (_gatewayClient is null || tenants.SelectedItem is not GatewayTenantChoice tenant)
+                throw new InvalidOperationException("Connect to a workspace first.");
+            var selected = deviceRows.FirstOrDefault(x => x.Selected);
+            if (selected is null)
+                throw new InvalidOperationException("Select one device in the device list before loading its history.");
+            if (!DateOnly.TryParse(historyFrom.Text.Trim(), out var from) ||
+                !DateOnly.TryParse(historyTo.Text.Trim(), out var to) || to < from)
+                throw new InvalidOperationException("Enter a valid history date range using YYYY-MM-DD.");
+            if (to.DayNumber - from.DayNumber > 62)
+                throw new InvalidOperationException("History is limited to 63 calendar days per request.");
+
+            using var historyDoc = await _gatewayClient.GetDeviceHistoryAsync(tenant.Id, selected.DeviceId, from, to);
+            var historyRows = new List<object>();
+            if (historyDoc.RootElement.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in results.EnumerateArray())
+                {
+                    var values = item.TryGetProperty("values_json", out var valuesValue)
+                        ? System.Text.Json.JsonSerializer.Serialize(valuesValue, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })
+                        : "{}";
+                    historyRows.Add(new
+                    {
+                        Device = selected.DeviceId,
+                        BusinessDate = item.TryGetProperty("business_date", out var dateValue) ? dateValue.ToString() : "",
+                        CheckedAt = item.TryGetProperty("checked_at", out var checkedValue) ? checkedValue.ToString() : "",
+                        Gateway = item.TryGetProperty("gateway_id", out var gatewayValue) ? gatewayValue.ToString() : "",
+                        Job = item.TryGetProperty("job_id", out var jobValue) ? jobValue.ToString() : "",
+                        Values = values
+                    });
+                }
+            }
+            historyGrid.ItemsSource = historyRows;
+            SetStatus($"Loaded {historyRows.Count} history record(s) for {selected.DeviceId} from {from:yyyy-MM-dd} to {to:yyyy-MM-dd}.");
         }
 
         var signIn = B("Sign in with Google", async (_, _) =>
@@ -1673,6 +1761,17 @@ public partial class MainWindow : Window
             catch (Exception ex) { SetStatus(ex.Message, true); }
         });
 
+        var loadResults = B("Load completed results", async (_, _) =>
+        {
+            try { await LoadCompletedResultsAsync(); }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+        var loadHistory = B("Load selected device history", async (_, _) =>
+        {
+            try { await LoadSelectedDeviceHistoryAsync(); }
+            catch (Exception ex) { SetStatus(ex.Message, true); }
+        });
+
         root.Children.Add(Card(Stack(H("Gateway-connected PC workspace"),
             P("The PC remains a full offline-first DevMonitor client. Gateway operations are explicit, tenant-scoped and sent over HTTPS. This PC has no SMS modem or direct SMS sender."),
             H("Controller connection", 17), new TextBlock { Text = "HTTPS controller URL" }, controllerUrl,
@@ -1685,7 +1784,13 @@ public partial class MainWindow : Window
         root.Children.Add(Card(Stack(H("Authorised device checks", 17),
             P("Select the devices to authorise or check. Device grants are explicit and the controller independently verifies your Firebase account, tenant membership, worker ownership/pool opt-in and job state."),
             new WrapPanel { Children = { selectAll, clearSelection, grant, start, cancel } }, deviceGrid,
-            batchStatus, jobsGrid), Brushes.CadetBlue));
+            batchStatus, jobsGrid,
+            H("Completed batch results", 17),
+            P("Latest result rows are shown only when their controller job ID exactly matches the selected batch, preventing a delayed reply or later check from being attributed to the wrong run."),
+            new WrapPanel { Children = { loadResults } }, resultsGrid,
+            H("Device history", 17),
+            new WrapPanel { Children = { new TextBlock { Text = "From (YYYY-MM-DD)", VerticalAlignment = VerticalAlignment.Center }, historyFrom, new TextBlock { Text = "To (YYYY-MM-DD)", VerticalAlignment = VerticalAlignment.Center }, historyTo, loadHistory } },
+            historyGrid), Brushes.CadetBlue));
         if (deviceRows.Count == 0)
             SetStatus("No PC device list is saved yet. Import or sync the device list first, then return here.");
         if (!string.IsNullOrWhiteSpace(_gatewayBatchId) && _gatewayClient is not null)
