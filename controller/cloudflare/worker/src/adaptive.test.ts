@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   INTER_USER_COOLDOWN_MS,
+  initialWorkerPreferences,
   isUsefulGatewayResult,
   nextQualityState,
   shouldSuspendGateway
 } from "./adaptive";
 
 describe("adaptive Gateway policy", () => {
+  it("starts with an even round-robin allocation across ready workers", () => {
+    expect(initialWorkerPreferences(["a","b","c","d","e"], ["phone-a","phone-b"])).toEqual(["phone-a","phone-b","phone-a","phone-b","phone-a"]);
+    expect(initialWorkerPreferences(["a","b"], [])).toEqual([null,null]);
+  });
+
   it("uses a separate two-minute requester cooldown", () => {
     expect(INTER_USER_COOLDOWN_MS).toBe(120_000);
   });
