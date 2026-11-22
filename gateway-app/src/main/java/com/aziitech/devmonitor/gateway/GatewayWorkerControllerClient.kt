@@ -304,8 +304,8 @@ class GatewayWorkerControllerClient(
         }
         val cooldownSeconds = response.optInt("cooldown_seconds", 0)
         if (outcome == "CANCEL_REQUESTED_IN_FLIGHT") {
-            check(cooldownUntil == null && cooldownSeconds == 0) {
-                "Controller must not return a local cooldown for an in-flight cancellation"
+            check(cooldownUntil != null && cooldownSeconds > 0) {
+                "Controller must return the shared cancellation safety deadline for an in-flight cancellation"
             }
         }
 
