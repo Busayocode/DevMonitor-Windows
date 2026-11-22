@@ -39,6 +39,23 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         try {
             controller.markSending(work.jobId, work.attemptId, ledger, leaseTokens)
         } catch (failure: Exception) {
+            // If the parent batch was cancelled before the SENDING transition,
+            // release the lease as a clean pre-send cancellation, not ambiguity.
+            val latest = runCatching { controller.fetchActiveAttempt(leaseTokens) }.getOrNull()
+            if (latest?.batchCancellationRequested == true &&
+                latest.jobId == work.jobId && latest.attemptId == work.attemptId
+            ) {
+                val cancellation = runCatching {
+                    controller.cancelAttempt(
+                        work.jobId, work.attemptId,
+                        "Parent Hybrid batch cancellation arrived before SENDING was accepted",
+                        ledger, leaseTokens, gate
+                    )
+                }.getOrNull()
+                return GatewayCoordinatedDispatch.NotSent(
+                    "Parent batch cancellation blocked dispatch before SMS submission. Outcome: ${cancellation?.outcome ?: "reconciliation pending"}."
+                )
+            }
             // The server may have committed despite a lost response. Try the existing
             // ambiguity transition, but never send when acceptance is uncertain.
             runCatching {
