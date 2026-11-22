@@ -112,6 +112,9 @@ class GatewayWorkerControllerClient(
     /** Read server-side active work and compare it with locally retained lease material.
      * The server deliberately never returns lease tokens; missing local tokens require safe reconciliation.
      */
+    /** Authenticated read-only view of this Gateway's active attempt and eligible waiting jobs. */
+    suspend fun getQueueSnapshot(): JSONObject = get("v1/gateway/queue")
+
     suspend fun fetchActiveAttempt(
         leaseTokens: AndroidGatewayLeaseTokenStore
     ): ControllerActiveAttempt? {
