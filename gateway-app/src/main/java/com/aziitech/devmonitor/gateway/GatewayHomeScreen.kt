@@ -294,7 +294,7 @@ fun GatewayHomeScreen(
                             0 -> GatewayOverviewContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway, { selectedTab = 2 }
+                                onVerifyToken, onTestController, onRegisterGateway, workerState, onStartWorker, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
@@ -338,8 +338,13 @@ private fun GatewayOverviewContent(
     onVerifyToken: () -> Unit,
     onTestController: () -> Unit,
     onRegisterGateway: () -> Unit,
+    workerState: String,
+    onStartWorker: () -> Unit,
+    onStopWorker: () -> Unit,
     onOpenSetup: () -> Unit
 ) {
+    val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING"
+    val canStart = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !workerActive && !busy
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
             title = "Community gateway",
@@ -355,6 +360,16 @@ private fun GatewayOverviewContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             DevMonitorButton(
+                onClick = onStartWorker,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = canStart
+            ) { Text(if (workerActive) "Gateway service active" else "Start Gateway") }
+            DevMonitorOutlinedButton(
+                onClick = onStopWorker,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = workerActive && !busy
+            ) { Text("Stop Gateway") }
+            DevMonitorOutlinedButton(
                 onClick = onOpenSetup,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy
