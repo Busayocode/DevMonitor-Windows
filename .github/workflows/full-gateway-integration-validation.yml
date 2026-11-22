@@ -152,11 +152,13 @@ jobs:
           apk = sys.argv[1]
           forbidden = (
               b"android/telephony/SmsManager",
+              b"android/telephony/SmsMessage",
               b"android.permission.SEND_SMS",
               b"android.permission.RECEIVE_SMS",
               b"android.permission.READ_SMS",
               b"sendTextMessage",
               b"SmsDeliveryReceiver",
+              b"SmsReceiver",
           )
           with zipfile.ZipFile(apk) as archive:
               dex = b"".join(archive.read(name) for name in archive.namelist() if name.endswith(".dex"))
