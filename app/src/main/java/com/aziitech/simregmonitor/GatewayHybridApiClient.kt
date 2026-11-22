@@ -87,7 +87,7 @@ class GatewayHybridApiClient(
             })
             .put("app_version", appVersion)
         if (gatewayIds.isNotEmpty()) {
-            body.put("gateway_ids", JSONArray().apply { gatewayIds.forEach(::put) })
+            body.put("gateway_ids", JSONArray().apply { gatewayIds.forEach { gatewayId -> put(gatewayId) } })
         }
 
         val response = request(
