@@ -2542,6 +2542,7 @@ class MainActivity : ComponentActivity() {
                                                 status = AttemptStatus.SUCCESS,
                                                 raw = values.toString()
                                             )
+                                            if (selectedTab != 6) store.recordObservation(result)
                                             updateRecord(
                                                 code,
                                                 QueryRecord(
@@ -2894,6 +2895,7 @@ class MainActivity : ComponentActivity() {
                                         values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
                                         AttemptStatus.SUCCESS, values.toString()
                                     )
+                                    if (selectedTab != 6) store.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
                                         1, 1, AttemptStatus.SUCCESS, result,
