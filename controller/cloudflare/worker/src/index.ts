@@ -312,6 +312,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    }
    const ip=req.headers.get("CF-Connecting-IP")||"unknown";
    const ipHash=await digest(ip),day=n.slice(0,10);
+   await run(db,"DELETE FROM dm_gateway_enrollment_limits WHERE bucket_day<date(?, '-30 days')",day);
    await run(db,"INSERT INTO dm_gateway_enrollment_limits(ip_hash,bucket_day,attempts,updated_at) VALUES(?,?,1,?) ON CONFLICT(ip_hash,bucket_day) DO UPDATE SET attempts=attempts+1,updated_at=excluded.updated_at",ipHash,day,n);
    const limit=await first(db,"SELECT attempts FROM dm_gateway_enrollment_limits WHERE ip_hash=? AND bucket_day=?",ipHash,day);
    if((limit?.attempts||0)>5)throw new ApiError(429,"Community gateway enrolment limit reached for this network today. Try again tomorrow.");
