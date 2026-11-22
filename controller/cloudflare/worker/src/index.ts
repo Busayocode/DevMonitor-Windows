@@ -203,7 +203,8 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const active=await first(db,"SELECT count(*) n FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=? AND a.gateway_id=? AND a.state IN('SENDING','AWAITING_REPLY','AMBIGUOUS')",bid,source);
    let cooldownUntil:string|null=null;
    if(action==="cancel"&&(active?.n||0)>0){
-    cooldownUntil=new Date(Date.parse(batchState.cancellation_requested_at)+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
+    const exclusion=await first(db,"SELECT created_at FROM dm_batch_gateway_exclusions WHERE batch_id=? AND gateway_id=?",bid,source);
+    cooldownUntil=new Date(Date.parse(exclusion?.created_at||n)+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
     await extendGlobalDispatchCooldown(db,cooldownUntil);
    }
    await rebalance(db);
@@ -230,7 +231,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const inFlight=jobs.filter(x=>["SENDING","AWAITING_REPLY","AMBIGUOUS"].includes(x.state)).length;
    let cooldownUntil:string|null=null;
    if(inFlight>0){
-    cooldownUntil=new Date(Date.now()+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
+    cooldownUntil=new Date(Date.parse(batchState.cancellation_requested_at)+CANCELLATION_SAFETY_COOLDOWN_MS).toISOString();
     await extendGlobalDispatchCooldown(db,cooldownUntil);
    }
    return response({
