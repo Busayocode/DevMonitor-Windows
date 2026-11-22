@@ -198,7 +198,7 @@ fun GatewayHomeScreen(
                 Spacer(Modifier.weight(1f))
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("DEVMonitor 5.0", color = AuroraCyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    Text("Dedicated Gateway phone", color = Color.White.copy(alpha = .62f), style = MaterialTheme.typography.bodySmall)
+                    Text("Community pool participant", color = Color.White.copy(alpha = .62f), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -387,7 +387,7 @@ private fun GatewayQueueContent(
     val waiting = snapshot?.optJSONArray("waiting_jobs")
     val waitingCount = snapshot?.optInt("waiting_count") ?: 0
     val dispatch = snapshot?.optJSONObject("dispatch_state")
-    AuroraSectionHeader("Processing queue", "Gateway queue", "Live view of this phone's active lease and jobs within its authorised personal or opted-in tenant scope.")
+    AuroraSectionHeader("Processing queue", "Gateway queue", "Live view of this phone's active lease and globally shared jobs that remain individually authorised by each requesting account.")
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
         AuroraStatusPill(
             snapshot?.optString("worker_health") ?: "NOT REFRESHED",
@@ -415,7 +415,7 @@ private fun GatewayQueueContent(
         } else {
             Text("No active job is currently leased to this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        AuroraSectionHeader("Waiting work", "Available jobs", "The controller remains authoritative for FIFO order, user turns, Gateway eligibility and lease assignment.")
+        AuroraSectionHeader("Waiting work", "Available jobs", "The controller remains authoritative for global pool fairness, requester turns, Gateway eligibility and lease assignment.")
         if (waiting == null || waiting.length() == 0) {
             Text("No waiting jobs are currently visible to this Gateway.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
