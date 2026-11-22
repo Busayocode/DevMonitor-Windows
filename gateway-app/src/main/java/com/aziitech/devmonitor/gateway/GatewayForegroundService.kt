@@ -195,9 +195,9 @@ class GatewayForegroundService : Service() {
         }
     }
     /**
-     * Claim at most one controller-authorised job after a fresh recovery check.
-     * This persists the lease and attempt locally but deliberately does not
-     * transition to SENDING or invoke GatewaySmsDispatchCoordinator.
+     * Dispatch is deliberately disabled in this build. Reconcile an existing
+     * attempt, but never claim a fresh controller lease until guarded sending
+     * is explicitly implemented and enabled.
      */
     private suspend fun claimControllerWorkIfIdle(
         controller: GatewayWorkerControllerClient,
@@ -231,6 +231,11 @@ class GatewayForegroundService : Service() {
                     GatewayRecoveryStatus.NO_ACTIVE_WORK -> null
                 }
             }
+
+            // Fail closed: the current worker build cannot send outbound SMS.
+            // Do not reserve/lease queue work that this service cannot execute.
+            // Existing active attempts were reconciled above and remain protected.
+            return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
 
             if (!readiness.smsPermissionReady || !readiness.telephonyReady || !networkReady) {
                 return "Job claim paused until SMS permissions, selected SIM readiness and validated network are ready."
