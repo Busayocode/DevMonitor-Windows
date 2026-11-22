@@ -14,7 +14,7 @@ This branch is the durable, additive source-ZIP trail for DevMonitor. It is inte
 | Archive | Source ref | Meaning |
 |---|---|---|
 | Android v353 | `devmonitor-v353-source-baseline` | Protected, original v353 baseline |
-| Android integration v354 | `devmonitor-5.0-integration-work` | Snapshot containing the v354 Full build and Gateway integration work; not a claim that all four products are complete |
+| Android integration v354 | `devmonitor-four-app-v354-preserved-work` | Active development line based on the v354 integration commit; future daily snapshots follow this branch |
 | PC v340 | `devmonitor-four-app-v353-work` | Last confirmed Windows/PC source ZIP |
 
 ## Rules
