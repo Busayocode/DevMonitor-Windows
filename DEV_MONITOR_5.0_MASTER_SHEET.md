@@ -831,3 +831,12 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Hybrid dispatch excludes suspended Gateways and any Gateway whose suspension deadline is still in the future, in addition to health, heartbeat, SMS permission, selected SIM and network checks.
 - [x] The Hybrid setup list displays both operational health and reliability quality state before the operator selects workers.
 - [ ] Confirm through the full integration CI run that the updated Android selection logic and Worker changes compile and pass tests.
+
+
+## 52. Explicit Gateway tenant-pool participation — 22 Nov 2026
+
+- [x] Added a Full-app API method for the authenticated owner-only Gateway pool-participation endpoint.
+- [x] Hybrid setup now displays each Gateway's current pool setting and allows its owner to opt in or out.
+- [x] Pool participation remains OFF by default; the owner must explicitly allow a Gateway to process other tenant users' authorised requests.
+- [x] Controller claim logic remains authoritative and independently checks pool opt-in, tenant membership and active device grants.
+- [ ] Confirm this UI/API addition in the next Android/Worker CI run.
