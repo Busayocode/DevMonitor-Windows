@@ -81,15 +81,50 @@ jobs:
           GATEWAY_APK="${GATEWAY_APKS[0]}"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
-          DEV_CERT="$("$APKSIGNER" verify --verbose --print-certs "$DEV_APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-          GATEWAY_CERT="$("$APKSIGNER" verify --verbose --print-certs "$GATEWAY_APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-          test -n "$DEV_CERT"
-          test -n "$GATEWAY_CERT"
-          if [[ "$DEV_CERT" != "$GATEWAY_CERT" ]]; then
-            echo "::error::DevMonitor and Gateway APKs were not signed by the same release certificate."
-            exit 1
-          fi
-          echo "Both APKs are signed and verified with the same release certificate."
+
+          # apksigner output differs by build-tools version: older releases use
+          # "Signer #1 certificate ...", newer ones use "V2 Signer: certificate ...".
+          # Parse the certificate SHA-1 digest independently of that prefix, then
+          # enforce the already-established FieldPulse release identity.
+          python3 - "$APKSIGNER" "$DEV_APK" "$GATEWAY_APK" <<'PY'
+          import re
+          import subprocess
+          import sys
+
+          apksigner, dev_apk, gateway_apk = sys.argv[1:4]
+          expected = "8ac31b96527df89683d584a6d599100d885df536"
+
+          def certificate_sha1(apk):
+              result = subprocess.run(
+                  [apksigner, "verify", "--verbose", "--print-certs", apk],
+                  text=True, capture_output=True
+              )
+              output = (result.stdout or "") + "\\n" + (result.stderr or "")
+              if result.returncode:
+                  print(f"ERROR: apksigner could not verify {apk}.")
+                  print(output.strip())
+                  raise SystemExit(result.returncode)
+              match = re.search(
+                  r"certificate\\s+SHA-1\\s+digest\\s*:\\s*([0-9a-fA-F:]+)",
+                  output, re.IGNORECASE
+              )
+              if not match:
+                  print(f"ERROR: No certificate SHA-1 digest found for {apk}.")
+                  print(output.strip())
+                  raise SystemExit(1)
+              return match.group(1).replace(":", "").lower()
+
+          dev = certificate_sha1(dev_apk)
+          gateway = certificate_sha1(gateway_apk)
+          for label, digest in (("DevMonitor", dev), ("Gateway", gateway)):
+              print(f"{label} release certificate SHA-1: " +
+                    ":".join(digest[i:i+2].upper() for i in range(0, len(digest), 2)))
+              if digest != expected:
+                  raise SystemExit(f"ERROR: {label} APK does not use the established FieldPulse release certificate.")
+          if dev != gateway:
+              raise SystemExit("ERROR: DevMonitor and Gateway APKs use different release certificates.")
+          print("Both APKs are verified with the established FieldPulse release certificate.")
+          PY
 
       - name: Upload signed release APKs
         uses: actions/upload-artifact@v4
