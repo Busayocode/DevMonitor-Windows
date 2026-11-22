@@ -31,10 +31,10 @@ This branch contains the isolated Cloudflare implementation of the existing Gate
 3. Cancellation after confirmed SMS_SENT never cancels the in-flight request; it remains bound to its original attempt until reply or timeout.
 4. The server enforces a separate two-minute quiet interval between different requester accounts after the prior turn is resolved. It is not multiplied by the number of phones belonging to one requester.
 5. A claimed Gateway's owner may pre-empt future community dispatch, but cannot interrupt an SMS that has already been sent or whose send outcome is uncertain. The shared queue drains already-active attempts before switching requester turns.
-5. A timeout after a possible SMS send quarantines that physical Gateway; the next requester may proceed after the global quiet interval, but the quarantined phone cannot accept new work until safe recovery.
-6. Invalid results are retried on another eligible Gateway; repeated Gateway-specific failures trigger evidence-based suspension and probationary recovery.
-7. The backend never exposes a stored lease token through active-attempt recovery.
-8. A result must match the authenticated Gateway, exact job, exact attempt and hashed lease token.
+6. A timeout after a possible SMS send quarantines that physical Gateway; the next requester may proceed after the global quiet interval, but the quarantined phone cannot accept new work until safe recovery.
+7. Invalid results are retried on another eligible Gateway; repeated Gateway-specific failures trigger evidence-based suspension and probationary recovery.
+8. The backend never exposes a stored lease token through active-attempt recovery.
+9. A result must match the authenticated Gateway, exact job, exact attempt and hashed lease token.
 
 ## Important implementation differences from PostgreSQL
 
