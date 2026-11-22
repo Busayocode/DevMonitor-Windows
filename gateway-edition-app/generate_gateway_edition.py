@@ -318,6 +318,8 @@ for forbidden in (
     "Manifest.permission.READ_SMS",
     "SmsDeliveryTracker",
     "SmsDeliveryReceiver",
+    "SmsReceiver",
+    "android.telephony.SmsMessage",
     "sendTextMessage",
 ):
     if forbidden in main:
@@ -355,6 +357,8 @@ for generated in output_root.rglob("*.kt"):
         "Manifest.permission.READ_SMS",
         "SmsDeliveryTracker",
         "SmsDeliveryReceiver",
+        "SmsReceiver",
+        "android.telephony.SmsMessage",
         "sendTextMessage",
     ):
         if forbidden in content:
