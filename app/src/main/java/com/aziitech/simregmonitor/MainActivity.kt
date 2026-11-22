@@ -654,6 +654,7 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by remember { mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null }) }
         var hybridRemoteSummary by remember { mutableStateOf("") }
@@ -8388,17 +8389,21 @@ class MainActivity : ComponentActivity() {
                                     try {
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                         val gateways = api.listPersonalGateways().optJSONArray("gateways")
+                                        val poolParticipation = mutableMapOf<String, Boolean>()
                                         hybridGatewayOptions = buildList {
                                             for (i in 0 until (gateways?.length() ?: 0)) {
                                                 val row = gateways?.optJSONObject(i) ?: continue
                                                 if (!row.isNull("revoked_at") && row.has("revoked_at")) continue
                                                 val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
+                                                val poolEnabled = row.optBoolean("accept_pool_jobs")
+                                                poolParticipation[id] = poolEnabled
                                                 val label = row.optString("display_name", "Gateway phone") + " • " +
                                                     row.optString("health_state", "UNKNOWN") + " • " +
                                                     row.optString("quality_state", "HEALTHY")
                                                 add(id to label)
                                             }
                                         }
+                                        hybridGatewayPoolParticipation = poolParticipation
                                         hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No registered Gateway phones were found for this account." else "Select the Gateway phones allowed to receive this work."
                                         val saved = store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)
                                         hybridSelectedGatewayIds.clear()
@@ -8415,17 +8420,49 @@ class MainActivity : ComponentActivity() {
                         ) { Text("Refresh my Gateway phones") }
                         if (hybridGatewayOptions.isNotEmpty()) {
                             Text("Select Gateway workers", fontWeight = FontWeight.Bold)
+                            Text(
+                                "Pool sharing is OFF by default. Enable it only on phones you authorise to process other tenant users' requests.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             hybridGatewayOptions.forEach { (id, label) ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = id in hybridSelectedGatewayIds,
-                                        onCheckedChange = { checked ->
-                                            if (checked) {
-                                                if (hybridSelectedGatewayIds.size < 10) hybridSelectedGatewayIds.add(id)
-                                            } else hybridSelectedGatewayIds.remove(id)
-                                        }
-                                    )
-                                    Text(label, style = MaterialTheme.typography.bodySmall)
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = id in hybridSelectedGatewayIds,
+                                            onCheckedChange = { checked ->
+                                                if (checked) {
+                                                    if (hybridSelectedGatewayIds.size < 10) hybridSelectedGatewayIds.add(id)
+                                                } else hybridSelectedGatewayIds.remove(id)
+                                            }
+                                        )
+                                        Text(label, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 46.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Allow other tenant users", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                        Checkbox(
+                                            checked = hybridGatewayPoolParticipation[id] == true,
+                                            enabled = !hybridSetupBusy,
+                                            onCheckedChange = { enabled ->
+                                                scope.launch {
+                                                    hybridSetupBusy = true
+                                                    try {
+                                                        createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                                            .setGatewayPoolParticipation(id, enabled)
+                                                        hybridGatewayPoolParticipation = hybridGatewayPoolParticipation + (id to enabled)
+                                                        hybridSetupMessage = if (enabled) "Pool sharing enabled for $label." else "Pool sharing disabled for $label."
+                                                    } catch (failure: Exception) {
+                                                        hybridSetupMessage = "Pool participation update failed: " + (failure.message ?: "controller unavailable")
+                                                    } finally {
+                                                        hybridSetupBusy = false
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
