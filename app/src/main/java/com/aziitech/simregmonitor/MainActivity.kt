@@ -655,6 +655,7 @@ class MainActivity : ComponentActivity() {
         var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+        var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by remember { mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null }) }
         var hybridRemoteSummary by remember { mutableStateOf("") }
@@ -8388,23 +8389,29 @@ class MainActivity : ComponentActivity() {
                                     hybridSetupBusy = true
                                     try {
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
-                                        val gateways = api.listPersonalGateways().optJSONArray("gateways")
+                                        val gateways = api.listTenantGateways(hybridTenantId).optJSONArray("gateways")
                                         val poolParticipation = mutableMapOf<String, Boolean>()
+                                        val gatewayOwnership = mutableMapOf<String, Boolean>()
                                         hybridGatewayOptions = buildList {
                                             for (i in 0 until (gateways?.length() ?: 0)) {
                                                 val row = gateways?.optJSONObject(i) ?: continue
                                                 if (!row.isNull("revoked_at") && row.has("revoked_at")) continue
                                                 val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
-                                                val poolEnabled = row.optBoolean("accept_pool_jobs")
+                                                val poolEnabled = row.optInt("accept_pool_jobs") == 1
+                                                val isOwner = row.optInt("is_owner") == 1
                                                 poolParticipation[id] = poolEnabled
+                                                gatewayOwnership[id] = isOwner
+                                                val ownershipLabel = if (isOwner) "OWNED" else "SHARED POOL"
                                                 val label = row.optString("display_name", "Gateway phone") + " • " +
+                                                    ownershipLabel + " • " +
                                                     row.optString("health_state", "UNKNOWN") + " • " +
                                                     row.optString("quality_state", "HEALTHY")
                                                 add(id to label)
                                             }
                                         }
                                         hybridGatewayPoolParticipation = poolParticipation
-                                        hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No registered Gateway phones were found for this account." else "Select the Gateway phones allowed to receive this work."
+                                        hybridGatewayOwnership = gatewayOwnership
+                                        hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No Gateway phones are owned by you or opted into this tenant's pool." else "Select the Gateway phones allowed to receive this work."
                                         val saved = store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)
                                         hybridSelectedGatewayIds.clear()
                                         hybridSelectedGatewayIds.addAll(saved.filter { id -> hybridGatewayOptions.any { it.first == id } })
@@ -8417,7 +8424,7 @@ class MainActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !hybridSetupBusy && hybridTenantId.isNotBlank()
-                        ) { Text("Refresh my Gateway phones") }
+                        ) { Text("Refresh Gateway pool for this workspace") }
                         if (hybridGatewayOptions.isNotEmpty()) {
                             Text("Select Gateway workers", fontWeight = FontWeight.Bold)
                             Text(
@@ -8442,10 +8449,10 @@ class MainActivity : ComponentActivity() {
                                         Modifier.fillMaxWidth().padding(start = 46.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Allow other tenant users", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                        Text(if (hybridGatewayOwnership[id] == true) "Allow other tenant users" else "Pool setting managed by owner", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
                                         Checkbox(
                                             checked = hybridGatewayPoolParticipation[id] == true,
-                                            enabled = !hybridSetupBusy,
+                                            enabled = !hybridSetupBusy && hybridGatewayOwnership[id] == true,
                                             onCheckedChange = { enabled ->
                                                 scope.launch {
                                                     hybridSetupBusy = true
