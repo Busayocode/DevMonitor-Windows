@@ -548,3 +548,40 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Keep outbound SMS transmission disabled until deployment, multi-SIM checks, and controlled physical Globacom/3030 tests pass.
 
 **Operational boundary:** operator cancellation is now wired in source, but is not yet CI-verified in this slice. The backend cancellation contract is CI-verified on its separate branch, not deployed. This does not enable SMS sending or establish carrier-level readiness.
+
+
+## 37. Full ecosystem integration execution — 22 Nov 2026
+
+**Execution branch:** `devmonitor-5.0-full-integration` (created from the validated Gateway Android work branch).  
+**Purpose:** consolidate the approved Gateway/Hybrid requirements into one protected integration line. This branch is not the production `main` branch and must not be merged until acceptance tests pass.
+
+### Integration requirements to carry across Android, Windows and controller
+
+- [ ] Preserve the existing Full edition's direct-SMS mode and all established business features. Gateway/Hybrid is an additional transport/edition, not a replacement.
+- [ ] In Full Hybrid Mode, distribute the device workload across the local phone and eligible Gateway workers. Keep one combined operation/progress view and preserve per-worker cancel/move controls.
+- [ ] Treat multiple Gateway phones owned by one user as that user's worker capacity, not as separate competing queue users.
+- [ ] Use adaptive allocation: distribute initial work, then allow idle/available workers to take only unstarted work. Reassign work from a consistently unreliable Gateway only after the reliability policy's evidence threshold; quarantine/probation must prevent one bad response from causing a false ban.
+- [ ] Never transfer an SMS transaction that has already been sent while its reply is unresolved. Preserve its original attempt identity; delayed/duplicate replies must not be attributed to a later operation.
+- [ ] Keep shared cached results distinct from fresh checks. Preserve source, timestamp and provenance; stale cache must never be shown as a new response.
+- [ ] Preserve the agreed queue, cancellation and cooldown semantics. In particular, the four-minute cancellation cooldown is a distinct safety rule and must not be confused with the selected zero-second post-accepted-reply interval or ordinary response timeout.
+- [ ] Full local-only mode must not inherit Gateway queue/cooldown delays.
+- [ ] Keep SMS sending/receiving permissions confined to dedicated Gateway worker installations; the ordinary Gateway client must not gain SMS permissions.
+- [ ] Apply the same contract and user-visible status language on Android and Windows. Keep master-sheet and cross-platform tracking notes in each delivered source package.
+
+### Integration gates
+
+1. [ ] Locate and pin the exact Full v353 source baseline and Windows source baseline; record commit/archive hashes before edits.
+2. [ ] Map existing Android and Windows SMS query/result flows, cancellation points, operation progress models, history stores and report consumers.
+3. [ ] Implement shared operation/worker contracts without changing payment/MOM formulas, Google Drive behavior, reports, SMS Checker history or other protected business rules.
+4. [ ] Integrate Android Full + Hybrid transport behind explicit mode selection; add migration-safe persistence and UI.
+5. [ ] Integrate the equivalent Windows Full + Hybrid transport and shared operation view.
+6. [ ] Complete controller-side adaptive scheduling, bad-result quarantine/probation, safe reassignment, shared-cache provenance and cancellation closure.
+7. [ ] Run unit, integration, migration, permission/manifest, Android build and Windows build checks on the integration line.
+8. [ ] Run controlled physical-device tests with real 3030 messages, including late/duplicate replies, cancellation, worker loss, two/three Gateway phones and recovery.
+9. [ ] Produce separately identified Full and Gateway release artifacts only after the above gates pass.
+
+### Current execution finding
+
+The validated Gateway Android branch contains the Gateway prototype and extensive worker-safety source, but the Full v353 Android/Windows source baselines are not present as readable source files on the inspected branches. The repository's `main`, `development` and `inspection/v353-source-extraction` refs returned 404 for the checked root source paths; the known Gateway branch is readable. Therefore no safe edit to the Full Android or Windows application can be made from the currently verified source material. Do not fabricate an integration or modify v353 blindly. The next required input is to expose the exact v353 Android and Windows source archives (or their actual source branches) in this repository/workspace.
+
+**Release boundary remains unchanged:** no production branch merge, live Worker deployment, live database migration or live 3030 dispatch is authorized by this documentation update. Existing v353 remains protected.
