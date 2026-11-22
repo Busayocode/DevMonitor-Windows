@@ -41,6 +41,13 @@ class GatewayDispatchRecoveryAdapter {
         if (server == null) {
             val channel = ledger.load()
             val effectiveState = gate.state(now)
+            if (unresolved.isEmpty() && channel.cancellationCooldownUntil?.let { now.isBefore(it) } == true) {
+                return GatewayRecoveryResult(
+                    GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN,
+                    "The shared four-minute cancellation safety cooldown is active; no new 3030 query may start.",
+                    cooldownUntil = channel.cancellationCooldownUntil
+                )
+            }
             if (unresolved.isEmpty() && effectiveState == SmsChannelState.IDLE) {
                 return GatewayRecoveryResult(
                     GatewayRecoveryStatus.NO_ACTIVE_WORK,
