@@ -681,3 +681,13 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Add automated service-level regression coverage proving that no new lease is claimed while dispatch is disabled.
 - [ ] Wire Hybrid Mode into MainActivity only after the worker execution path and tests are complete.
 - [ ] No Worker deployment, D1 migration, live SMS, production merge or signed release was performed.
+
+
+## 46. Fresh-lease authorization policy — 22 Nov 2026
+
+- [x] Extracted the no-new-lease decision into pure GatewayDispatchPermissionPolicy in gateway-worker-core.
+- [x] Added unit tests proving disabled outbound SMS cannot claim fresh queue work and that the policy only permits claims when explicitly enabled.
+- [x] Wired the Gateway foreground service to the tested policy with outbound SMS explicitly false in this build.
+- [x] The guard is applied after recovery/reconciliation, so it blocks fresh queue leases without bypassing existing-attempt safety handling.
+- [ ] Re-run the full Android/Worker integration workflow after this policy/test addition; do not mark this slice CI-passed until the new run is confirmed.
+- [ ] The true policy case is a pure policy test only; no UI toggle or live sender is enabled by this change.
