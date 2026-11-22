@@ -73,6 +73,18 @@ class HybridDispatchPlannerTest {
         assertNotEquals(HybridDeviceState.CANCELLED, result[0].state)
     }
 
+    @Test fun fasterIdleWorkerReceivesUnstartedWorkBeforeSlowerWorker() {
+        val input = listOf(HybridAssignment("D1", "failed"))
+        val result = HybridDispatchPlanner.reassignUnstarted(
+            input, "failed",
+            listOf(
+                HybridWorker("slow", HybridWorkerKind.GATEWAY, averageReplyLatencyMs = 180_000),
+                HybridWorker("fast", HybridWorkerKind.GATEWAY, averageReplyLatencyMs = 35_000)
+            )
+        )
+        assertEquals("fast", result.single().workerId)
+    }
+
     @Test fun progressCombinesLocalAndGatewayWork() {
         val result = HybridDispatchPlanner.progress(
             listOf(
