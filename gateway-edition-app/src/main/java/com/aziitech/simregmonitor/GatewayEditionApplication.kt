@@ -6,8 +6,8 @@ import com.google.firebase.FirebaseOptions
 
 /**
  * Firebase is initialised explicitly for this separate package. The project
- * app ID below is a temporary build-time bootstrap copied from the Full app;
- * final Google sign-in requires registering the Gateway Edition package in Firebase.
+ * app ID below belongs to the separately registered Gateway Edition package.
+ * Google Sign-In uses the existing project Web OAuth client as its server client ID.
  */
 class GatewayEditionApplication : Application() {
     override fun onCreate() {
