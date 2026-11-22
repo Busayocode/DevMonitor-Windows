@@ -20,12 +20,14 @@ import com.aziitech.devmonitor.gateway.worker.GatewayCancellationSnapshot
 import com.aziitech.devmonitor.gateway.worker.Gateway3030InboxProcessor
 import com.aziitech.devmonitor.gateway.worker.GatewayDispatchRecoveryAdapter
 import com.aziitech.devmonitor.gateway.worker.GatewayDispatchPermissionPolicy
+import com.aziitech.devmonitor.gateway.worker.GatewayCoordinatedDispatch
 import com.aziitech.devmonitor.gateway.worker.GatewayRecoveryStatus
 import com.aziitech.devmonitor.gateway.worker.GatewayInboundSmsStore
 import com.aziitech.devmonitor.gateway.worker.GatewaySmsTransactionGate
 import java.time.Duration
 import java.time.Instant
 import com.aziitech.devmonitor.gateway.worker.GatewaySmsDispatchCoordinator
+import com.aziitech.devmonitor.gateway.ClaimedGatewayWork
 import com.aziitech.devmonitor.gateway.worker.SqliteSmsChannelStateStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -196,21 +198,102 @@ class GatewayForegroundService : Service() {
         }
     }
     /**
-     * Dispatch is deliberately disabled in this build. Reconcile an existing
-     * attempt, but never claim a fresh controller lease until guarded sending
-     * is explicitly implemented and enabled.
+     * Executes at most one controller-authorised 3030 query per physical SIM.
+     * The operator opt-in is persisted locally and defaults OFF. Existing
+     * attempts are reconciled before this method; no fresh lease is taken
+     * unless the opt-in, selected SIM, permissions and network all remain ready.
      */
     private suspend fun claimControllerWorkIfIdle(
         controller: GatewayWorkerControllerClient,
         readiness: GatewayPhoneReadinessState,
         networkReady: Boolean
     ): String? {
-        // This build has no operator-enabled outbound sender. Existing attempts
-        // and replies are reconciled by the preceding stages, independently.
-        if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled = false)) {
-            return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
+        val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)
+        if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled)) {
+            return "Dispatch is OFF. No new queue job was claimed. Turn on the explicit Gateway SMS control to process work."
         }
-        return "Dispatch is not configured; no queue job was claimed."
+        if (!readiness.smsPermissionReady || !readiness.telephonyReady || !networkReady) {
+            return "Dispatch is enabled, but SMS permissions, selected SIM readiness or validated network is not ready. No job was claimed."
+        }
+        val selectedSubscriptionId = readiness.selectedSubscriptionId
+            ?: return "Dispatch is enabled, but no explicit ready SIM is selected. No job was claimed."
+
+        val stored = runCatching { credentials.load() }.getOrNull()
+            ?: return "Gateway identity unavailable; no job was claimed."
+        val ledger = SqliteSmsChannelStateStore(applicationContext)
+        val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
+        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
+        try {
+            val recovery = GatewayDispatchRecoveryAdapter().reconcile(
+                controller = controller,
+                ledger = ledger,
+                leaseTokens = leaseTokens,
+                gate = gate
+            )
+            val work = when (recovery.status) {
+                GatewayRecoveryStatus.NO_ACTIVE_WORK -> {
+                    val claim = controller.claimAndPersist(
+                        gatewayId = stored.gatewayId,
+                        ledger = ledger,
+                        leaseTokens = leaseTokens
+                    )
+                    claim.work ?: return when (claim.dispatchState) {
+                        "INTER_USER_COOLDOWN" -> "Cooldown: another requester turn has finished. Waiting ${claim.retryAfterSeconds}s before the next user can start."
+                        "ACTIVE" -> "The current requester turn is still being processed by another Gateway worker. No device is assigned to this phone yet."
+                        else -> "No queued work is currently available."
+                    }
+                }
+                GatewayRecoveryStatus.ELIGIBLE_LEASED_WORK -> {
+                    val jobId = recovery.jobId ?: return "A leased job has no durable job ID; dispatch is blocked."
+                    val attemptId = recovery.attemptId ?: return "A leased job has no durable attempt ID; dispatch is blocked."
+                    val job = ledger.loadJob(jobId) ?: return "The durable leased job is missing; dispatch is blocked."
+                    val attempt = ledger.loadAttempts(jobId).firstOrNull { it.attemptId == attemptId }
+                        ?: return "The durable leased attempt is missing; dispatch is blocked."
+                    if (job.gatewayId != stored.gatewayId || attempt.gatewayId != stored.gatewayId) {
+                        gate.quarantine("Leased job does not belong to this registered Gateway identity.")
+                        return "Leased job identity mismatch. Gateway quarantined; no SMS was sent."
+                    }
+                    ClaimedGatewayWork(
+                        jobId = job.jobId,
+                        attemptId = attempt.attemptId,
+                        canonicalDeviceId = job.canonicalDeviceId,
+                        queryProfile = job.queryProfile,
+                        attemptNumber = job.attemptNumber,
+                        leaseExpiresAt = job.leaseExpiresAt
+                    )
+                }
+                GatewayRecoveryStatus.WAITING_FOR_DRAIN_WINDOW ->
+                    return "The previous 3030 reply is inside its quiet period. No new SMS was sent."
+                GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN ->
+                    return cooldownStatusText(recovery.cooldownUntil)
+                GatewayRecoveryStatus.RESUME_WAITING_FOR_REPLY ->
+                    return "An existing 3030 query is waiting for its matching reply. No second SMS was sent."
+                GatewayRecoveryStatus.QUARANTINED ->
+                    return "Gateway channel quarantined: " + recovery.reason
+            }
+
+            // Recheck the opt-in immediately before the irreversible send path.
+            if (!prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)) {
+                return "Dispatch was switched OFF before SMS submission. The leased job remains protected for reconciliation."
+            }
+            return when (val result = GatewaySmsDispatchCoordinator(applicationContext).dispatch(
+                work = work,
+                selectedSubscriptionId = selectedSubscriptionId,
+                controller = controller,
+                ledger = ledger,
+                leaseTokens = leaseTokens,
+                gate = gate,
+                responseTimeout = Duration.ofMinutes(2)
+            )) {
+                is GatewayCoordinatedDispatch.Submitted ->
+                    "SMS submitted to Android for ${work.canonicalDeviceId}. Waiting for the attempt-specific send callback and matching 3030 reply."
+                is GatewayCoordinatedDispatch.NotSent ->
+                    "No SMS was sent: ${result.reason}"
+            }
+        } finally {
+            ledger.close()
+        }
     }
 
     /**
@@ -504,6 +587,7 @@ class GatewayForegroundService : Service() {
         const val PREFERENCES = "devmonitor_gateway_runtime"
         const val KEY_CONTROLLER_URL = "controller_base_url"
         const val KEY_WORKER_MESSAGE = "worker_message"
+        const val KEY_OUTBOUND_SMS_ENABLED = "outbound_sms_enabled"
         private const val KEY_WORKER_STATE = "worker_state"
         private const val CHANNEL_ID = "gateway_worker_status"
         private const val NOTIFICATION_ID = 5300
