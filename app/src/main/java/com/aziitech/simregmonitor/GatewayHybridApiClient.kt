@@ -194,7 +194,7 @@ class GatewayHybridApiClient(
         val token = firebaseIdToken().takeIf(String::isNotBlank)
             ?: throw IOException("Firebase sign-in is required for Gateway requests")
         val urlBuilder = root.newBuilder()
-        segments.forEach(urlBuilder::addPathSegment)
+        segments.forEach { segment -> urlBuilder.addPathSegment(segment) }
         val url = urlBuilder
             .apply { query.forEach { (key, value) -> addQueryParameter(key, value) } }
             .build()
