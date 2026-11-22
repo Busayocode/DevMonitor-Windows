@@ -1,6 +1,6 @@
 # DevMonitor 5.0 — Master Development Sheet
 
-**Last updated:** 15 November 2026  
+**Last updated:** 22 November 2026  
 **Project status:** Active development — foundation and prototypes exist; Gateway 5.0 is not release-ready.  
 **Primary repository:** `Busayocode/DevMonitor-Windows`
 
@@ -849,3 +849,52 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Hybrid dispatch uses tenant-scoped discovery rather than personal-only Gateway discovery.
 - [x] Batch creation independently validates each selected Gateway as either owned by the requester or explicitly opted into the same tenant by its owner.
 - [ ] Confirm the tenant pool endpoint and shared-Gateway batch validation in Cloudflare CI, then confirm Android integration CI.
+
+
+## 54. v354-preserved four-app development line and permanent source archive — 22 Nov 2026
+
+### Source lineage and protected baseline
+- [x] Recovered the protected Android v353 source ZIP and confirmed its baseline commit lineage.
+- [x] Compared the v354 integration source against the protected v353 baseline: v354 is a direct descendant, 189 commits ahead and 0 behind. The v353 baseline branch remains untouched.
+- [x] Created `devmonitor-four-app-v354-preserved-work` from the v354 integration commit so new work starts with the complete v354 advancement, including the latest Hybrid, tenant-pool, quality-aware Gateway selection and cancellation safety work.
+- [x] Kept this development branch separate from `main` and the protected v353 baseline.
+
+### DevMonitor Full — v354
+- [x] Full remains the complete existing DevMonitor app with direct-SMS operation preserved as the default local-only mode.
+- [x] Hybrid Mode is optional and user-enabled. It splits a requested run between the existing local SMS path and selected, eligible Gateway workers.
+- [x] Hybrid discovery is tenant-scoped and respects Gateway health, recent heartbeat, selected SIM/network readiness, quality/suspension state, ownership and explicit shared-pool opt-in.
+- [x] Whole-batch cancellation propagates to the exact leased Gateway attempts. The shared four-minute cancellation safety barrier is retained for confirmed-sent attempts; uncertain sends remain quarantined.
+- [ ] Current four-app branch Android CI must pass before this source is marked build-verified again.
+
+### Dedicated Gateway worker app
+- [x] The v354 integration source contains a separate `:gateway-app` worker application with SMS send/receive permissions; this is the dedicated worker phone app, not the ordinary Gateway client edition.
+- [x] Worker foreground service performs authenticated heartbeat, durable attempt recovery, inbox reconciliation, controller job claiming and guarded dispatch.
+- [x] New outbound work is opt-in and defaults OFF. Claim/send requires runtime SMS permission, a ready explicitly selected SIM, validated network and a matching encrypted Gateway identity.
+- [x] Worker dispatch persists the controller lease and attempt, waits for the controller's SENDING acknowledgement, then uses the dedicated Android SMS coordinator and send-result callback.
+- [x] 3030 replies are processed only against the exact durable unresolved attempt. Late/unassigned replies are not attributed to a later job.
+- [x] The shared four-minute cancellation deadline survives process recreation and blocks new transactions while the original reply intake remains active.
+- [ ] Physical-device validation is still required for SIM selection, SMS send callback, real 3030 response parsing, delayed replies, process death/reboot and OEM background restrictions.
+- [ ] A live worker-to-controller-to-3030 round-trip has not yet been demonstrated. No production worker deployment is claimed.
+
+### Ordinary DevMonitor Gateway Edition — still outstanding
+- [ ] Build the separate full-featured Gateway client edition, preserving the common DevMonitor business features while routing every SMS check through the controller.
+- [ ] Its final manifest and packaged code must contain no native SMS send/receive/read permissions or direct-SMS implementation.
+- [ ] The existing `:gateway-app` is the worker app and must not be mislabeled as the Gateway client edition. The earlier auth/client prototype is not the completed full-featured Gateway edition.
+
+### DevMonitor PC — still outstanding
+- [x] Recovered the last confirmed PC source ZIP, v340, into the permanent archive.
+- [ ] Integrate the PC client with the authenticated Gateway controller and worker queue. PC must not send SMS itself.
+- [ ] Build and test a Windows release against the same Gateway job/result contract.
+
+### Permanent source ZIP archive
+- [x] Created permanent branch `devmonitor-source-archive`, separate from production and active development.
+- [x] Organized the source packages under `Android/`, `Gateway/`, `PC/` and `Manifests/`.
+- [x] Archived protected Android v353, v354 Full project + companion media ZIPs, Gateway worker source, Gateway controller source and PC v340.
+- [x] Recorded exact source refs/commits and SHA-256 checksums in `Manifests/source-archive-index.json`.
+- [x] Added a daily archive workflow that reads the active development branch and preserves versioned ZIPs without overwriting earlier versions.
+- [ ] Confirm the latest scheduled/archive workflow run after the source-ref update; any individual ZIP must remain below GitHub's 100 MB file limit.
+
+### Current validation boundary
+- Cloudflare controller type-check, tests and dry-run build passed in the current four-app validation run; **no deployment** was performed.
+- Android unit tests and signed release APK build are still pending the current run result.
+- No APK should be described as a completed four-product release until Full, Gateway Edition, standalone Gateway worker and Windows PC each have their own validated output and acceptance evidence.
