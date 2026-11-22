@@ -14,7 +14,8 @@ sealed interface GatewayCoordinatedDispatch {
 
 /**
  * One-at-a-time controller-authorised SMS dispatch coordinator.
- * Explicit worker API only; it is not yet called by GatewayForegroundService.
+ * Invoked by GatewayForegroundService only after persisted operator opt-in,
+ * recovery, selected-SIM validation and controller lease authorization.
  */
 class GatewaySmsDispatchCoordinator(context: Context) {
     private val appContext = context.applicationContext
