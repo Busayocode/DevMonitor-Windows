@@ -8317,6 +8317,8 @@ class MainActivity : ComponentActivity() {
                         Text("Local-only remains the default. Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch part of a run to Gateway phones.")
                         Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
                         Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
+                        Text("Give your jobs priority", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("A claimed Gateway can still help the community while it is available. It may send and receive SMS messages for other users' checks, even when you have not started one yourself. When you start your own SMS check, your jobs get priority on that Gateway; any SMS already in progress is safely resolved first.")
                         TextField(
                             value = gatewayClaimCode,
                             onValueChange = { gatewayClaimCode = it.filter(Char::isDigit).take(8) },
