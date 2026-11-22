@@ -8628,7 +8628,8 @@ class MainActivity : ComponentActivity() {
             val latest = hybridCacheLatest
             val values = latest?.optJSONObject("values_json")
             val checkedAt = latest?.optString("checked_at").orEmpty()
-            val cacheFresh = checkedAt.take(10) == java.time.LocalDate.now().toString()
+            val cacheDate = runCatching { java.time.Instant.parse(checkedAt).atZone(java.time.ZoneId.of("Africa/Lagos")).toLocalDate() }.getOrNull()
+            val cacheFresh = cacheDate == java.time.LocalDate.now(java.time.ZoneId.of("Africa/Lagos"))
             AlertDialog(
                 onDismissRequest = { if (!hybridCacheLoading) showHybridCacheDialog = false },
                 title = { Text("Shared Gateway cache • ${hybridCacheDeviceCode.orEmpty()}") },
