@@ -1,6 +1,7 @@
 package com.aziitech.simregmonitor
 
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.code.scanner.GmsBarcodeScanning
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -8323,6 +8324,25 @@ class MainActivity : ComponentActivity() {
                             label = { Text("8-digit Gateway pairing code") },
                             singleLine = true
                         )
+                        DevMonitorOutlinedButton(
+                            onClick = {
+                                GmsBarcodeScanning.getClient(this@MainActivity).startScan()
+                                    .addOnSuccessListener { barcode ->
+                                        val scanned = barcode.rawValue.orEmpty()
+                                        val code = Regex("[0-9]{8}$").find(scanned)?.value
+                                        if (code != null) gatewayClaimCode = code
+                                        else hybridSetupMessage = "That QR code is not a DevMonitor Gateway pairing code."
+                                    }
+                                    .addOnCanceledListener {
+                                        hybridSetupMessage = "QR scan cancelled. You can enter the 8-digit code manually."
+                                    }
+                                    .addOnFailureListener { failure ->
+                                        hybridSetupMessage = "QR scanner could not start: " + (failure.message ?: "Try entering the code manually.")
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hybridSetupBusy
+                        ) { Text("Scan Gateway QR code") }
                         DevMonitorOutlinedButton(
                             onClick = {
                                 scope.launch {
