@@ -50,7 +50,7 @@ class SqliteSmsChannelStateStoreTest {
 
 
     @Test
-    fun cancellationCooldownDeadlineSurvivesSqliteStoreRecreation() {
+    fun cancellationRequestAndInFlightTransactionSurviveSqliteStoreRecreation() {
         val now = Instant.parse("2026-11-16T10:00:00Z")
         val gate = GatewaySmsTransactionGate(store!!, Duration.ZERO)
         gate.begin(
@@ -64,11 +64,10 @@ class SqliteSmsChannelStateStoreTest {
 
         store = SqliteSmsChannelStateStore(context)
         val restoredGate = GatewaySmsTransactionGate(store!!, Duration.ZERO)
-        assertEquals(SmsChannelState.CANCELLATION_COOLDOWN, restoredGate.state(now.plusSeconds(239)))
-        assertEquals(SmsChannelState.IDLE, restoredGate.state(now.plusSeconds(240)))
-        assertFalse(restoredGate.recordCancellationAfterSubmission(
-            "attempt-cancel", now.plusSeconds(240), androidSubmissionSucceeded = true
-        ))
+        assertEquals(SmsChannelState.ACTIVE, restoredGate.state(now.plusSeconds(90)))
+        assertEquals("attempt-cancel", store!!.load().transaction?.attemptId)
+        assertEquals(now, store!!.load().cancellationRequestedAt)
+        assertEquals(null, store!!.load().cancellationCooldownUntil)
     }
 
     @Test
