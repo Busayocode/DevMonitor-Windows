@@ -110,6 +110,51 @@ class GatewayDispatchRecoveryAdapter {
             )
         }
 
+        if (server.batchCancellationRequested) {
+            val cancellation = runCatching {
+                controller.cancelAttempt(
+                    jobId = server.jobId,
+                    attemptId = server.attemptId,
+                    reason = "Parent Hybrid batch cancellation requested",
+                    ledger = ledger,
+                    leaseTokens = leaseTokens,
+                    transactionGate = gate
+                )
+            }.getOrElse { failure ->
+                return quarantine(
+                    gate,
+                    "Could not reconcile the parent batch cancellation with this Gateway attempt: ${failure.javaClass.simpleName}",
+                    server.jobId,
+                    server.attemptId
+                )
+            }
+            return when (cancellation.outcome) {
+                "CANCELLED_BEFORE_SEND" -> GatewayRecoveryResult(
+                    GatewayRecoveryStatus.NO_ACTIVE_WORK,
+                    "Parent batch cancelled this leased job before SMS submission; local lease safely released."
+                )
+                "CANCEL_REQUESTED_IN_FLIGHT" -> GatewayRecoveryResult(
+                    GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN,
+                    "Parent batch cancelled after confirmed SMS submission; original attempt retained and late replies are unassigned.",
+                    server.jobId,
+                    server.attemptId,
+                    cancellation.cooldownUntil
+                )
+                "BLOCKED_QUARANTINED" -> GatewayRecoveryResult(
+                    GatewayRecoveryStatus.QUARANTINED,
+                    "Parent batch cancellation found an uncertain send state; Gateway quarantined without starting a four-minute confirmed-send cooldown.",
+                    server.jobId,
+                    server.attemptId
+                )
+                else -> quarantine(
+                    gate,
+                    "Unexpected parent batch cancellation outcome: ${cancellation.outcome}",
+                    server.jobId,
+                    server.attemptId
+                )
+            }
+        }
+
         val channel = ledger.load()
         val assessment = GatewayDispatchRecoveryPolicy.assess(
             controller = ControllerDispatchSnapshot(server.jobId, server.attemptId, server.state),
