@@ -655,6 +655,7 @@ class MainActivity : ComponentActivity() {
         var showHybridSetup by remember { mutableStateOf(false) }
         var hybridSetupBusy by remember { mutableStateOf(false) }
         var hybridSetupMessage by remember { mutableStateOf("") }
+        var gatewayClaimCode by remember { mutableStateOf("") }
         var hybridControllerUrl by remember { mutableStateOf(store.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
         var hybridTenantId by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
@@ -8313,6 +8314,37 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text("Local-only remains the default. Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch part of a run to Gateway phones.")
+                        Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
+                        Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
+                        TextField(
+                            value = gatewayClaimCode,
+                            onValueChange = { gatewayClaimCode = it.filter(Char::isDigit).take(8) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("8-digit Gateway pairing code") },
+                            singleLine = true
+                        )
+                        DevMonitorOutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    hybridSetupBusy = true
+                                    try {
+                                        val result = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                            .claimCommunityGateway(gatewayClaimCode)
+                                        hybridSetupMessage = "Gateway " + result.optString("gateway_id") +
+                                            " (" + result.optString("display_name") + ") is now claimed by this account. Refresh the Gateway pool."
+                                        gatewayClaimCode = ""
+                                        hybridGatewayOptions = emptyList()
+                                        hybridSelectedGatewayIds.clear()
+                                    } catch (failure: Exception) {
+                                        hybridSetupMessage = "Gateway claim failed: " + (failure.message ?: "invalid or expired code")
+                                    } finally {
+                                        hybridSetupBusy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) && gatewayClaimCode.length == 8
+                        ) { Text("Claim this Gateway") }
                         TextField(
                             value = hybridControllerUrl,
                             onValueChange = { hybridControllerUrl = it },
