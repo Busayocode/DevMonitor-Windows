@@ -204,59 +204,10 @@ class GatewayForegroundService : Service() {
         readiness: GatewayPhoneReadinessState,
         networkReady: Boolean
     ): String? {
-        val stored = runCatching { credentials.load() }.getOrNull()
-            ?: return "Gateway identity unavailable; no job was claimed."
-        val ledger = SqliteSmsChannelStateStore(applicationContext)
-        val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
-        val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
-        try {
-            val recovery = GatewayDispatchRecoveryAdapter().reconcile(
-                controller = controller,
-                ledger = ledger,
-                leaseTokens = leaseTokens,
-                gate = gate
-            )
-            if (recovery.status != GatewayRecoveryStatus.NO_ACTIVE_WORK) {
-                return when (recovery.status) {
-                    GatewayRecoveryStatus.ELIGIBLE_LEASED_WORK ->
-                        "One controller lease is already persisted. Dispatch remains disabled."
-                    GatewayRecoveryStatus.RESUME_WAITING_FOR_REPLY ->
-                        "An existing attempt is waiting for its 3030 reply. No new job was claimed."
-                    GatewayRecoveryStatus.WAITING_FOR_DRAIN_WINDOW ->
-                        "The SMS channel is not idle. No new job was claimed."
-                    GatewayRecoveryStatus.WAITING_FOR_CANCELLATION_COOLDOWN ->
-                        cooldownStatusText(recovery.cooldownUntil)
-                    GatewayRecoveryStatus.QUARANTINED ->
-                        "Gateway channel quarantined: " + recovery.reason
-                    GatewayRecoveryStatus.NO_ACTIVE_WORK -> null
-                }
-            }
-
-            // Fail closed: the current worker build cannot send outbound SMS.
-            // Do not reserve/lease queue work that this service cannot execute.
-            // Existing active attempts were reconciled above and remain protected.
-            return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
-
-            if (!readiness.smsPermissionReady || !readiness.telephonyReady || !networkReady) {
-                return "Job claim paused until SMS permissions, selected SIM readiness and validated network are ready."
-            }
-
-            val claim = controller.claimAndPersist(
-                gatewayId = stored.gatewayId,
-                ledger = ledger,
-                leaseTokens = leaseTokens
-            )
-            val claimed = claim.work ?: return when (claim.dispatchState) {
-                "INTER_USER_COOLDOWN" -> "Cooldown: another requester turn has finished. Waiting " + claim.retryAfterSeconds + "s before the next user can start."
-                "ACTIVE" -> "The current requester turn is still being processed by other eligible Gateway workers. No device is assigned to this phone yet."
-                else -> "No queued job is currently available. SMS sending remains disabled."
-            }
-
-            return "Claimed and securely persisted one job (" + claimed.jobId +
-                "). It is not sent; waiting for the next guarded dispatch stage."
-        } finally {
-            ledger.close()
-        }
+        // Keep the method boundary for the heartbeat status flow, but do not
+        // lease fresh work until an explicitly enabled, guarded SMS sender exists.
+        // Existing attempts and replies are reconciled by the preceding stages.
+        return "Dispatch is disabled. No new queue job was claimed; existing attempts remain available for safe reconciliation."
     }
 
     /**
