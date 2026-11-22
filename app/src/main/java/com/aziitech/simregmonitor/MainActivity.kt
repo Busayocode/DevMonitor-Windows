@@ -2871,7 +2871,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                     val today = java.time.LocalDate.now()
-                    val from = today.minusDays(30).toString()
+                    val from = today.minusDays(60).toString()
                     val to = today.toString()
                     hybridCacheLatest = runCatching {
                         api.latestDeviceResult(hybridTenantId, canonicalDeviceCode(deviceCode))
@@ -8671,7 +8671,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (hybridCacheLoading) Text("Loading shared cache…")
                         if (hybridCacheMessage.isNotBlank()) Text(hybridCacheMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Recent shared history (30 days)", fontWeight = FontWeight.Bold)
+                        Text("Recent shared history (60 days)", fontWeight = FontWeight.Bold)
                         if (hybridCacheHistory.isEmpty()) {
                             Text("No historical cache rows were returned.", style = MaterialTheme.typography.bodySmall)
                         } else {
