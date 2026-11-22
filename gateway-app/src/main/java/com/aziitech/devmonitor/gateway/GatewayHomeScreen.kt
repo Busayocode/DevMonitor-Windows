@@ -294,7 +294,7 @@ fun GatewayHomeScreen(
                             0 -> GatewayOverviewContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway
+                                onVerifyToken, onTestController, onRegisterGateway, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
@@ -337,7 +337,8 @@ private fun GatewayOverviewContent(
     onSignIn: () -> Unit,
     onVerifyToken: () -> Unit,
     onTestController: () -> Unit,
-    onRegisterGateway: () -> Unit
+    onRegisterGateway: () -> Unit,
+    onOpenSetup: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
@@ -354,10 +355,10 @@ private fun GatewayOverviewContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             DevMonitorButton(
-                onClick = { },
+                onClick = onOpenSetup,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = false
-            ) { Text("Community enrollment is being added") }
+                enabled = !busy
+            ) { Text("Configure phone and SIM") }
         }
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
             Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
