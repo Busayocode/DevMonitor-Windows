@@ -661,6 +661,11 @@ class MainActivity : ComponentActivity() {
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
         var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        LaunchedEffect(codes) {
+            hybridRemoteProvenance = codes.mapNotNull { code ->
+                store.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
+            }.toMap()
+        }
         var showHybridWorkerManager by remember { mutableStateOf(false) }
         var hybridWorkerRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
         var hybridWorkerActionBusy by remember { mutableStateOf(false) }
