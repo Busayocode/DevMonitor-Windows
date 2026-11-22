@@ -7,7 +7,7 @@ INSERT INTO dm_users(id,auth_subject) VALUES
  ('11111111-1111-4111-8111-111111111111','smoke-test-firebase-uid');
 INSERT INTO dm_tenants(id,display_name) VALUES
  ('22222222-2222-4222-8222-222222222222','Smoke test tenant');
-INSERT INTO dm_tenant_memberships(tenant_id,user_id,\"role\") VALUES
+INSERT INTO dm_tenant_memberships(tenant_id,user_id,"role") VALUES
  ('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','OWNER');
 INSERT INTO dm_tenant_device_access(tenant_id,canonical_device_id,access_state) VALUES
  ('22222222-2222-4222-8222-222222222222','SMOKE-DEVICE-1','ACTIVE'),
