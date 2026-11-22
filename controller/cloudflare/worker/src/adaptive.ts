@@ -52,4 +52,8 @@ export function nextQualityState(
   return { state: current, consecutiveValid: 0 };
 }
 
-// CI validation branch: exercise the adaptive Gateway policy in the worker workflow.
+/** Round-robin preferences make the initial allocation as even as possible. */
+export function initialWorkerPreferences<T>(items: T[], workerIds: string[]): Array<string | null> {
+  if (workerIds.length === 0) return items.map(() => null);
+  return items.map((_, index) => workerIds[index % workerIds.length]);
+}
