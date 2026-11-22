@@ -101,3 +101,5 @@ export function initialWorkerPreferences<T>(items: T[], workerIds: string[]): Ar
   if (workerIds.length === 0) return items.map(() => null);
   return items.map((_, index) => workerIds[index % workerIds.length]);
 }
+
+// CI marker for configurable quality thresholds and latency-aware work stealing.
