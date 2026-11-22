@@ -578,9 +578,37 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 5. Obtain the latest Windows source package before attempting Windows parity work.
 6. Only after CI and controlled tests pass, request approval for a test D1 migration/deployment and real SMS validation. No production deployment without explicit approval.
 
-### Security hold — source archive credentials
-- A source review found plaintext release-signing passwords and a Drive API key in the v353 archive's `gradle.properties`.
-- The active integration branch's extracted `gradle.properties` has been sanitized; these values are now blank and must be supplied through approved local/GitHub secret handling.
-- The original v353 ZIP and earlier Git commits still contain the original values. Treat them as exposed; rotate the Drive API key and release-signing passwords before any release use.
-- Do not publish a signed APK or deploy production services until credential rotation and repository-history cleanup have been completed.
-- No credential values are copied into this worksheet.
+### Credential restoration — 22 Nov 2026
+- At the user's explicit request, the original v353 `gradle.properties` was restored from the preserved source archive on this integration branch.
+- The original release-signing password properties and Drive API key property were verified as populated; values are intentionally not displayed in logs or this worksheet.
+- Preserve these original working settings exactly. Do not blank, rename, rotate, or migrate them unless the user explicitly authorizes that change.
+- The restoration workflow completed successfully: [run #44991756550](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/44991756550).
+- Production `main` was not changed.
+
+
+## 39. Integration audit and next implementation slice — 22 Nov 2026
+
+### Current verified state
+- [x] Repository is private; connected GitHub account retains admin/push access.
+- [x] Cloudflare GitHub App repository access was confirmed by the user as **All repositories**. This confirms installation scope, not a successful project deployment.
+- [x] Combined integration workflow run #44980698770 completed with both `android` and `cloudflare-controller` jobs successful.
+- [x] The original v353 Gradle properties were restored on this branch and verified populated; see Credential restoration above.
+- [ ] No current CI check is attached to the latest credentials-restoration commit itself; rerun validation after the integration source changes.
+
+### Full-app integration audit
+- Existing v353 `MainActivity` still runs the original local SMS path directly through `sendSmsWithDeliveryMonitoring` and the local SMS inbox listener.
+- No Hybrid orchestration layer is currently connected to that loop. The Full app does not yet partition a run between local and Gateway workers, merge remote results into the existing `QueryRecord`/daily history stores, or expose worker-level move/cancel controls.
+- The Cloudflare Worker already defines authenticated client batch creation, personal Gateway listing, Gateway pool participation, latest-result/history reads, and batch cancellation. The batch contract requires a tenant ID and server-authorized device grants; the Full app currently has no tenant/device-grant discovery and selection flow. Do not guess a tenant ID or submit devices without those grants.
+- The Gateway worker API and the Full-app client API are distinct authentication domains: Firebase ID token for user/client requests; encrypted opaque Gateway credential for worker requests.
+- The existing Gateway worker Android package contains SMS permissions and worker service code. Keep it treated as the dedicated worker installation; do not copy those permissions into the ordinary Full/Gateway client.
+- Full-app local-only mode must remain the existing direct-SMS behavior and must not inherit Gateway inter-user cooldown.
+- No live SMS, controller request, D1 migration, Cloudflare deployment, paid infrastructure provisioning, or signed release was performed during this audit.
+
+### Next implementation gates
+1. Add a user-authenticated client transport in the Full app without changing the existing direct-SMS path.
+2. Complete the missing tenant/device-access discovery and safe enrollment contract before enabling batch submission from real app data.
+3. Add explicit Local / Hybrid mode selection; keep Local as default and preserve the existing Full app flow.
+4. Implement one operation ID, local/Gateway partitioning, combined progress/results, provenance and stale-cache labels, plus safe per-worker/whole-operation cancellation and reassignment of unstarted work only.
+5. Test the approved 120-second reply windows, two-minute inter-user quiet interval, separate four-minute cancellation safety barrier, ambiguous late replies, and multiple Gateway phones.
+6. Obtain the latest Windows source package before Windows parity work.
+7. Only after CI and controlled tests pass, request approval for test-environment D1 migration/deployment and controlled real-SMS validation.
