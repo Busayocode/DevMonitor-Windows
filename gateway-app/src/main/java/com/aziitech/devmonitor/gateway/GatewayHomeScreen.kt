@@ -298,7 +298,11 @@ fun GatewayHomeScreen(
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
-                            else -> GatewayAccountContent(signedIn, gatewayId, busy, onVerifyToken)
+                            else -> GatewayAccountContent(
+                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
+                                onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
+                                onVerifyToken, onTestController, onRegisterGateway
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -638,15 +642,88 @@ private fun GatewayPhoneContent(
 }
 
 @Composable
-private fun GatewayAccountContent(signedIn: Boolean, gatewayId: String?, busy: Boolean, onVerifyToken: () -> Unit) {
-    AuroraSectionHeader("Account", "Gateway ownership", "Your Gateway identity and security controls.")
+private fun GatewayAccountContent(
+    signedIn: Boolean,
+    status: String,
+    controllerUrl: String,
+    gatewayDisplayName: String,
+    gatewayId: String?,
+    busy: Boolean,
+    onControllerUrlChange: (String) -> Unit,
+    onGatewayDisplayNameChange: (String) -> Unit,
+    onSignIn: () -> Unit,
+    onVerifyToken: () -> Unit,
+    onTestController: () -> Unit,
+    onRegisterGateway: () -> Unit
+) {
+    AuroraSectionHeader(
+        "Optional personal ownership",
+        "Claim this Gateway",
+        "Community mode is the intended default. Use these account controls only when you want to attach this phone to your personal DevMonitor account."
+    )
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraViolet) {
-        AuroraStatusPill(if (gatewayId != null) "REGISTERED" else if (signedIn) "AUTHENTICATED — NOT REGISTERED" else "SIGN-IN REQUIRED", if (gatewayId != null) AuroraEmerald else AuroraCyan)
+        AuroraStatusPill(
+            if (gatewayId != null) "REGISTERED" else "NOT CLAIMED",
+            if (gatewayId != null) AuroraEmerald else AuroraCyan
+        )
         Text("Gateway ID", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        Text(gatewayId ?: "Not registered", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("The private controller credential is encrypted with Android Keystore and is never displayed. This phone will only receive jobs authorized for its registered identity.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DevMonitorOutlinedButton(onClick = onVerifyToken, modifier = Modifier.fillMaxWidth(), enabled = signedIn && !busy) {
-            Text("Verify account session")
+        Text(gatewayId ?: "No Gateway identity assigned", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "A future claim flow will pair this existing gateway identity using a one-time code or QR scan. It must not create a duplicate gateway or allow another account to claim it without physical proof.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+        Text("Account", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        AuroraStatusPill(if (signedIn) "SIGNED IN" else "NOT SIGNED IN", if (signedIn) AuroraEmerald else AuroraCyan)
+        DevMonitorButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (signedIn) "Switch account" else "Sign in / Create account")
         }
+        DevMonitorOutlinedButton(onClick = onVerifyToken, modifier = Modifier.fillMaxWidth(), enabled = signedIn && !busy) {
+            Text("Verify secure account session")
+        }
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
+        Text("Legacy personal registration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "This creates a new account-owned Gateway using the current controller API. It is retained for compatibility; it does not yet claim an existing community gateway.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = controllerUrl,
+            onValueChange = onControllerUrlChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("HTTPS controller URL") },
+            enabled = gatewayId == null && !busy
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = gatewayDisplayName,
+            onValueChange = onGatewayDisplayNameChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Gateway name") },
+            enabled = gatewayId == null && !busy
+        )
+        DevMonitorButton(
+            onClick = onRegisterGateway,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = signedIn && gatewayId == null && controllerUrl.isNotBlank() && gatewayDisplayName.isNotBlank() && !busy
+        ) { Text("Register personal Gateway") }
+        DevMonitorOutlinedButton(
+            onClick = onTestController,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = signedIn && controllerUrl.isNotBlank() && !busy
+        ) { Text("Test authenticated controller connection") }
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
+        Text("Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "The private controller credential is encrypted on this phone. A gateway may only be claimed by one account at a time, with fresh physical pairing proof.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
