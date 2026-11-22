@@ -72,6 +72,7 @@ import com.aziitech.devmonitor.gateway.ui.DevMonitorNavGlyph
 import com.aziitech.devmonitor.gateway.ui.DevMonitorOutlinedButton
 import com.aziitech.devmonitor.gateway.ui.fieldPulseBackground
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 private data class GatewayNavigationItem(val label: String, val glyph: String, val tab: Int)
 
@@ -115,7 +116,10 @@ fun GatewayHomeScreen(
     onStopWorker: () -> Unit,
     onCancelActiveJob: () -> Unit,
     outboundSmsEnabled: Boolean,
-    onOutboundSmsEnabledChange: (Boolean) -> Unit
+    onOutboundSmsEnabledChange: (Boolean) -> Unit,
+    queueSnapshot: JSONObject?,
+    queueLoading: Boolean,
+    onRefreshQueue: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Overview", "Queue", "Gateway", "Account") }
@@ -292,7 +296,7 @@ fun GatewayHomeScreen(
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway
                             )
-                            1 -> GatewayQueueContent()
+                            1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
                             else -> GatewayAccountContent(signedIn, gatewayId, busy, onVerifyToken)
                         }
@@ -429,12 +433,52 @@ private fun GatewayOverviewContent(
 }
 
 @Composable
-private fun GatewayQueueContent() {
-    AuroraSectionHeader("Processing queue", "Gateway queue", "Queue visibility will appear here when the controller is connected.")
-    AuroraHero("Assigned work", "0 jobs", "No jobs are currently assigned to this phone.", "Live queue is not active yet.")
+private fun GatewayQueueContent(
+    snapshot: JSONObject?,
+    loading: Boolean,
+    onRefresh: () -> Unit
+) {
+    val active = snapshot?.optJSONObject("active_attempt")
+    val waiting = snapshot?.optJSONArray("waiting_jobs")
+    val waitingCount = snapshot?.optInt("waiting_count") ?: 0
+    val dispatch = snapshot?.optJSONObject("dispatch_state")
+    AuroraSectionHeader("Processing queue", "Gateway queue", "Live view of this phone's active lease and jobs within its authorised personal or opted-in tenant scope.")
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-        AuroraStatusPill("CONTROLLER NOT CONNECTED", AuroraCyan)
-        Text("The central FIFO queue, job leases, retry state and visible queue position will be shown here after controller integration.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AuroraStatusPill(
+            snapshot?.optString("worker_health") ?: "NOT REFRESHED",
+            if (snapshot?.optString("worker_health") == "READY") AuroraEmerald else AuroraCyan
+        )
+        Text("Waiting jobs visible to this Gateway: $waitingCount", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Requester turn: ${dispatch?.optString("state") ?: "Unknown"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Heartbeat: ${snapshot?.optString("heartbeat_at") ?: "Not available"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DevMonitorButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), enabled = !loading) {
+            Text(if (loading) "Refreshing queue…" else "Refresh queue")
+        }
+        if (active != null) {
+            AuroraSectionHeader("Active transaction", "Current job", "An already leased or sent SMS remains tied to this attempt until it is safely resolved.")
+            Text("Device: ${active.optString("canonical_device_id")}", fontWeight = FontWeight.Bold)
+            Text("State: ${active.optString("state")} • Attempt ${active.optInt("attempt_number")}")
+            Text("Lease expires: ${active.optString("lease_expires_at")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("No active job is currently leased to this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AuroraSectionHeader("Waiting work", "Available jobs", "The controller remains authoritative for FIFO order, user turns, Gateway eligibility and lease assignment.")
+        if (waiting == null || waiting.length() == 0) {
+            Text("No waiting jobs are currently visible to this Gateway.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            for (index in 0 until waiting.length()) {
+                val job = waiting.optJSONObject(index) ?: continue
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(job.optString("canonical_device_id"), fontWeight = FontWeight.SemiBold)
+                    Text("${job.optString("query_profile")} • ${job.optString("state")} • Attempt ${job.optInt("attempt_count")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Text(
+            snapshot?.optString("note") ?: "Start the Gateway service and refresh to load the authenticated queue snapshot.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
