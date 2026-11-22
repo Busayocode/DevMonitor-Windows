@@ -255,6 +255,8 @@ class GatewayForegroundService : Service() {
                     )
                     claim.work ?: return when (claim.dispatchState) {
                         "INTER_USER_COOLDOWN" -> "Cooldown: another requester turn has finished. Waiting ${claim.retryAfterSeconds}s before the next user can start."
+                        "PREEMPT_DRAIN" -> "Owner priority requested. Waiting for already-started community SMS work to settle; no additional community jobs will be sent."
+                        "OWNER_PRIORITY" -> "Owner priority is ready. This Gateway will process its account owner's queued jobs first."
                         "ACTIVE" -> "The current requester turn is still being processed by another Gateway worker. No device is assigned to this phone yet."
                         else -> "No queued work is currently available."
                     }
