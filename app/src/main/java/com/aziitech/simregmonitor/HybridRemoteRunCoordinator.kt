@@ -90,8 +90,39 @@ class HybridRemoteRunCoordinator(
                                 }
                             }
                         }
-                        "FAILED", "AMBIGUOUS" -> failed++
-                        "CANCELLED" -> cancelled++
+                        "FAILED", "AMBIGUOUS" -> {
+                            failed++
+                            if (code !in merged) {
+                                val attempt = job.optInt("attempt_count", 1).coerceAtLeast(1)
+                                val status = if (job.optString("state").equals("AMBIGUOUS", true)) AttemptStatus.TIMEOUT else AttemptStatus.SEND_FAILED
+                                newRecords[code] = QueryRecord(
+                                    code = code,
+                                    type = QueryType.from(code),
+                                    attempt = attempt,
+                                    repetitionsSent = attempt,
+                                    responseCount = 0,
+                                    status = status,
+                                    error = "Gateway operation ended as ${job.optString("state")}; no fresh result was merged."
+                                )
+                                merged += code
+                            }
+                        }
+                        "CANCELLED" -> {
+                            cancelled++
+                            if (code !in merged) {
+                                val attempt = job.optInt("attempt_count", 1).coerceAtLeast(1)
+                                newRecords[code] = QueryRecord(
+                                    code = code,
+                                    type = QueryType.from(code),
+                                    attempt = attempt,
+                                    repetitionsSent = attempt,
+                                    responseCount = 0,
+                                    status = AttemptStatus.TIMEOUT,
+                                    error = "Gateway work was cancelled before completion."
+                                )
+                                merged += code
+                            }
+                        }
                         "LEASED", "SENDING", "AWAITING_REPLY" -> active++
                         else -> waiting++
                     }
@@ -110,7 +141,43 @@ class HybridRemoteRunCoordinator(
                     newRecords = newRecords
                 )
             )
-            if (status in setOf("COMPLETED", "PARTIAL", "FAILED", "CANCELLED")) return
+            if (status in setOf("COMPLETED", "PARTIAL", "FAILED", "CANCELLED")) {
+                // A COMPLETED controller job without a cache row newer than this batch
+                // is a consistency fault; never substitute an older shared-cache value.
+                if (jobs != null) {
+                    for (index in 0 until jobs.length()) {
+                        val job = jobs.optJSONObject(index) ?: continue
+                        val code = job.optString("canonical_device_id").takeIf(String::isNotBlank) ?: continue
+                        if (job.optString("state").equals("COMPLETED", true) && code !in merged) {
+                            newRecords[code] = QueryRecord(
+                                code = code,
+                                type = QueryType.from(code),
+                                attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                repetitionsSent = job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                responseCount = 0,
+                                status = AttemptStatus.UNRECOGNIZED,
+                                error = "Gateway marked this job complete, but no fresh result was available. Older cache was not used."
+                            )
+                            merged += code
+                        }
+                    }
+                }
+                if (newRecords.isNotEmpty()) {
+                    onProgress(
+                        HybridBatchProgress(
+                            batchStatus = status,
+                            total = jobs?.length() ?: batch.optInt("total_jobs", 0),
+                            completed = completed,
+                            failed = failed,
+                            cancelled = cancelled,
+                            active = active,
+                            waiting = waiting,
+                            newRecords = newRecords
+                        )
+                    )
+                }
+                return
+            }
             delay(pollIntervalMs)
         }
         throw IllegalStateException("Hybrid Gateway batch is still running after the 15-minute monitoring window")
