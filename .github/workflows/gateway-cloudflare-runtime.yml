@@ -32,11 +32,11 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript validation
         run: npm run typecheck
-      - name: Gateway safety tests
+      - name: Gateway safety, cooldown and adaptive reliability tests
         run: npm test
       - name: Validate complete D1 schema locally
         run: npx wrangler d1 execute devmonitor-gateway --local --file=./schema.sql
-      - name: Verify cancellation cooldown and quarantine smoke scenarios
+      - name: Verify in-flight cancellation, requester cooldown and quarantine smoke scenarios
         run: npx wrangler d1 execute devmonitor-gateway --local --file=./smoke-cancellation.sql
       - name: Compile Worker without deploying
         run: npm run build
