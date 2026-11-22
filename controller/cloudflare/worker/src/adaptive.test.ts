@@ -23,7 +23,7 @@ describe("adaptive Gateway policy", () => {
     expect(qualityPolicyFromEnv({GATEWAY_QUALITY_SAMPLE_SIZE:"8",GATEWAY_QUALITY_INVALID_THRESHOLD:"4",GATEWAY_PEER_SAMPLE_MINIMUM:"5",GATEWAY_PEER_SUCCESS_RATE_MINIMUM:"0.8",GATEWAY_QUALITY_SUSPENSION_MS:"600000",GATEWAY_QUALITY_RECOVERY_SUCCESSES:"4"})).toEqual({
       sampleSize:8,invalidThreshold:4,peerSampleMinimum:5,peerSuccessRateMinimum:0.8,suspensionMs:600000,recoverySuccesses:4
     });
-    expect(qualityPolicyFromEnv({GATEWAY_QUALITY_SAMPLE_SIZE:"1"}).sampleSize).toBe(DEFAULT_QUALITY_POLICY.sampleSize);
+    expect(qualityPolicyFromEnv({GATEWAY_QUALITY_SAMPLE_SIZE:"1"}).sampleSize).toBe(3);
   });
 
   it("accepts numeric zero as a useful result and rejects empty metrics", () => {
