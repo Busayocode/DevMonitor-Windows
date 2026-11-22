@@ -24,6 +24,7 @@ import com.aziitech.devmonitor.gateway.worker.GatewayCoordinatedDispatch
 import com.aziitech.devmonitor.gateway.worker.GatewayRecoveryStatus
 import com.aziitech.devmonitor.gateway.worker.GatewayInboundSmsStore
 import com.aziitech.devmonitor.gateway.worker.GatewaySmsTransactionGate
+import com.aziitech.devmonitor.gateway.worker.GatewayQueryTimeoutPolicy
 import java.time.Duration
 import java.time.Instant
 import com.aziitech.devmonitor.gateway.worker.GatewaySmsDispatchCoordinator
@@ -284,7 +285,7 @@ class GatewayForegroundService : Service() {
                 ledger = ledger,
                 leaseTokens = leaseTokens,
                 gate = gate,
-                responseTimeout = Duration.ofMinutes(2)
+                responseTimeout = GatewayQueryTimeoutPolicy.responseTimeout(work.queryProfile)
             )) {
                 is GatewayCoordinatedDispatch.Submitted ->
                     "SMS submitted to Android for ${work.canonicalDeviceId}. Waiting for the attempt-specific send callback and matching 3030 reply."
