@@ -31,7 +31,7 @@ SELECT CASE WHEN
  AND (SELECT state FROM dm_check_jobs WHERE id='55555555-5555-4555-8555-555555555555')='AWAITING_REPLY'
  AND (SELECT cancellation_cooldown_until FROM dm_gateways WHERE id='33333333-3333-4333-8333-333333333333') IS NULL
  AND (SELECT cooldown_until FROM dm_gateway_attempt_cancellations WHERE attempt_id='66666666-6666-4666-8666-666666666666') IS NULL
- THEN 1 ELSE 0 END);
+ THEN 1 ELSE 0 END;
 
 -- The original reply completes the attempt; the user-cancelled operation does not continue.
 UPDATE dm_job_attempts SET state='COMPLETED',completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -50,7 +50,7 @@ SELECT CASE WHEN
  (SELECT state FROM dm_job_attempts WHERE id='66666666-6666-4666-8666-666666666666')='COMPLETED'
  AND (SELECT state FROM dm_check_jobs WHERE id='55555555-5555-4555-8555-555555555555')='CANCELLED'
  AND abs((julianday((SELECT quiet_until FROM dm_gateway_dispatch_state WHERE singleton_id=1))-julianday((SELECT updated_at FROM dm_gateway_dispatch_state WHERE singleton_id=1)))*86400.0-120)<2
- THEN 1 ELSE 0 END);
+ THEN 1 ELSE 0 END;
 
 -- Pre-send cancellation: close immediately; no requester quiet interval is started until the whole turn ends.
 INSERT INTO dm_check_batches(id,tenant_id,requested_by_user_id,client_idempotency_key,status,total_jobs,request_fingerprint,assigned_gateway_id)
@@ -72,7 +72,7 @@ UPDATE dm_check_jobs SET state='CANCELLED',active_attempt_id=NULL WHERE id='5555
 INSERT INTO smoke_assertions(ok)
 SELECT CASE WHEN (SELECT outcome FROM dm_gateway_attempt_cancellations WHERE attempt_id='66666666-6666-4666-8666-666666666667')='CANCELLED_BEFORE_SEND'
  AND (SELECT cancellation_cooldown_until FROM dm_gateways WHERE id='33333333-3333-4333-8333-333333333333')=(SELECT cooldown_until FROM dm_gateway_attempt_cancellations WHERE attempt_id='66666666-6666-4666-8666-666666666666')
- THEN 1 ELSE 0 END);
+ THEN 1 ELSE 0 END;
 
 -- Uncertain transmission: block cancellation and quarantine the Gateway.
 INSERT INTO dm_check_batches(id,tenant_id,requested_by_user_id,client_idempotency_key,status,total_jobs,request_fingerprint,assigned_gateway_id)
@@ -94,6 +94,6 @@ WHERE id='33333333-3333-4333-8333-333333333333'
 INSERT INTO smoke_assertions(ok)
 SELECT CASE WHEN (SELECT outcome FROM dm_gateway_attempt_cancellations WHERE attempt_id='66666666-6666-4666-8666-666666666668')='BLOCKED_QUARANTINED'
  AND (SELECT health_state FROM dm_gateways WHERE id='33333333-3333-4333-8333-333333333333')='QUARANTINED'
- THEN 1 ELSE 0 END);
+ THEN 1 ELSE 0 END;
 
 SELECT 'PASS: in-flight cancellation preservation, two-minute requester quiet interval, pre-send cancellation and uncertain-send quarantine' AS smoke_test_result;
