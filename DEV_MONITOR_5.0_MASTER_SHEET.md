@@ -548,3 +548,32 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Keep outbound SMS transmission disabled until deployment, multi-SIM checks, and controlled physical Globacom/3030 tests pass.
 
 **Operational boundary:** operator cancellation is now wired in source, but is not yet CI-verified in this slice. The backend cancellation contract is CI-verified on its separate branch, not deployed. This does not enable SMS sending or establish carrier-level readiness.
+
+## 38. Full v353 + Gateway 5.0 integration branch — 22 Nov 2026
+
+**Integration branch:** `devmonitor-5.0-integration-work`  
+**Protected source baseline:** `devmonitor-v353-source-baseline`  
+**Production boundary:** `main` and the installed Full v353 release remain untouched.
+
+### Source recovery and module assembly
+- [x] Recovered the original v353 Android source archive from `inspection/v353-source-extraction`.
+- [x] Materialized the actual Android project tree on the integration branch. GitHub Actions run `44980505188` completed successfully.
+- [x] Added the dedicated Gateway Android application module, Gateway auth library and Gateway worker-core module from `devmonitor-5.0-gateway-android-download`.
+- [x] Added the Cloudflare Worker controller source and its adaptive reliability/cancellation tests from `gateway-5.0-cloudflare-adaptation`.
+- [x] Updated the root Gradle settings to include `:app`, `:gateway-app`, `:gateway-auth-android` and `:gateway-worker-core`.
+- [x] Added isolated CI for Full Android, Gateway Android, shared Kotlin modules and the Cloudflare Worker.
+
+### Validation status
+- [x] Cloudflare Worker dependency install, TypeScript type-check, Vitest tests and Wrangler dry-run build passed in integration validation run `44980681659`. No deployment occurred.
+- [ ] Android combined build and unit tests in run `44980681659` — pending at the time of this update.
+- [ ] Full DevMonitor Hybrid Mode orchestration is not yet wired into the existing SMS Checker. The modules are assembled, but there is not yet a production-ready bridge that splits work between local SMS and Gateway workers, merges results, exposes per-worker cancel/move controls, and safely reconciles in-flight transactions.
+- [ ] Windows v353 source is not present in the repository history checked for this integration. The latest Windows source tag inspected is `devmonitor-windows-latest`, which contains PC v340. Do not treat it as v353 or overwrite a newer Windows project with it.
+- [ ] No live D1 migration, Worker deployment, paid infrastructure provisioning, live 3030 SMS test or signed release has been performed.
+
+### Required next gates
+1. Complete the Android build and test matrix; resolve compile/test failures before adding Hybrid orchestration.
+2. Implement a dedicated Full-app Gateway transport client and Hybrid Mode UI using the authenticated `/v1/client` API. Keep direct-SMS local-only behavior unchanged.
+3. Add safe device-list partitioning, one operation ID/progress model, adaptive redistribution of unstarted work, local/Gateway/whole-operation cancellation, per-worker move/cancel controls, cache provenance and stale markers.
+4. Verify the 120-second response window, 2-minute inter-user quiet interval, 4-minute cancellation safety rule, 3030 ambiguous-response quarantine, and per-user multi-phone behavior in tests.
+5. Obtain the latest Windows source package before attempting Windows parity work.
+6. Only after CI and controlled tests pass, request approval for a test D1 migration/deployment and real SMS validation. No production deployment without explicit approval.
