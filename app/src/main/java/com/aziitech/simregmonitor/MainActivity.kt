@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -645,6 +646,20 @@ class MainActivity : ComponentActivity() {
         var smsListSearchQuery by remember { mutableStateOf("") }
         var partnerReportSearchQuery by remember { mutableStateOf("") }
         var showSmsHistory by remember { mutableStateOf(false) }
+        var showHybridSetup by remember { mutableStateOf(false) }
+        var hybridSetupBusy by remember { mutableStateOf(false) }
+        var hybridSetupMessage by remember { mutableStateOf("") }
+        var hybridControllerUrl by remember { mutableStateOf(store.getSetting("gateway_hybrid_controller_url").orEmpty()) }
+        var hybridTenantId by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
+        var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
+        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
+        var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+        val hybridSelectedGatewayIds = remember { mutableStateListOf<String>() }
+        var hybridActiveBatchId by remember { mutableStateOf<String?>(null) }
+        var hybridRemoteSummary by remember { mutableStateOf("") }
+        var hybridRemoteCompleted by remember { mutableIntStateOf(0) }
+        var hybridRemoteTotal by remember { mutableIntStateOf(0) }
+        var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var showSmsDeviceManager by remember { mutableStateOf(false) }
         var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
         val selectedSmsDeviceCodes = remember { mutableStateListOf<String>() }
@@ -7913,6 +7928,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readCodesFromExcel(uri: Uri): List<String> = XlsxUtil.readCodes(this, uri)
+
+    private fun createGatewayHybridApiClient(baseUrl: String): GatewayHybridApiClient =
+        GatewayHybridApiClient(baseUrl) {
+            FirebaseAuth.getInstance().currentUser?.getIdToken(true)?.await()?.token
+                ?.takeIf(String::isNotBlank)
+                ?: throw IllegalStateException("Sign in to DevMonitor before using Hybrid Mode.")
+        }
 
     private fun writeResultsToExcel(
         uri: Uri,
