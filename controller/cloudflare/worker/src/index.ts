@@ -146,9 +146,10 @@ async function claim(db:D1Database,gid:string){
  }
  // Do not dispatch more community work once owner priority is raised. An unsent lease is safe to return;
  // a sent/uncertain SMS is never cancelled and must settle before the owner turn can begin.
+ const priorityState=await first(db,"SELECT priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const activeAttempt=await first(db,"SELECT a.id,a.job_id,a.state,a.send_started_at,a.sms_sent_at,j.batch_id,j.requested_by_user_id FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",gid);
  if(activeAttempt){
-  if(ownerPending&&activeAttempt.requested_by_user_id!==g.owner_user_id&&activeAttempt.state==="LEASED"&&!activeAttempt.send_started_at&&!activeAttempt.sms_sent_at){
+  if(priorityState?.priority_user_id&&activeAttempt.requested_by_user_id!==priorityState.priority_user_id&&activeAttempt.state==="LEASED"&&!activeAttempt.send_started_at&&!activeAttempt.sms_sent_at){
    const n=now();
    await db.batch([
     db.prepare("UPDATE dm_job_attempts SET state='REJECTED',completed_at=?,failure_code='OWNER_PRIORITY_YIELD_BEFORE_SEND' WHERE id=? AND state='LEASED' AND send_started_at IS NULL AND sms_sent_at IS NULL").bind(n,activeAttempt.id),
