@@ -3,6 +3,28 @@ export type QualityOutcome = "VALID" | "INVALID";
 export const INTER_USER_COOLDOWN_MS = 120_000;
 export const CANCELLATION_SAFETY_COOLDOWN_MS = 4 * 60_000;
 
+export interface PriorityGatewayStatus {
+  owner_user_id: string;
+  revoked_at: string | null;
+  health_state: string;
+  heartbeat_at: string | null;
+  sms_permission_ready: number | boolean;
+  telephony_ready: number | boolean;
+  network_ready: number | boolean;
+}
+
+/** An owner-priority reservation is valid only while its own Gateway can actually claim work. */
+export function isPriorityGatewayAvailable(
+  gateway: PriorityGatewayStatus | null | undefined,
+  ownerUserId: string,
+  nowMs = Date.now()
+): boolean {
+  if (!gateway || gateway.owner_user_id !== ownerUserId || gateway.revoked_at !== null || gateway.health_state !== "READY") return false;
+  const heartbeatMs = gateway.heartbeat_at ? Date.parse(gateway.heartbeat_at) : NaN;
+  return Number.isFinite(heartbeatMs) && nowMs - heartbeatMs <= 90_000 &&
+    Boolean(gateway.sms_permission_ready) && Boolean(gateway.telephony_ready) && Boolean(gateway.network_ready);
+}
+
 /** Keep the longer already-active global cooldown when a requester turn ends. */
 export function laterIsoDeadline(existing: string | null | undefined, minimum: string): string {
   const minimumMs = Date.parse(minimum);
