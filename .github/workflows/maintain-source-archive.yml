@@ -63,7 +63,7 @@ jobs:
           $integrationCommit = (git -C source-integration rev-parse HEAD).Trim()
           $shortCommit = $integrationCommit.Substring(0,12)
 
-          function New-SourceZip([string]$name, [string[]]$paths, [string]$folder) {
+          function New-SourceZip([string]$name, [string[]]$paths, [string]$folder, [string]$settingsOverride = "") {
             $destination = Join-Path $root ($folder + "/" + $name)
             if (Test-Path $destination) { return $name }
             $stage = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
@@ -76,6 +76,7 @@ jobs:
               New-Item -ItemType Directory -Force -Path $parent | Out-Null
               Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
             }
+            if (-not [string]::IsNullOrWhiteSpace($settingsOverride)) { Set-Content -LiteralPath (Join-Path $stage "settings.gradle.kts") -Value $settingsOverride -Encoding utf8 }
             Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $destination -CompressionLevel Optimal
             $length = (Get-Item -LiteralPath $destination).Length
             if ($length -ge 95MB) { throw "$name is $([math]::Round($length/1MB,2)) MB; split it further before archiving." }
@@ -110,6 +111,13 @@ jobs:
               Remove-Item -LiteralPath $source -Recurse -Force
             }
           }
+          $fullSettings = @'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "DevMonitorFullHybrid"
+          include(":app", ":hybrid-core")
+          '@
+          Set-Content -LiteralPath (Join-Path $fullStage "settings.gradle.kts") -Value $fullSettings -Encoding utf8
           $fullProjectPath = Join-Path $root ("Android/" + $fullProject)
           if (-not (Test-Path $fullProjectPath)) {
             Compress-Archive -Path (Join-Path $fullStage "*") -DestinationPath $fullProjectPath -CompressionLevel Optimal
@@ -129,7 +137,13 @@ jobs:
           }
 
           $workerPaths = @("gateway-app", "gateway-auth-android", "gateway-worker-core", "gradle", "gradlew", "gradlew.bat", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")
-          $null = New-SourceZip $gatewayWorker $workerPaths "Gateway"
+          $workerSettings = @'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = "DevMonitorGatewayWorker"
+          include(":gateway-app", ":gateway-auth-android", ":gateway-worker-core")
+          '@
+          $null = New-SourceZip $gatewayWorker $workerPaths "Gateway" $workerSettings
           $null = New-SourceZip $controller @("controller/cloudflare/worker") "Gateway"
 
           $v353Commit = (git -C source-v353 rev-parse HEAD).Trim()
