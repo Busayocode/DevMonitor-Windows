@@ -73,6 +73,21 @@ jobs:
             $pcDest = Join-Path $root ("PC/" + $pc.Name)
             if (-not (Test-Path $pcDest)) { Copy-Item $pc.FullName $pcDest }
           }
+          # Consolidate any legacy root-level PC ZIPs into PC/. If the
+          # organized copy already exists, remove only a byte-identical duplicate.
+          foreach ($legacyPc in @(Get-ChildItem $root -File -Filter "DevMonitor-PC-v*.zip")) {
+            $organizedPc = Join-Path $root ("PC/" + $legacyPc.Name)
+            if (Test-Path -LiteralPath $organizedPc) {
+              $rootHash = (Get-FileHash -LiteralPath $legacyPc.FullName -Algorithm SHA256).Hash
+              $organizedHash = (Get-FileHash -LiteralPath $organizedPc -Algorithm SHA256).Hash
+              if ($rootHash -ne $organizedHash) { throw "Root and PC/ archive copies differ for $($legacyPc.Name); refusing to delete either." }
+              Remove-Item -LiteralPath $legacyPc.FullName -Force
+              Write-Host "Removed duplicate root-level PC ZIP after verifying identical SHA-256: $($legacyPc.Name)"
+            } else {
+              Move-Item -LiteralPath $legacyPc.FullName -Destination $organizedPc
+              Write-Host "Moved legacy root-level PC ZIP into PC/: $($legacyPc.Name)"
+            }
+          }
 
           $integrationCommit = (git -C source-integration rev-parse HEAD).Trim()
           $shortCommit = $integrationCommit.Substring(0,12)
