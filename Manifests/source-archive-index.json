@@ -7,57 +7,57 @@
     "source_commit": "1c8f7657218609990ca05f0a5af73dba12637b8b",
     "sha256": "BAB5EBEBB99FE70BF607F40DAAAC3C7A4271CB70722B22E61D74F591777338B6",
     "validation": "protected v353 source ZIP; baseline only",
-    "archived_utc": "2026-11-22T11:47:56.4390350Z"
+    "archived_utc": "2026-11-22T11:50:50.5366859Z"
   },
   {
-    "file": "DevMonitor-An-v354-Full-Hybrid-Project-a03e9f749dae-SOURCE.zip",
-    "path": "Android/DevMonitor-An-v354-Full-Hybrid-Project-a03e9f749dae-SOURCE.zip",
+    "file": "DevMonitor-An-v354-Full-Hybrid-Project-a59b251fc978-SOURCE.zip",
+    "path": "Android/DevMonitor-An-v354-Full-Hybrid-Project-a59b251fc978-SOURCE.zip",
     "platform": "Android Full",
     "source_ref": "devmonitor-four-app-v354-preserved-work",
-    "source_commit": "a03e9f749daee977fafd09d0671ed43933769134",
-    "sha256": "1E6A520CF908ED352B1D127DBC9E35DC3C4DA63A102A5A5FD1190D7716E1A540",
+    "source_commit": "a59b251fc9780227748100f2738cfe3a00224d4b",
+    "sha256": "DA9D8B325171F7A2FED82ECDD7692628A4583343BECD06D48EBFD160693EE86B",
     "validation": "source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required",
-    "archived_utc": "2026-11-22T11:47:56.4478413Z"
+    "archived_utc": "2026-11-22T11:50:50.5471964Z"
   },
   {
-    "file": "DevMonitor-An-v354-Full-Media-a03e9f749dae-SOURCE.zip",
-    "path": "Android/DevMonitor-An-v354-Full-Media-a03e9f749dae-SOURCE.zip",
+    "file": "DevMonitor-An-v354-Full-Media-a59b251fc978-SOURCE.zip",
+    "path": "Android/DevMonitor-An-v354-Full-Media-a59b251fc978-SOURCE.zip",
     "platform": "Android Full media",
     "source_ref": "devmonitor-four-app-v354-preserved-work",
-    "source_commit": "a03e9f749daee977fafd09d0671ed43933769134",
-    "sha256": "5583CB9FE94FDE6A64527B8AC9CFAD0E04D94FB9BD10BAD5CB4301BFB4320DB1",
+    "source_commit": "a59b251fc9780227748100f2738cfe3a00224d4b",
+    "sha256": "E8B5382279E5B42B559F93B5E582A3B76E4D794A7ADC866EC0D686A34DB4EDEB",
     "validation": "companion media package for Full project ZIP",
-    "archived_utc": "2026-11-22T11:47:56.4514569Z"
+    "archived_utc": "2026-11-22T11:50:50.5507290Z"
   },
   {
-    "file": "DevMonitor-Gateway-Worker-v5.0-a03e9f749dae-SOURCE.zip",
-    "path": "Gateway/DevMonitor-Gateway-Worker-v5.0-a03e9f749dae-SOURCE.zip",
+    "file": "DevMonitor-Gateway-Worker-v5.0-a59b251fc978-SOURCE.zip",
+    "path": "Gateway/DevMonitor-Gateway-Worker-v5.0-a59b251fc978-SOURCE.zip",
     "platform": "Standalone Gateway worker",
     "source_ref": "devmonitor-four-app-v354-preserved-work",
-    "source_commit": "a03e9f749daee977fafd09d0671ed43933769134",
-    "sha256": "C25AF9AEE6767345A2F5BDDCB1C99D2470DF9E4F49AFAA369428F6E0D5BAF3B4",
+    "source_commit": "a59b251fc9780227748100f2738cfe3a00224d4b",
+    "sha256": "CAEFB5F7B3828E1714E1610F1A2CD65AF2DACB2D0843F1E0FE366CCDF4AAEFFC",
     "validation": "source snapshot; worker runtime integration and live SMS round-trip still require validation",
-    "archived_utc": "2026-11-22T11:47:56.4523613Z"
+    "archived_utc": "2026-11-22T11:50:50.5516761Z"
   },
   {
-    "file": "DevMonitor-Gateway-Controller-v5.0-a03e9f749dae-SOURCE.zip",
-    "path": "Gateway/DevMonitor-Gateway-Controller-v5.0-a03e9f749dae-SOURCE.zip",
+    "file": "DevMonitor-Gateway-Controller-v5.0-a59b251fc978-SOURCE.zip",
+    "path": "Gateway/DevMonitor-Gateway-Controller-v5.0-a59b251fc978-SOURCE.zip",
     "platform": "Gateway controller",
     "source_ref": "devmonitor-four-app-v354-preserved-work",
-    "source_commit": "a03e9f749daee977fafd09d0671ed43933769134",
-    "sha256": "6DBB7812B91FD5C8A3341B7AAA50DABA06BFD02CD4DAA37EE06109F1BBAFBA41",
+    "source_commit": "a59b251fc9780227748100f2738cfe3a00224d4b",
+    "sha256": "CB0FF522D14A198CFAE46A14316E225DC506C76F45BE1CCAC111D09697CA5B6D",
     "validation": "source snapshot; CI dry-run only, no deployment",
-    "archived_utc": "2026-11-22T11:47:56.4527467Z"
+    "archived_utc": "2026-11-22T11:50:50.5520993Z"
   },
   {
-    "file": "DevMonitor-PC-v340-Source-a03e9f749dae-SOURCE.zip",
-    "path": "PC/DevMonitor-PC-v340-Source-a03e9f749dae-SOURCE.zip",
+    "file": "DevMonitor-PC-v340-Source-a59b251fc978-SOURCE.zip",
+    "path": "PC/DevMonitor-PC-v340-Source-a59b251fc978-SOURCE.zip",
     "platform": "Windows PC",
     "source_ref": "devmonitor-four-app-v354-preserved-work",
-    "source_commit": "a03e9f749daee977fafd09d0671ed43933769134",
-    "sha256": "2272E77AC8B3682437CB63A014A6B03693E54069FBDFC08D23DC323F57CC1F0D",
+    "source_commit": "a59b251fc9780227748100f2738cfe3a00224d4b",
+    "sha256": "2D5FE9384A43C71A72782CEE297F7748EBC463EAAF2203B1BA1A258097A6CCD0",
     "validation": "Materialized PC project source snapshot; baseline v340 build passed, Gateway client integration not yet release-verified",
-    "archived_utc": "2026-11-22T11:47:56.5216461Z"
+    "archived_utc": "2026-11-22T11:50:50.6155601Z"
   },
   {
     "file": "DevMonitor-PC-v322-4.7.0-TARGET-AUTOMATIC-BIDIRECTIONAL-SYNC.zip",
@@ -67,7 +67,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "2A6273685CCF0D329626478FD32A7711173F8AB6536EF62EEC2390FC1C84C9DA",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5305648Z"
+    "archived_utc": "2026-11-22T11:50:50.6262331Z"
   },
   {
     "file": "DevMonitor-PC-v325-4.7.0-TARGET-MOBILE-PARITY-WORKSPACE-REDESIGN.zip",
@@ -77,7 +77,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "5D6B9BA6D68002D10EDA5A68EA96FF21BA4A2A28DA3B62742B7545D9A7283017",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5397822Z"
+    "archived_utc": "2026-11-22T11:50:50.6344491Z"
   },
   {
     "file": "DevMonitor-PC-v326-4.7.0-TARGET-SUBMENU-EXIT-NAVIGATION-FIX.zip",
@@ -87,7 +87,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "CCAD051D8617B2F1B4A02CA33F1839D0DDA46E2EDC9F61B844A067C444D2DD9E",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5465951Z"
+    "archived_utc": "2026-11-22T11:50:50.6429421Z"
   },
   {
     "file": "DevMonitor-PC-v327-4.7.0-TARGET-OFFLINE-BACKUP-COMPACT-UI.zip",
@@ -97,7 +97,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "E340BECA0409DD3AFE38C66AA8F99099C202850B9EC5DE9764CEF02B41C3E1E1",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5528474Z"
+    "archived_utc": "2026-11-22T11:50:50.6512233Z"
   },
   {
     "file": "DevMonitor-PC-v328-4.7.0-TARGET-RESTORE-ORIGINAL-DISPLAY-SCALE.zip",
@@ -107,7 +107,7 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "4CAE80C6345F73F628D539B214A1C6B42173B1679465799B45034F851FDD2573",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5590514Z"
+    "archived_utc": "2026-11-22T11:50:50.6585284Z"
   },
   {
     "file": "DevMonitor-PC-v340-4.7.0-TARGET-ANDROID-V340-PARITY-RECONCILIATION.zip",
@@ -117,6 +117,6 @@
     "source_commit": "c65eaafe6e69fa59a330e3d9bb3db29b75fe8b41",
     "sha256": "B1198DB3FAAB3FB85A1A9A2A5B797F7FD6509CF16C7FD399BA41D446F50175F5",
     "validation": "Historical versioned PC source ZIP preserved",
-    "archived_utc": "2026-11-22T11:47:56.5658754Z"
+    "archived_utc": "2026-11-22T11:50:50.6649134Z"
   }
 ]
