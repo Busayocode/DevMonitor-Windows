@@ -148,9 +148,15 @@ async function claim(db:D1Database,gid:string){
  if(!await gatewayQualityReady(db,gid))return null;
  // A claimed Gateway signals owner priority as soon as the owner has queued work.
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
+ const existingPriority=await first(db,"SELECT priority_user_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+ if(existingPriority?.priority_user_id){
+  const stillQueued=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",existingPriority.priority_user_id);
+  if(!stillQueued)await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1 AND priority_user_id=?",now(),existingPriority.priority_user_id);
+ }
  const ownerPending=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",g.owner_user_id);
  if(ownerPending){
-  await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=?,priority_gateway_id=?,updated_at=? WHERE singleton_id=1",g.owner_user_id,gid,now());
+  // First owner request wins; simultaneous claimed Gateways cannot overwrite one another's turn.
+  await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=?,priority_gateway_id=?,updated_at=? WHERE singleton_id=1 AND (priority_user_id IS NULL OR priority_user_id=?)",g.owner_user_id,gid,now(),g.owner_user_id);
  }
  // Do not dispatch more community work once owner priority is raised. An unsent lease is safe to return;
  // a sent/uncertain SMS is never cancelled and must settle before the owner turn can begin.
