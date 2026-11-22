@@ -41,7 +41,7 @@ jobs:
           path: source-pc
           fetch-depth: 1
 
-      - name: Preserve versioned ZIPs and create integration snapshot
+      - name: Preserve versioned ZIPs and create commit-linked source packages
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -51,44 +51,107 @@ jobs:
           }
 
           $v353 = Get-ChildItem "source-v353" -File -Filter "DevMonitor-An-v353*.zip" | Select-Object -First 1
-          if (-not $v353) { throw "Protected v353 Android source ZIP was not found; refusing to create an incomplete archive." }
+          if (-not $v353) { throw "Protected v353 Android source ZIP was not found." }
           $v353Dest = Join-Path $root ("Android/" + $v353.Name)
           if (-not (Test-Path $v353Dest)) { Copy-Item $v353.FullName $v353Dest }
 
           $pc = Get-ChildItem "source-pc" -File -Filter "DevMonitor-PC-v340*.zip" | Select-Object -First 1
-          if (-not $pc) { throw "Confirmed PC v340 source ZIP was not found; refusing to create an incomplete archive." }
+          if (-not $pc) { throw "Confirmed PC v340 source ZIP was not found." }
           $pcDest = Join-Path $root ("PC/" + $pc.Name)
           if (-not (Test-Path $pcDest)) { Copy-Item $pc.FullName $pcDest }
 
           $integrationCommit = (git -C source-integration rev-parse HEAD).Trim()
-          $snapshotName = "DevMonitor-Android-Gateway-Integration-v354-$($integrationCommit.Substring(0,12))-SOURCE.zip"
-          $snapshotDest = Join-Path $root ("Android/" + $snapshotName)
-          if (-not (Test-Path $snapshotDest)) {
-            $stage = Join-Path $env:RUNNER_TEMP "integration-source"
+          $shortCommit = $integrationCommit.Substring(0,12)
+
+          function New-SourceZip([string]$name, [string[]]$paths, [string]$folder) {
+            $destination = Join-Path $root ($folder + "/" + $name)
+            if (Test-Path $destination) { return $name }
+            $stage = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
             New-Item -ItemType Directory -Force -Path $stage | Out-Null
-            Get-ChildItem "source-integration" -Force | Where-Object { $_.Name -notin @(".git", ".gradle", "build") } | ForEach-Object {
-              Copy-Item $_.FullName $stage -Recurse -Force
+            foreach ($relative in $paths) {
+              $source = Join-Path "source-integration" $relative
+              if (-not (Test-Path -LiteralPath $source)) { throw "Required source path missing: $relative" }
+              $target = Join-Path $stage $relative
+              $parent = Split-Path -Parent $target
+              New-Item -ItemType Directory -Force -Path $parent | Out-Null
+              Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
             }
-            Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $snapshotDest -CompressionLevel Optimal
+            Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $destination -CompressionLevel Optimal
+            $length = (Get-Item -LiteralPath $destination).Length
+            if ($length -ge 95MB) { throw "$name is $([math]::Round($length/1MB,2)) MB; split it further before archiving." }
+            Write-Host "$name — $([math]::Round($length/1MB,2)) MB"
+            return $name
           }
+
+          $fullProject = "DevMonitor-An-v354-Full-Hybrid-Project-$shortCommit-SOURCE.zip"
+          $fullMedia = "DevMonitor-An-v354-Full-Media-$shortCommit-SOURCE.zip"
+          $gatewayWorker = "DevMonitor-Gateway-Worker-v5.0-$shortCommit-SOURCE.zip"
+          $controller = "DevMonitor-Gateway-Controller-v5.0-$shortCommit-SOURCE.zip"
+
+          # Full project package retains the entire app source tree except bulky media,
+          # which is stored as a companion ZIP with the same commit identifier.
+          $fullStage = Join-Path $env:RUNNER_TEMP "full-project-stage"
+          New-Item -ItemType Directory -Force -Path $fullStage | Out-Null
+          foreach ($relative in @("app", "hybrid-core", "gradle", "gradlew", "gradlew.bat", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")) {
+            $source = Join-Path "source-integration" $relative
+            if (-not (Test-Path -LiteralPath $source)) { throw "Required Full project path missing: $relative" }
+            $target = Join-Path $fullStage $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+          }
+          $mediaStage = Join-Path $env:RUNNER_TEMP "full-media-stage"
+          New-Item -ItemType Directory -Force -Path $mediaStage | Out-Null
+          foreach ($relative in @("app/src/main/assets", "app/src/main/res/raw")) {
+            $source = Join-Path $fullStage $relative
+            if (Test-Path -LiteralPath $source) {
+              $target = Join-Path $mediaStage $relative
+              New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+              Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
+              Remove-Item -LiteralPath $source -Recurse -Force
+            }
+          }
+          $fullProjectPath = Join-Path $root ("Android/" + $fullProject)
+          if (-not (Test-Path $fullProjectPath)) {
+            Compress-Archive -Path (Join-Path $fullStage "*") -DestinationPath $fullProjectPath -CompressionLevel Optimal
+          }
+          $fullMediaPath = Join-Path $root ("Android/" + $fullMedia)
+          if (-not (Test-Path $fullMediaPath)) {
+            if ((Get-ChildItem $mediaStage -Recurse -File | Measure-Object).Count -gt 0) {
+              Compress-Archive -Path (Join-Path $mediaStage "*") -DestinationPath $fullMediaPath -CompressionLevel Optimal
+            } else {
+              "No separately bundled media files in this source commit." | Set-Content (Join-Path $mediaStage "README.txt")
+              Compress-Archive -Path (Join-Path $mediaStage "*") -DestinationPath $fullMediaPath -CompressionLevel Optimal
+            }
+          }
+          foreach ($zip in @($fullProjectPath, $fullMediaPath)) {
+            $length = (Get-Item -LiteralPath $zip).Length
+            if ($length -ge 95MB) { throw "$(Split-Path -Leaf $zip) is $([math]::Round($length/1MB,2)) MB; split it further." }
+          }
+
+          $workerPaths = @("gateway-app", "gateway-auth-android", "gateway-worker-core", "gradle", "gradlew", "gradlew.bat", "settings.gradle.kts", "build.gradle.kts", "gradle.properties")
+          $null = New-SourceZip $gatewayWorker $workerPaths "Gateway"
+          $null = New-SourceZip $controller @("controller/cloudflare/worker") "Gateway"
 
           $v353Commit = (git -C source-v353 rev-parse HEAD).Trim()
           $pcCommit = (git -C source-pc rev-parse HEAD).Trim()
           $records = @(
-            [pscustomobject]@{ file=$v353.Name; platform="Android"; source_ref="devmonitor-v353-source-baseline"; source_commit=$v353Commit; validation="source archive recovered; v353 protected baseline" },
-            [pscustomobject]@{ file=$snapshotName; platform="Android + Gateway integration"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="snapshot of integration source; v354 Full and worker build previously verified; not full four-app release verification" },
-            [pscustomobject]@{ file=$pc.Name; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="source archive recovered; PC v340 source, not current release verification" }
+            [pscustomobject]@{ file=$v353.Name; path="Android/$($v353.Name)"; platform="Android Full"; source_ref="devmonitor-v353-source-baseline"; source_commit=$v353Commit; validation="protected v353 source ZIP; baseline only" },
+            [pscustomobject]@{ file=$fullProject; path="Android/$fullProject"; platform="Android Full"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; includes v354 Full and hybrid dispatch code; companion media ZIP required" },
+            [pscustomobject]@{ file=$fullMedia; path="Android/$fullMedia"; platform="Android Full media"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="companion media package for Full project ZIP" },
+            [pscustomobject]@{ file=$gatewayWorker; path="Gateway/$gatewayWorker"; platform="Standalone Gateway worker"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; worker runtime integration and live SMS round-trip still require validation" },
+            [pscustomobject]@{ file=$controller; path="Gateway/$controller"; platform="Gateway controller"; source_ref="devmonitor-5.0-integration-work"; source_commit=$integrationCommit; validation="source snapshot; CI dry-run only, no deployment" },
+            [pscustomobject]@{ file=$pc.Name; path="PC/$($pc.Name)"; platform="Windows PC"; source_ref="devmonitor-four-app-v353-work"; source_commit=$pcCommit; validation="PC v340 source ZIP recovered; Gateway client integration not yet release-verified" }
           )
           $manifest = foreach ($item in $records) {
-            $filePath = Join-Path $root (($item.platform -eq "Windows PC" ? "PC/" : "Android/") + $item.file)
+            $filePath = Join-Path $root $item.path
             $hash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash
-            [pscustomobject]@{ file=$item.file; platform=$item.platform; source_ref=$item.source_ref; source_commit=$item.source_commit; sha256=$hash; validation=$item.validation; archived_utc=(Get-Date).ToUniversalTime().ToString("o") }
+            [pscustomobject]@{ file=$item.file; path=$item.path; platform=$item.platform; source_ref=$item.source_ref; source_commit=$item.source_commit; sha256=$hash; validation=$item.validation; archived_utc=(Get-Date).ToUniversalTime().ToString("o") }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root "Manifests/source-archive-index.json") -Encoding utf8
           @"
           # Source archive index
 
-          This index is refreshed by the archive workflow. Versioned ZIPs are immutable; each new version gets a new filename.
+          Each package is immutable and tied to an exact source commit. The Full project and Full media ZIPs are companion parts and must be extracted into the same workspace. The Gateway worker and controller packages are separate components from that same integration commit.
 
           "@ | Set-Content (Join-Path $root "Manifests/README.md") -Encoding utf8
           Get-ChildItem $root -Recurse -File | ForEach-Object { Write-Host $_.FullName }
