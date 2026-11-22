@@ -273,3 +273,5 @@ class GatewaySmsTransactionGate(
         }
     }
 }
+
+// CI marker for source ZIP packaging and debug APK validation.
