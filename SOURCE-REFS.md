@@ -6,7 +6,8 @@ The archive workflow reads these source refs. Update this file and the matching 
 |---|---|---|
 | Protected Android baseline | `devmonitor-v353-source-baseline` | Immutable v353 starting point |
 | Active Android Full + hybrid + Gateway worker/controller | `devmonitor-four-app-v354-preserved-work` | Active line; archive workflow checks it daily and on archive-branch updates |
-| Windows PC source ZIP intake | `devmonitor-four-app-v353-work` | Current confirmed PC ZIP is v340; update ref when a newer PC ZIP/source line is available |
+| Windows PC historical ZIP intake | `devmonitor-four-app-v353-work` | Preserves the historical PC ZIP series through v340 |
+| Active Windows PC source project | `devmonitor-four-app-v354-preserved-work` | The materialized `pc/dmpc` project is built from this branch and archived as a commit-linked PC source ZIP |
 
 Archive package filenames include the Android `versionCode` and source commit prefix. The SHA-256 index is `Manifests/source-archive-index.json`.
 
