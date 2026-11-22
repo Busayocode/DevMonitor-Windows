@@ -25,7 +25,7 @@ jobs:
         with:
           repository: Busayocode/DevMonitor-Windows
           ref: devmonitor-5.0-gateway-android-download
-          path: /tmp/gateway-android
+          path: gateway-src
           sparse-checkout: |
             gateway-app
             gateway-auth-android
@@ -36,7 +36,7 @@ jobs:
         with:
           repository: Busayocode/DevMonitor-Windows
           ref: gateway-5.0-cloudflare-adaptation
-          path: /tmp/cloudflare-controller
+          path: cloudflare-src
           sparse-checkout: |
             controller/cloudflare/worker
             docs
@@ -45,26 +45,27 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p controller/cloudflare
-          cp -a /tmp/gateway-android/gateway-app ./gateway-app
-          cp -a /tmp/gateway-android/gateway-auth-android ./gateway-auth-android
-          cp -a /tmp/gateway-android/gateway-worker-core ./gateway-worker-core
-          cp -a /tmp/cloudflare-controller/controller/cloudflare/worker ./controller/cloudflare/worker
+          cp -a gateway-src/gateway-app ./gateway-app
+          cp -a gateway-src/gateway-auth-android ./gateway-auth-android
+          cp -a gateway-src/gateway-worker-core ./gateway-worker-core
+          cp -a cloudflare-src/controller/cloudflare/worker ./controller/cloudflare/worker
           mkdir -p docs
-          cp -a /tmp/cloudflare-controller/docs/. ./docs/
-          cp /tmp/gateway-android/DEV_MONITOR_5.0_MASTER_SHEET.md ./DEV_MONITOR_5.0_MASTER_SHEET.md
+          cp -a cloudflare-src/docs/. ./docs/
+          cp gateway-src/DEV_MONITOR_5.0_MASTER_SHEET.md ./DEV_MONITOR_5.0_MASTER_SHEET.md
           python3 - <<'PY'
           from pathlib import Path
           p = Path("settings.gradle.kts")
           s = p.read_text()
-          required = ['include(":app")', 'include(":gateway-app", ":gateway-auth-android", ":gateway-worker-core")']
-          if required[1] not in s:
-              s = s.replace(required[0], required[0] + "\\n" + required[1])
+          module_include = 'include(":gateway-app", ":gateway-auth-android", ":gateway-worker-core")'
+          if module_include not in s:
+              s = s.replace('include(":app")', 'include(":app")' + chr(10) + module_include)
           p.write_text(s)
           p = Path("build.gradle.kts")
           s = p.read_text()
           plugin = '    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false'
           if plugin not in s:
-              s = s.replace('    id("org.jetbrains.kotlin.android") version "2.0.21" apply false', '    id("org.jetbrains.kotlin.android") version "2.0.21" apply false\\n' + plugin)
+              s = s.replace('    id("org.jetbrains.kotlin.android") version "2.0.21" apply false',
+                            '    id("org.jetbrains.kotlin.android") version "2.0.21" apply false' + chr(10) + plugin)
           p.write_text(s)
           PY
           test -d gateway-app/src/main
