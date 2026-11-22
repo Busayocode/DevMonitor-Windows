@@ -1,0 +1,40 @@
+name: DevMonitor PC Gateway client build
+
+on:
+  push:
+    branches:
+      - devmonitor-four-app-v354-preserved-work
+    paths:
+      - 'pc/dmpc/**'
+      - '.github/workflows/build-pc-gateway-client.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devmonitor-pc-gateway-client-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Compile and publish Windows PC
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore pc/dmpc/DevMonitor.Windows.csproj
+      - name: Build
+        run: dotnet build pc/dmpc/DevMonitor.Windows.csproj -c Release --no-restore
+      - name: Publish self-contained Windows x64 app
+        run: dotnet publish pc/dmpc/DevMonitor.Windows.csproj -c Release -r win-x64 --self-contained true -o pc/publish
+      - name: Upload PC build
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-Gateway-Client-Validation
+          path: pc/publish/
+          if-no-files-found: error
+          retention-days: 14
