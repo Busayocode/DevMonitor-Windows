@@ -44,8 +44,8 @@ import kotlinx.coroutines.launch
  * User-started Gateway heartbeat service foundation.
  *
  * The user-started service reports readiness, reconciles durable attempts,
- * processes only exactly correlated 3030 replies, and may claim one controller
- * lease when the phone is ready. Outbound SMS dispatch remains disabled.
+ * processes exactly correlated 3030 replies, and dispatches at most one leased
+ * job when the operator opt-in, selected SIM and readiness gates all pass.
  */
 class GatewayForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
