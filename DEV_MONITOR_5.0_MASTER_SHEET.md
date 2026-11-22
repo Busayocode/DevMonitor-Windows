@@ -755,3 +755,23 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] If the operator disables dispatch after the controller has accepted SENDING but before Android submission, the sender is not called. The attempt is conservatively marked ambiguous/quarantined because the controller has already crossed the SENDING boundary.
 - [x] The controller's inter-user quiet period remains server-side only; no per-reply pause is imposed between same-user device jobs.
 - [ ] Validate the final Gateway sender guard and same-user timing changes in the latest Android/Worker CI run.
+
+
+## 48. Full-app Hybrid Mode and Gateway queue integration — 22 Nov 2026
+
+- [x] Added a Local-only / Hybrid Mode setup surface in the existing SMS Checker. Local-only remains the default and retains the existing direct-SMS path.
+- [x] Added Firebase-authenticated controller connection, owner-created tenant workspace, explicit grant of the current SMS Checker device list, and selection of up to ten owned Gateway phones.
+- [x] Connected HybridRemoteDispatcher to the real SMS Checker run path. It partitions the selected operation between this phone and selected, healthy, recently heartbeating Gateway workers; if none are ready, the operation safely falls back to local execution.
+- [x] A remote controller batch ID is reused as the operation ID for local query records, so the combined run has one operation identity.
+- [x] Added remote batch polling and mapping of fresh controller cache results into the existing QueryRecord / SimRegResult / SMS history / daily-observation pipeline.
+- [x] Added a strict freshness check: cached rows older than the batch creation time, or rows without verifiable timestamps, are not merged as fresh results.
+- [x] Added visible Gateway source/timestamp provenance on device cards and a read-only shared-cache panel with latest result, stale label and 30-day shared history.
+- [x] Added recovery of a saved remote batch after app restart, preserving batch tracking while ambiguous or freshness-unverified results remain.
+- [x] Connected combined cancellation to the controller batch cancellation endpoint; unstarted work is stopped while already-sent/uncertain attempts remain protected. Batch identity is retained while in-flight work remains.
+- [x] Existing per-Gateway stop/move controls remain available through the dedicated worker manager; server-side policy moves only unstarted jobs and preserves in-flight SMS.
+- [x] Replaced the Gateway app's static queue placeholder with a live authenticated queue view, including active attempt, eligible waiting jobs, heartbeat and requester-turn state.
+- [x] Added an authenticated read-only /v1/gateway/queue endpoint scoped to the Gateway owner's personal jobs and explicitly opted-in tenant pool.
+- [ ] Run and inspect full Android Full/Gateway/Hybrid and Cloudflare CI after the latest integration edits. Do not call the implementation build-verified until both jobs pass.
+- [ ] Physical SIM/3030 test remains pending. Operator SMS control is default-OFF; no real SMS was sent during source work.
+- [ ] Worker deployment and D1 schema migrations remain pending separate approval; app Hybrid mode requires the controller deployment and matching schema to be available.
+- [ ] Windows v353 source remains missing, so Windows parity is not yet complete.
