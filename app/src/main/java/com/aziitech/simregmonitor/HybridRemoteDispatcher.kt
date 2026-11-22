@@ -98,3 +98,14 @@ class HybridRemoteDispatcher(
         return age in 0..90_000L
     }
 }
+
+
+data class HybridGatewayWorkerStatus(
+    val id: String,
+    val name: String,
+    val status: String,
+    val waiting: Int,
+    val active: Int,
+    val completed: Int,
+    val unusable: Int
+)
