@@ -2491,6 +2491,8 @@ class MainActivity : ComponentActivity() {
                 var initialIndex = 0
                 val processedCodes = mutableListOf<String>()
                 var remotePollJob: Job? = null
+                var remoteNeedsReview = false
+                var remoteFreshnessMiss = false
                 if (remoteBatch != null && remoteApi != null) {
                     val batch = remoteBatch!!
                     val api = remoteApi!!
@@ -2561,6 +2563,7 @@ class MainActivity : ComponentActivity() {
                                             merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
+                                            if (state == "AMBIGUOUS") remoteNeedsReview = true
                                             val status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT
                                             updateRecord(
                                                 code,
@@ -2598,6 +2601,7 @@ class MainActivity : ComponentActivity() {
                             if (merged.size >= remoteCodes.size) break
                             if (allJobsTerminal && pollCycles >= 12) {
                                 remoteCodes.filterNot { it in merged }.forEach { code ->
+                                    remoteFreshnessMiss = true
                                     updateRecord(
                                         code,
                                         QueryRecord(
@@ -2779,8 +2783,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 remotePollJob?.join()
-                hybridActiveBatchId = null
-                store.setSetting("gateway_hybrid_active_batch_id", "")
+                if (remoteBatch != null && !remoteNeedsReview && !remoteFreshnessMiss) {
+                    hybridActiveBatchId = null
+                    store.setSetting("gateway_hybrid_active_batch_id", "")
+                }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
                 pendingRecheckCodes.clear()
@@ -2861,6 +2867,7 @@ class MainActivity : ComponentActivity() {
                     var completed = 0
                     var pending = 0
                     var ambiguous = false
+                    var freshnessMiss = false
                     for (index in 0 until jobs.length()) {
                         val job = jobs.optJSONObject(index) ?: continue
                         val code = canonicalDeviceCode(job.optString("canonical_device_id"))
@@ -2894,6 +2901,7 @@ class MainActivity : ComponentActivity() {
                                     store.setSetting("gateway_hybrid_result_source:$code", source)
                                     completed++
                                 } else {
+                                    freshnessMiss = true
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
                                         0, status = AttemptStatus.UNRECOGNIZED,
@@ -2928,7 +2936,7 @@ class MainActivity : ComponentActivity() {
                     val allTerminal = (0 until jobs.length()).all { i ->
                         jobs.optJSONObject(i)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED")
                     }
-                    if (allTerminal) {
+                    if (allTerminal && !ambiguous && !freshnessMiss) {
                         hybridActiveBatchId = null
                         store.setSetting("gateway_hybrid_active_batch_id", "")
                     }
@@ -2948,10 +2956,13 @@ class MainActivity : ComponentActivity() {
                 scope.launch {
                     try {
                         val api = createGatewayHybridApiClient(controllerUrl)
-                        api.cancelCheckBatch(batchToCancel, tenantId, "Operator cancelled the combined Hybrid operation")
-                        hybridRemoteSummary = "Gateway cancellation requested. Unstarted work was stopped; already-sent SMS attempts remain protected until their original replies or deadlines resolve."
-                        hybridActiveBatchId = null
-                        store.setSetting("gateway_hybrid_active_batch_id", "")
+                        val cancellation = api.cancelCheckBatch(batchToCancel, tenantId, "Operator cancelled the combined Hybrid operation")
+                        val inFlight = cancellation.optInt("in_flight_devices")
+                        hybridRemoteSummary = "Gateway cancellation requested. Unstarted work was stopped; $inFlight already-sent or uncertain attempt(s) remain protected until safely resolved."
+                        if (inFlight == 0) {
+                            hybridActiveBatchId = null
+                            store.setSetting("gateway_hybrid_active_batch_id", "")
+                        }
                     } catch (failure: Exception) {
                         hybridRemoteSummary = "Gateway cancellation was not confirmed. The remote batch remains protected; reconnect to reconcile it."
                         message = hybridRemoteSummary
