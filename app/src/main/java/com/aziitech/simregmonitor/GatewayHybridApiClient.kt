@@ -34,8 +34,9 @@ data class GatewayHybridBatchCreated(
 class GatewayHybridApiClient(
     baseUrl: String,
     private val firebaseIdToken: suspend () -> String,
-    private val http: OkHttpClient = OkHttpClient()
+    http: OkHttpClient = OkHttpClient()
 ) {
+    private val http = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private val root = requireNotNull(baseUrl.trim().toHttpUrlOrNull()) {
         "Enter a valid Gateway controller URL"
     }
