@@ -113,7 +113,9 @@ fun GatewayHomeScreen(
     onOpenBatterySettings: () -> Unit,
     onStartWorker: () -> Unit,
     onStopWorker: () -> Unit,
-    onCancelActiveJob: () -> Unit
+    onCancelActiveJob: () -> Unit,
+    outboundSmsEnabled: Boolean,
+    onOutboundSmsEnabledChange: (Boolean) -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Overview", "Queue", "Gateway", "Account") }
@@ -291,7 +293,7 @@ fun GatewayHomeScreen(
                                 onVerifyToken, onTestController, onRegisterGateway
                             )
                             1 -> GatewayQueueContent()
-                            2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob)
+                            2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
                             else -> GatewayAccountContent(signedIn, gatewayId, busy, onVerifyToken)
                         }
                         Spacer(Modifier.height(8.dp))
@@ -455,8 +457,11 @@ private fun GatewayPhoneContent(
     onOpenBatterySettings: () -> Unit,
     onStartWorker: () -> Unit,
     onStopWorker: () -> Unit,
-    onCancelActiveJob: () -> Unit
+    onCancelActiveJob: () -> Unit,
+    outboundSmsEnabled: Boolean,
+    onOutboundSmsEnabledChange: (Boolean) -> Unit
 ) {
+    var confirmEnableDispatch by rememberSaveable { mutableStateOf(false) }
     val active = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING"
     AuroraSectionHeader("Phone availability", "Gateway status", "A user-controlled foreground service keeps the controller heartbeat visible.")
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
@@ -471,7 +476,7 @@ private fun GatewayPhoneContent(
         )
         Text("Service state: $workerState", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "The service reports readiness, can reserve one controller job and safely process a correlated 3030 reply. Outbound SMS transmission remains disabled.",
+            "The service reports readiness, executes only controller-authorised work and safely processes correlated 3030 replies. New SMS dispatch stays OFF until you explicitly enable it below.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DevMonitorButton(
@@ -562,9 +567,57 @@ private fun GatewayPhoneContent(
             Text(if (smsPermissionsGranted && phoneStatePermissionGranted) "Refresh SMS and SIM readiness" else "Review SMS permissions")
         }
         Text(
-            "Permissions are requested only after you tap this button. This step does not send or receive messages. Outbound SMS transmission is not enabled until the controller deployment and physical SIM/3030 validation are complete.",
+            "Permissions are requested only after you tap this button. This step does not send or receive messages. The dispatch control below is separate and remains OFF by default.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
+        )
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
+        Text("Outbound 3030 SMS dispatch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        AuroraStatusPill(
+            if (outboundSmsEnabled) "OPERATOR ENABLED" else "OFF — SAFE DEFAULT",
+            if (outboundSmsEnabled) AuroraEmerald else AuroraCyan
+        )
+        Text(
+            if (outboundSmsEnabled)
+                "This Gateway may claim authorised queue work and send the device query through the SIM selected above. Turning this OFF prevents new claims; an SMS already submitted cannot be recalled and its original reply must still be reconciled."
+            else
+                "OFF means the Gateway will heartbeat and reconcile existing attempts, but it will not claim new queue jobs or send SMS.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        DevMonitorButton(
+            onClick = {
+                if (outboundSmsEnabled) onOutboundSmsEnabledChange(false)
+                else confirmEnableDispatch = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) &&
+                smsPermissionsGranted && phoneStatePermissionGranted && selectedSim != null && active
+        ) {
+            Text(if (outboundSmsEnabled) "Disable new SMS dispatch" else "Enable outbound SMS dispatch")
+        }
+        Text(
+            "Enabling this control allows real SMS requests to 3030 from this dedicated Gateway phone. Use only with the intended SIM selected. It does not affect the Full app's Local-only SMS Checker.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    if (confirmEnableDispatch) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmEnableDispatch = false },
+            title = { Text("Enable real 3030 SMS dispatch?") },
+            text = {
+                Text("This permits this Gateway phone to claim authorised device checks and send real SMS messages to 3030 using the selected SIM. The setting is saved on this phone and remains OFF unless you confirm.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEnableDispatch = false
+                    onOutboundSmsEnabledChange(true)
+                }) { Text("Enable SMS dispatch") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmEnableDispatch = false }) { Text("Keep OFF") }
+            }
         )
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
