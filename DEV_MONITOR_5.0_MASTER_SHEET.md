@@ -622,7 +622,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added per-worker move/cancel and whole-operation cancellation policies that affect only unstarted work. In-flight, completed and failed work is never silently moved or freed.
 - [x] Added aggregate operation progress across local and Gateway assignments.
 - [x] Added unit tests for even distribution, ordering, move semantics, worker-failure reassignment, latency preference, cancellation safety and combined progress.
-- [ ] Latest Android/Hybrid module CI validation is running; do not label this slice CI-validated until the workflow completes successfully.
+- [x] Android/Hybrid module CI validation passed in run `44997342472`.
 - [ ] This is the tested-policy foundation only. It is not yet connected to the MainActivity SMS loop, controller transport, tenant/device grants, UI progress or remote result persistence.
 
 
@@ -632,7 +632,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Implemented typed batch creation with an idempotency key, personal Gateway listing, batch/queue reads, whole-batch cancellation, per-worker cancel/move, and latest/history cache reads.
 - [x] Added canonical UUID checks for controller/tenant/Gateway IDs, device request validation, bounded request sizes and no automatic HTTP redirect following.
 - [x] Added the direct OkHttp dependency and kept the existing local SMS sender/listener unchanged.
-- [ ] CI validation for this client is pending.
+- [x] Android compile/test validation passed in run `44997342472`.
 - [ ] The client is not yet invoked from MainActivity. Tenant selection/provisioning and authorized device grants remain a prerequisite; no remote batch is submitted automatically.
 
 
@@ -641,7 +641,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added authenticated read-only `GET /v1/client/tenants`; it returns only tenants for which the Firebase-authenticated user has membership.
 - [x] Added authenticated read-only `GET /v1/client/tenants/{tenant_id}/devices`; it requires tenant membership and returns only active device grants.
 - [x] Added matching Full-app API client methods. No tenant or device grant is inferred from a local profile ID.
-- [ ] CI type-check/test/dry-run for these route changes is pending.
+- [x] Cloudflare Worker type-check/test/dry-run passed in run `44997342472`.
 - [ ] Tenant creation, membership provisioning and the initial authorized-device grant process are not yet exposed in the app. Existing controller batch submission remains blocked until a tenant and its explicit grants exist.
 
 
@@ -651,7 +651,7 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Added owner/admin-only activation of explicit device grants, limited to 1–500 validated device IDs per request.
 - [x] Added matching Full-app client methods for tenant creation and granting selected devices.
 - [x] Existing batch creation independently rechecks tenant membership and every active device grant; client-side checks are not treated as authority.
-- [ ] Latest Cloudflare Worker type-check/test/build and Android compile/test are pending.
+- [x] Cloudflare Worker type-check/test/dry-run and Android compile/test passed in run `44997342472`.
 - [ ] MainActivity Hybrid Mode selection, tenant setup UI, Gateway selection, remote batch launch/polling and merged local/remote results are still not wired. No remote jobs are submitted automatically.
 - [ ] Tenant onboarding endpoint is source-only until the Worker is deployed with the required D1 schema/migration; no live schema or deployment has been changed.
 
@@ -668,4 +668,16 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [x] Coordinator builds one ordered local/Gateway assignment plan and submits only Gateway-assigned devices in one idempotent controller batch; local device IDs are returned to the caller for the existing local SMS loop.
 - [x] Controller Gateway listing now exposes 30-day observed average reply latency for future latency-aware reassignment.
 - [ ] This coordinator is not yet invoked by MainActivity; local/remote results are not yet presented as one SMS Checker operation.
-- [ ] Latest CI run `44997342472` is validating this new coordinator and the controller latency field.
+- [x] Latest CI run `44997342472` passed both Cloudflare Worker and Android jobs.
+
+
+## 45. Fail-closed Gateway queue leasing — 22 Nov 2026
+
+- [x] Removed the automatic fresh-job lease/claim path while outbound SMS dispatch remains disabled.
+- [x] Existing active attempts still pass through durable recovery, exact-attempt reconciliation and correlated 3030 reply intake before the no-new-claims guard.
+- [x] A fresh queue item is left unclaimed in the controller; the phone no longer reserves work it cannot execute.
+- [x] Preserved the visible outbound-SMS-disabled status and did not add any live send path, default-on switch, or physical SMS test.
+- [ ] Add the guarded, operator-opt-in SMS dispatch stage and its durable send/late-reply protections; keep it default-OFF until separately approved.
+- [ ] Add automated service-level regression coverage proving that no new lease is claimed while dispatch is disabled.
+- [ ] Wire Hybrid Mode into MainActivity only after the worker execution path and tests are complete.
+- [ ] No Worker deployment, D1 migration, live SMS, production merge or signed release was performed.
