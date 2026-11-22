@@ -50,6 +50,11 @@ class GatewayHybridApiClient(
     suspend fun listPersonalGateways(): JSONObject =
         request("GET", listOf("v1", "client", "gateways"))
 
+    suspend fun listTenantGateways(tenantId: String): JSONObject {
+        requireUuid(tenantId)
+        return request("GET", listOf("v1", "client", "tenants", tenantId, "gateways"))
+    }
+
     suspend fun setGatewayPoolParticipation(gatewayId: String, enabled: Boolean): JSONObject {
         requireUuid(gatewayId)
         return request(
