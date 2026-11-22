@@ -252,3 +252,28 @@ Never describe the current Gateway APK as the completed Gateway 5.0 product. It 
 - [ ] Verify Full local-only regression and Full/Gateway-connected Hybrid parity.
 
 These are approved requirements, not completed implementation. Do not mark complete until source changes, CI, controller integration and physical-device tests provide evidence.
+
+
+
+## 13. Adaptive Hybrid implementation progress — 22 November 2026
+
+**Status: Source implementation started across the isolated Gateway components; end-to-end validation and release integration remain pending.**
+
+### Implemented in source
+
+- **Cloudflare Gateway controller branch:** server-side requester-turn state, separate 120-second inter-user quiet interval, synchronous expiration of reply windows before a new turn, per-device worker preferences for equal initial allocation, adaptive claims/work stealing by eligible workers, per-worker cancel/move endpoints, invalid-result retry on a different Gateway, rolling quality evidence, temporary suspension and probationary recovery.
+- **Cancellation safety:** cancellation after a confirmed SMS_SENT no longer closes the active attempt or starts a local four-minute timer. The original response window remains attached to its attempt. If the reply arrives, it can update the shared cache while the cancelled operation stops; if the response window expires, the attempt is quarantined and the cancelled job is closed.
+- **Android Gateway worker branch:** claim response now exposes server dispatch/cooldown state; worker status can explain when another requester's two-minute quiet interval is active. Local cancellation state preserves a sent transaction until its original reply or timeout, and the obsolete new four-minute cancellation timer has been removed from the active path. Legacy persisted cooldown snapshots remain safely respected until their saved deadline expires.
+- **Gateway control-console branch:** preview UI now describes equal initial distribution, adaptive work stealing, requester-turn cooldown, shared cache and worker reliability/recovery. It remains explicitly in preview mode and does not fabricate live queue data.
+
+### Still pending — do not mark complete
+
+- [ ] Corrected Cloudflare TypeScript, adaptive-policy tests, D1 schema smoke tests and Wrangler dry-run must all pass CI. An initial CI run caught a TypeScript property-name error; that correction is committed and requires a fresh green run.
+- [ ] Apply the Cloudflare D1 migration 0002_adaptive_hybrid_reliability.sql to the intended database only after reviewing the migration and confirming the target database. No D1 migration has been applied by this work.
+- [ ] Integrate the gateway_ids and per-worker controls into the actual DevMonitor Gateway client and Full Hybrid client screens. The current Android worker is still a claim/state prototype; its real SMS send/receive dispatch remains disabled pending controlled physical 3030 tests.
+- [ ] Port and validate equivalent scheduling/reliability behaviour in the FastAPI/PostgreSQL reference controller and OpenAPI contract.
+- [ ] Build and test the Android worker and Gateway console; test two and three physical phones, delayed HQ replies, invalid payloads, cancellation, disconnects, cache provenance and recovery.
+- [ ] Integrate Gateway-connected Full/Hybrid mode in a separate 5.0 Full development branch. The production Full app and its local-only SMS workflow have deliberately not been changed.
+- [ ] Deploy only after CI, D1 migration review, controller integration and physical-device acceptance tests; deployment still requires separate approval.
+
+**Important boundary:** These commits modify isolated development source and documentation only. They do not deploy a Worker, mutate D1 data, enable live SMS transmission, change production Full, or create a release APK. The initial CI failure is recorded honestly; no build or test is marked green until verified.
