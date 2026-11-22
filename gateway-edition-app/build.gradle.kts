@@ -358,8 +358,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gatewayedition"
         minSdk = 26
         targetSdk = 36
-        versionCode = 354
-        versionName = "5.0.0-GATEWAY-EDITION-V354"
+        versionCode = 355
+        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-GUARD-V355"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
