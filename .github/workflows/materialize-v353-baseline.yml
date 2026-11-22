@@ -5,7 +5,6 @@ on:
     branches:
       - devmonitor-5.0-integration-work
     paths:
-      - 'DevMonitor-An-v353-4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-SOURCE.zip'
       - '.github/workflows/materialize-v353-baseline.yml'
   workflow_dispatch:
 
@@ -29,11 +28,17 @@ jobs:
           test -s "$archive"
           mkdir -p /tmp/v353
           unzip -q "$archive" -d /tmp/v353
-          test -d /tmp/v353/extracted-v353/app/src/main
-          rsync -a --exclude='.git' /tmp/v353/extracted-v353/ ./
-          test -f app/build.gradle.kts
-          test -f settings.gradle.kts
-          test -f gradlew
+          if [ -d /tmp/v353/app/src/main ]; then
+            source_root=/tmp/v353
+          else
+            app_dir="$(find /tmp/v353 -type d -path '*/app/src/main' -print -quit)"
+            test -n "$app_dir"
+            source_root="${app_dir%/app/src/main}"
+          fi
+          test -f "$source_root/app/build.gradle.kts"
+          test -f "$source_root/settings.gradle.kts"
+          test -f "$source_root/gradlew"
+          rsync -a --exclude='.git' "$source_root/" ./
           chmod +x gradlew
       - name: Commit materialized source tree
         shell: bash
