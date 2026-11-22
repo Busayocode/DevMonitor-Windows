@@ -20,7 +20,7 @@ jobs:
         with:
           ref: devmonitor-5.0-integration-work
           fetch-depth: 0
-      - name: Extract the preserved v353 Android source
+      - name: Extract v353 Android project files
         shell: bash
         run: |
           set -euo pipefail
@@ -38,9 +38,11 @@ jobs:
           test -f "$source_root/app/build.gradle.kts"
           test -f "$source_root/settings.gradle.kts"
           test -f "$source_root/gradlew"
-          rsync -a --exclude='.git' "$source_root/" ./
+          # Keep the integration branch's own GitHub workflows intact. The
+          # GitHub App token is intentionally not allowed to write workflow files.
+          rsync -a --exclude='.git' --exclude='.github' "$source_root/" ./
           chmod +x gradlew
-      - name: Commit materialized source tree
+      - name: Commit materialized Android source
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +50,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if git diff --cached --quiet; then
-            echo "Source tree already materialized; no commit needed."
+            echo "Source tree already materialized."
             exit 0
           fi
           git commit -m "Materialize DevMonitor v353 Android source baseline"
