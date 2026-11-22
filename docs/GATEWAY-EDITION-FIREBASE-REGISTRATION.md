@@ -21,9 +21,9 @@ It must be registered as its own Android app in the existing Firebase project `f
 
 The release fingerprint above was verified from the existing signed DevMonitor Full and Standalone Gateway release APKs. Do not create a new signing key.
 
-## Why this is still pending
+## Registration completed
 
-For initial CI compilation, the Gateway Edition module currently initialises Firebase with the Full app's existing public project configuration. That is only a temporary bootstrap: Google Sign-In for the new Android package is not considered configured until Firebase registers the new package and SHA-1 and we replace the temporary Firebase app ID with the new app's app ID.
+The supplied `google-services.json` confirms the Gateway Edition package is registered with Firebase and has its own Android OAuth client for the established release SHA-1. The Gateway Edition's manual Firebase initialisation uses app ID `1:276884313547:android:d9fb924e6fecb10c04d24e`; the project ID, API key, storage bucket and existing Web OAuth client remain shared with the Fieldpulse project. The module uses explicit `FirebaseOptions`, so it does not need to apply the Google Services Gradle plugin or add a second generated Firebase configuration path.
 
 Do not distribute the Gateway Edition as a usable account-connected release before this registration and a physical-device sign-in test succeed. The source build also performs an APK manifest/DEX check to ensure the Gateway Edition has no native SMS send/receive permission or API.
 
