@@ -1,6 +1,5 @@
 package com.aziitech.simregmonitor
 
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -194,8 +193,9 @@ class GatewayHybridApiClient(
     ): JSONObject = withContext(Dispatchers.IO) {
         val token = firebaseIdToken().takeIf(String::isNotBlank)
             ?: throw IOException("Firebase sign-in is required for Gateway requests")
-        val url = root.newBuilder()
-            .addPathSegments(segments.joinToString("/") { Uri.encode(it) })
+        val urlBuilder = root.newBuilder()
+        segments.forEach(urlBuilder::addPathSegment)
+        val url = urlBuilder
             .apply { query.forEach { (key, value) -> addQueryParameter(key, value) } }
             .build()
         val builder = Request.Builder()
