@@ -194,6 +194,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    }
    const n=now(),reason=action==="cancel"?"USER_STOPPED_WORKER":"USER_MOVED_WORKER";
    await run(db,"INSERT OR IGNORE INTO dm_batch_gateway_exclusions(batch_id,gateway_id,requested_by_user_id,reason,created_at) VALUES(?,?,?,?,?)",bid,source,me.id,reason,n);
+   if(action==="cancel")await run(db,"UPDATE dm_batch_gateway_exclusions SET reason=?,created_at=? WHERE batch_id=? AND gateway_id=? AND reason!='USER_STOPPED_WORKER'",reason,n,bid,source);
    const released=await db.batch([
     db.prepare("UPDATE dm_job_attempts SET state='REJECTED',completed_at=?,failure_code='WORKER_STOPPED_BEFORE_SEND' WHERE gateway_id=? AND job_id IN(SELECT id FROM dm_check_jobs WHERE batch_id=?) AND state='LEASED' AND send_started_at IS NULL AND sms_sent_at IS NULL").bind(n,source,bid),
     db.prepare("UPDATE dm_check_jobs SET state='RETRY_PENDING',last_failed_gateway_id=?,preferred_gateway_id=?,active_attempt_id=NULL,updated_at=? WHERE batch_id=? AND state='LEASED' AND active_attempt_id IN(SELECT id FROM dm_job_attempts WHERE job_id=dm_check_jobs.id AND gateway_id=? AND state='REJECTED' AND failure_code='WORKER_STOPPED_BEFORE_SEND')").bind(source,target,n,bid,source),
