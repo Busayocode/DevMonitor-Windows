@@ -1,5 +1,5 @@
 import { replyTimeoutSeconds } from "./safety";
-import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
+import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, isPriorityGatewayAvailable, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
 type R = Record<string, any>;
@@ -41,6 +41,13 @@ async function advanceRequesterTurn(db:D1Database){
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
  let state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const n=now();
+ if(state?.priority_user_id){
+  const priorityGateway=state.priority_gateway_id?await first(db,"SELECT owner_user_id,revoked_at,health_state,heartbeat_at,sms_permission_ready,telephony_ready,network_ready FROM dm_gateways WHERE id=?",state.priority_gateway_id):null;
+  if(!isPriorityGatewayAvailable(priorityGateway,state.priority_user_id)){
+   await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1 AND priority_user_id=? AND COALESCE(priority_gateway_id,'')=COALESCE(?,'')",n,state.priority_user_id,state.priority_gateway_id||null);
+   state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
+  }
+ }
  if(state?.priority_user_id){
   const stillPending=await first(db,"SELECT count(*) n FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL",state.priority_user_id);
   if(!(stillPending?.n||0)){
