@@ -305,7 +305,7 @@ fun GatewayHomeScreen(
                                 onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onSaveAndStartGateway, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
-                            2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onSaveAndStartGateway, onStopWorker, onCancelActiveJob, outboundSmsEnabled)
+                            2 -> GatewayPhoneContent(busy, workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onSaveAndStartGateway, onStopWorker, onCancelActiveJob, outboundSmsEnabled)
                             else -> GatewayAccountContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId,
                                 pairingCode, pairingExpiresAt, busy,
@@ -470,6 +470,7 @@ private fun GatewayQueueContent(
 
 @Composable
 private fun GatewayPhoneContent(
+    busy: Boolean,
     workerState: String,
     workerMessage: String,
     gatewayId: String?,
@@ -496,8 +497,8 @@ private fun GatewayPhoneContent(
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
         Text("One-step Gateway setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Tap Save & Start Gateway. Android will request SMS and phone permissions the first time. The app then enrols this phone, selects an available SIM when unambiguous, enables authorised queue processing and starts the Gateway service.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        DevMonitorButton(onClick = onSaveAndStartGateway, modifier = Modifier.fillMaxWidth(), enabled = !active) {
-            Text(if (active) "Gateway service active" else "Save & Start Gateway")
+        DevMonitorButton(onClick = onSaveAndStartGateway, modifier = Modifier.fillMaxWidth(), enabled = !active && !busy) {
+            Text(if (active) "Gateway service active" else if (busy) "Saving Gateway setup…" else "Save & Start Gateway")
         }
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
