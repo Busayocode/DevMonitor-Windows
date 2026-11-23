@@ -223,7 +223,17 @@ async function handle(req:Request,env:Env):Promise<Response>{
  const origin=env.CORS_ORIGIN||"*",db=env.DB;if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"Authorization,Content-Type,Idempotency-Key","Access-Control-Allow-Methods":"GET,POST,PATCH,DELETE,OPTIONS"}});
  const u=new URL(req.url),p=u.pathname,m=req.method;
  try{
-  if(m==="GET"&&p==="/health"){const x=await first(db,"SELECT 1 ok");return response({status:x?.ok===1?"ok":"degraded",database_configured:true},x?.ok===1?200:503,origin)}
+  if(m==="GET"&&p==="/health"){
+   const x=await first(db,"SELECT 1 ok");
+   const requiredTables=["dm_gateway_dispatch_state","dm_gateway_quality_state","dm_gateway_quality_events","dm_gateway_enrollment_limits","dm_gateway_pairing_codes"];
+   const present=await all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?)",...requiredTables);
+   const names=new Set(present.map((row:any)=>row.name));
+   const missing=requiredTables.filter(name=>!names.has(name));
+   const dispatch=await first(db,"SELECT sql FROM sqlite_master WHERE type='table' AND name='dm_gateway_dispatch_state'");
+   if(!String(dispatch?.sql||"").includes("priority_gateway_id"))missing.push("dm_gateway_dispatch_state.priority_gateway_id");
+   const ready=x?.ok===1&&missing.length===0;
+   return response({status:ready?"ok":"degraded",database_configured:x?.ok===1,schema_ready:missing.length===0,missing_schema:missing},ready?200:503,origin);
+  }
   if(m==="POST"&&p==="/v1/client/check-batches"){
    const me=await authUser(req,env),b=await readBody(req),key=req.headers.get("Idempotency-Key");if(b.app_version!=null&&!validText(b.app_version,40,0))throw new ApiError(400,"Invalid app_version");if(!onlyKeys(b,["tenant_id","preferred_gateway_id","gateway_ids","devices","app_version"])||!validId(b.tenant_id)||!Array.isArray(b.devices)||b.devices.length<1||b.devices.length>100||!validText(key,128,12))throw new ApiError(400,"Invalid tenant, devices or Idempotency-Key");
    if(b.preferred_gateway_id!=null&&b.gateway_ids!=null)throw new ApiError(400,"Choose preferred_gateway_id or gateway_ids, not both");
