@@ -401,6 +401,8 @@ android {
 }
 tasks.named("preBuild").configure { dependsOn(generateGatewayEditionSources) }
 dependencies {
+    // The shared MainActivity uses Google Play services Code Scanner for QR pairing.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation(project(":hybrid-core"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
