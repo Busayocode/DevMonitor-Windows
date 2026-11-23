@@ -620,6 +620,7 @@ private fun GatewayPhoneContent(
 }
 
 
+// Optional device-level controls are kept out of first-use setup.
 @Composable
 private fun GatewaySettingsContent(
     batteryOptimizationIgnored: Boolean,
