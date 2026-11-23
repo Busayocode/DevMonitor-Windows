@@ -25,7 +25,6 @@ import android.provider.ContactsContract
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.telephony.SmsManager
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.app.PendingIntent
@@ -473,31 +472,6 @@ class MainActivity : ComponentActivity() {
      * code in the database/UI, but convert it immediately before transmission.
      * Example: GLO-GD-OGN-da3-3GOGN047-666D -> GLO-GD-666D.
      */
-    private fun smsCodeForDestination(code: String, destination: String): String {
-        val cleanCode = code.trim().uppercase(Locale.US)
-        if (destination.trim() != DEFAULT_SMS_DESTINATION) return cleanCode
-        val match = Regex("^(GLO-(?:GD|DD|FD))-(?:.+)-([A-Z0-9]+)$").matchEntire(cleanCode)
-        return if (match != null) {
-            "${match.groupValues[1]}-${match.groupValues[2]}"
-        } else {
-            cleanCode
-        }
-    }
-
-    private fun sendSms(code: String, subscriptionId: Int?, destination: String): Boolean {
-        if (!hasPermission(Manifest.permission.SEND_SMS)) return false
-        return try {
-            val subId = subscriptionId ?: return false
-            if (!isSubscriptionReady(subId)) return false
-            val manager = smsManagerForSubscription(subId)
-            // Explicitly use Android's SMS telephony API. This is an SMS submission, not an RCS/chat send.
-            manager.sendTextMessage(destination, null, smsCodeForDestination(code, destination), null, null)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     private fun importSimRegWorkbookFile(
         file: File,
         sourceName: String,
@@ -549,57 +523,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun sendSmsWithDeliveryMonitoring(
         code: String, subscriptionId: Int?, destination: String, maxImmediateRetries: Int = 2
-    ): SmsDeliverySendResult = withContext(Dispatchers.IO) {
-        if (!hasPermission(Manifest.permission.SEND_SMS)) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
-        val subId = subscriptionId ?: return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
-        if (!isSubscriptionReady(subId)) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
-        var attempt = 0
-        var deliveryReportingObserved = false
-        var deliveryFailure = false
-        while (attempt <= maxImmediateRetries) {
-            attempt++
-            if (!isSubscriptionReady(subId)) {
-                return@withContext SmsDeliverySendResult(false, deliveryReportingObserved, false, false, attempt - 1, false)
-            }
-            val token = SmsDeliveryTracker.begin()
-            try {
-                val manager = smsManagerForSubscription(subId)
-
-                val sentIntent = PendingIntent.getBroadcast(
-                    this@MainActivity, token.hashCode(),
-                    Intent(this@MainActivity, SmsDeliveryReceiver::class.java).setAction(SmsDeliveryReceiver.ACTION_SENT).putExtra(SmsDeliveryReceiver.EXTRA_TOKEN, token),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val deliveredIntent = PendingIntent.getBroadcast(
-                    this@MainActivity, token.hashCode() xor 0x5f3759df,
-                    Intent(this@MainActivity, SmsDeliveryReceiver::class.java).setAction(SmsDeliveryReceiver.ACTION_DELIVERED).putExtra(SmsDeliveryReceiver.EXTRA_TOKEN, token),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                // sendTextMessage is the SMS protocol path; no RCS API is used.
-                manager.sendTextMessage(destination, null, smsCodeForDestination(code, destination), sentIntent, deliveredIntent)
-
-                val status = SmsDeliveryTracker.await(token, 4500L)
-                if (status.sentKnown || status.deliveredKnown) deliveryReportingObserved = true
-                if (status.sentKnown && !status.sentOk) {
-                    deliveryFailure = true
-                } else if (status.deliveredKnown && !status.deliveredOk) {
-                    deliveryFailure = true
-                } else {
-                    // No negative report: continue with the normal response wait.
-                    SmsDeliveryTracker.remove(token)
-                    return@withContext SmsDeliverySendResult(true, deliveryReportingObserved, status.sentKnown, status.deliveredKnown, attempt, false)
-                }
-            } catch (_: Exception) {
-                deliveryFailure = true
-            }
-            SmsDeliveryTracker.remove(token)
-            if (attempt <= maxImmediateRetries) {
-                delay(300)
-            }
-        }
-        SmsDeliverySendResult(true, deliveryReportingObserved, true, true, attempt, deliveryFailure)
-    }
+    ): SmsDeliverySendResult = SmsDeliverySendResult(false, false, false, false, 0, false)
 
     private data class SmsDeliverySendResult(
         val apiAccepted: Boolean,
@@ -664,8 +588,8 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") != "false") }
-        var hybridFullHandover by remember { mutableStateOf(store.getSetting("gateway_hybrid_full_handover") == "true") }
+        var hybridMode by remember { mutableStateOf(true) }
+        var hybridFullHandover by remember { mutableStateOf(true) }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -1812,36 +1736,6 @@ class MainActivity : ComponentActivity() {
         // assign the real implementation later in this composition.
         var beginRun: (List<String>, Boolean) -> Unit = { _, _ -> }
 
-        val smsPermissionLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        ) { result ->
-            permissionTick++
-
-            // If a run was started before Android's SMS permission prompt, resume
-            // that exact run immediately once the two permissions required for
-            // sending are actually granted. Do not make the user press Start a
-            // second time after the permission dialog closes.
-            val sendReceiveGranted =
-                hasPermission(Manifest.permission.SEND_SMS) &&
-                hasPermission(Manifest.permission.RECEIVE_SMS)
-
-            if (!sendReceiveGranted) {
-                pendingSmsRunCodes = null
-                pendingSmsRunRetryOnly = false
-                oneOffRunRequested = false
-            } else {
-                val pending = pendingSmsRunCodes
-                if (pending != null && pending.isNotEmpty() && !running) {
-                    val retryOnly = pendingSmsRunRetryOnly
-                    pendingSmsRunCodes = null
-                    pendingSmsRunRetryOnly = false
-                    scope.launch {
-                        delay(150)
-                        beginRun(pending, retryOnly)
-                    }
-                }
-            }
-        }
         val phonePermissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { permissionTick++ }
@@ -1983,27 +1877,11 @@ class MainActivity : ComponentActivity() {
             resumeCodes: List<String>? = null,
             resumeRetryOnly: Boolean = false
         ) {
-            if (resumeCodes != null && resumeCodes.isNotEmpty()) {
-                pendingSmsRunCodes = resumeCodes.toList()
-                pendingSmsRunRetryOnly = resumeRetryOnly
-            }
-            val needed = listOf(
-                Manifest.permission.SEND_SMS,
-                Manifest.permission.RECEIVE_SMS
-            ).filterNot(::hasPermission)
-            if (needed.isNotEmpty()) {
-                // Request SMS access only in the context of the user-initiated
-                // batch automation feature, after a clear disclosure.
-                showSmsDisclosure = true
-            }
+            if (!resumeCodes.isNullOrEmpty()) beginRun(resumeCodes, resumeRetryOnly)
         }
 
         fun requestPhoneStatePermission() {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                !hasPermission(Manifest.permission.READ_PHONE_STATE)
-            ) {
-                phonePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
-            }
+            // Gateway Edition has no local SIM dependency; worker phones supply SMS connectivity.
         }
 
         /**
@@ -2070,10 +1948,9 @@ class MainActivity : ComponentActivity() {
 
         LaunchedEffect(permissionTick) { refreshSims() }
 
-        val permissionOk = hasPermission(Manifest.permission.SEND_SMS) &&
-            hasPermission(Manifest.permission.RECEIVE_SMS)
-        val smsRecoveryPermissionOk = hasPermission(Manifest.permission.READ_SMS)
-        val phonePermissionOk = hasPermission(Manifest.permission.READ_PHONE_STATE)
+        val permissionOk = true
+        val smsRecoveryPermissionOk = false
+        val phonePermissionOk = false
 
         fun loadZeroDevicesForSmsChecker() {
             // Device Monitor only: never run this device-specific action in My Partners.
@@ -2238,7 +2115,7 @@ class MainActivity : ComponentActivity() {
                 selectedSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID &&
                     sims.any { it.subscriptionId == selectedSubId }
 
-            if (!savedDefaultSimIsActive) {
+            if (!BuildConfig.GATEWAY_EDITION && !savedDefaultSimIsActive) {
                 if (sims.isEmpty()) {
                     // Let the existing SIM/phone-permission flow establish the
                     // available SIMs, then allow the user to choose one.
@@ -2484,7 +2361,7 @@ class MainActivity : ComponentActivity() {
                             },
                             appVersion = BuildConfig.VERSION_NAME,
                             selectedGatewayIds = null,
-                            remoteOnly = hybridFullHandover
+                            remoteOnly = BuildConfig.GATEWAY_EDITION || hybridFullHandover
                         )
                         localRequestedCodes = split.localDeviceIds
                         remoteBatch = split.remoteBatch
@@ -2869,11 +2746,7 @@ class MainActivity : ComponentActivity() {
                     cooldownUntil = 0L
                     if (selectedTab != queuedTab) selectedTab = queuedTab
                     delay(500L) // allow the selected checker's list/store to restore
-                    if (hasPermission(Manifest.permission.SEND_SMS) && hasPermission(Manifest.permission.RECEIVE_SMS)) {
-                        beginRun(queuedCodes, queuedRetry)
-                    } else {
-                        requestSmsPermissions(queuedCodes, queuedRetry)
-                    }
+                    beginRun(queuedCodes, queuedRetry)
                 }
                 delay(250L)
             }
@@ -3549,12 +3422,7 @@ class MainActivity : ComponentActivity() {
                 confirmButton = {
                     TextButton(onClick = {
                         showSmsDisclosure = false
-                        val needed = listOf(
-                            Manifest.permission.SEND_SMS,
-                            Manifest.permission.RECEIVE_SMS,
-                            Manifest.permission.READ_SMS
-                        ).filterNot(::hasPermission)
-                        if (needed.isNotEmpty()) smsPermissionLauncher.launch(needed.toTypedArray())
+                        val needed = emptyList<String>()
                     }) { Text("Continue") }
                 },
                 dismissButton = {
@@ -4433,6 +4301,12 @@ class MainActivity : ComponentActivity() {
         fun beginPartnerSummary(tradeCode: String) {
             val cleanTradeCode = tradeCode.trim().uppercase(Locale.US)
             if (cleanTradeCode.isBlank() || partnerSummaryLoading) return
+            if (BuildConfig.GATEWAY_EDITION) {
+                oneOffRunRequested = true
+                beginRun(listOf(cleanTradeCode), false)
+                message = "Partner enquiry queued through Gateway workers. Review its returned result in SMS Checker."
+                return
+            }
             if (!permissionOk) {
                 pendingPartnerSummaryCodeAfterSim = cleanTradeCode
                 requestSmsPermissions()
@@ -4598,12 +4472,16 @@ class MainActivity : ComponentActivity() {
                             partnerSummaryCode = resolved
                             showPartnerSourceMenu = false
                             if (partnerActionMode == "SUMMARY") {
-                                selectedTab = 1
-                                val sims = refreshSims()
-                                if (sims.isEmpty()) requestPhoneStatePermission()
-                                pendingPartnerSummaryCodeAfterSim = resolved
-                                showSimMenu = true
-                            } else {
+                selectedTab = 1
+                if (BuildConfig.GATEWAY_EDITION) {
+                    beginPartnerSummary(resolved)
+                } else {
+                    val sims = refreshSims()
+                    if (sims.isEmpty()) requestPhoneStatePermission()
+                    pendingPartnerSummaryCodeAfterSim = resolved
+                    showSimMenu = true
+                }
+            } else {
                                 val found = withContext(Dispatchers.IO) {
                                     companyActivations.devicesForScope(
                                         userType = "PARTNER",
@@ -5276,7 +5154,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (showSimMenu) {
+        if (showSimMenu && !BuildConfig.GATEWAY_EDITION) {
             AlertDialog(
                 onDismissRequest = { showSimMenu = false },
                 title = { Text("Select SIM for SMS") },
@@ -6558,7 +6436,7 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.weight(1f)) {
                                         Text("BATCH CONTROL", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.height(4.dp))
-                                        Text(if (permissionOk) "SMS access ready" else "SMS permission required", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                        Text(if (BuildConfig.GATEWAY_EDITION) "Gateway access mode" else if (permissionOk) "SMS access ready" else "SMS permission required", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                                         Text("Destination $destination", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Box(Modifier.size(42.dp).background(AuroraBlue.copy(alpha=.10f), CircleShape), contentAlignment = Alignment.Center) {
@@ -6726,17 +6604,19 @@ class MainActivity : ComponentActivity() {
                                         Column { Text(if (selectedTab == 6) "My Partners" else "Device Monitor", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold); Text("${codes.size} codes loaded • ${if (selectedTab == 6) "separate database" else "primary database"}") }
                                         // Flags Centre is accessed from the global app-bar icon only; avoid a duplicate Flags control in SMS Checker and My Partners.
                                     }
-                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("SMS SIM", style = MaterialTheme.typography.labelMedium)
-                                                Text(simLabel(activeSims, selectedSubId), fontWeight = FontWeight.Bold)
+                                    if (!BuildConfig.GATEWAY_EDITION) {
+                                        AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("SMS SIM", style = MaterialTheme.typography.labelMedium)
+                                                    Text(simLabel(activeSims, selectedSubId), fontWeight = FontWeight.Bold)
+                                                }
+                                                DevMonitorButton(
+                                                    onClick = { requestPhoneStatePermission(); refreshSims(); showSimMenu = true },
+                                                    enabled = !running,
+                                                    modifier = Modifier
+                                                ) { Text("Select SIM") }
                                             }
-                                            DevMonitorButton(
-                                                onClick = { requestPhoneStatePermission(); refreshSims(); showSimMenu = true },
-                                                enabled = !running,
-                                                modifier = Modifier
-                                            ) { Text("Select SIM") }
                                         }
                                     }
                                     if (selectedTab == 6) {
@@ -6933,7 +6813,7 @@ class MainActivity : ComponentActivity() {
                             AuroraGlassCard(Modifier.fillMaxWidth(), if (hybridMode) AuroraEmerald else AuroraBlue) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)
+                                        Text(if (BuildConfig.GATEWAY_EDITION) "GATEWAY MODE ENABLED" else if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)
                                         Text(
                                             if (hybridMode && hybridFullHandover) "All SMS Checker jobs are handed to Gateway workers; this phone will not send locally."
                                             else if (hybridMode) "This run will split work between this phone and Gateway phones."
@@ -8077,18 +7957,14 @@ class MainActivity : ComponentActivity() {
             val setupPermissions: List<String>
             when (permissionSetupStep) {
                 0 -> {
-                    setupTitle = "SMS device monitoring"
-                    setupDescription = "Allows DevMonitor to send the 3030 monitoring queries you start, receive their replies, and optionally reconcile relevant SMS already in your inbox after interruptions. SMS inbox access is used only for monitoring recovery."
-                    setupPermissions = listOf(
-                        Manifest.permission.SEND_SMS,
-                        Manifest.permission.RECEIVE_SMS,
-                        Manifest.permission.READ_SMS
-                    )
+                    setupTitle = "Gateway device monitoring"
+                    setupDescription = "This client does not send or receive SMS. Your selected, authorised Gateway worker phones perform 3030 SMS operations and return results securely."
+                    setupPermissions = emptyList()
                 }
                 1 -> {
-                    setupTitle = "Phone and SIM information"
-                    setupDescription = "Allows DevMonitor to discover active SIM subscriptions and let you choose the SIM used for SMS monitoring. Without it, SIM selection and related controls may be unavailable."
-                    setupPermissions = listOf(Manifest.permission.READ_PHONE_STATE)
+                    setupTitle = "Gateway worker connection"
+                    setupDescription = "This client phone does not need a SIM. SMS connectivity is provided by the Gateway worker phones registered to your workspace."
+                    setupPermissions = emptyList()
                 }
                 else -> {
                     setupTitle = "Android notifications"
@@ -8339,7 +8215,7 @@ class MainActivity : ComponentActivity() {
         if (showHybridSetup) {
             AlertDialog(
                 onDismissRequest = { if (!hybridSetupBusy) showHybridSetup = false },
-                title = { Text("DevMonitor Hybrid Mode") },
+                title = { Text(if (BuildConfig.GATEWAY_EDITION) "DevMonitor Gateway Mode" else "DevMonitor Hybrid Mode") },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
@@ -8351,9 +8227,11 @@ class MainActivity : ComponentActivity() {
                                 Text("Full handover to Gateway", fontWeight = FontWeight.Bold)
                                 Text("When enabled, every SMS Checker job goes to the Gateway pool. This phone will not send those SMS locally; jobs wait safely if no Gateway is ready.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
+                            if (!BuildConfig.GATEWAY_EDITION) {
+                                Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
+                            }
                         }
-                        Text(if (hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(if (BuildConfig.GATEWAY_EDITION || hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
                         Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
                         Text("Give your jobs priority", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -8623,7 +8501,7 @@ class MainActivity : ComponentActivity() {
                         onClick = {
                             hybridMode = true
                             store.setSetting("gateway_hybrid_enabled", "true")
-                            store.setSetting("gateway_hybrid_full_handover", hybridFullHandover.toString())
+                            store.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())
                             store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                             store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
@@ -8632,16 +8510,18 @@ class MainActivity : ComponentActivity() {
                         },
                         enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) &&
                             hybridTenantId.isNotBlank() && hybridDevicesGranted
-                    ) { Text("Enable Hybrid Mode") }
+                    ) { Text(if (BuildConfig.GATEWAY_EDITION) "Enable Gateway Mode" else "Enable Hybrid Mode") }
                 },
                 dismissButton = {
                     Row {
-                        TextButton(onClick = {
-                            hybridMode = false
-                            store.setSetting("gateway_hybrid_enabled", "false")
-                            showHybridSetup = false
-                            message = "Local-only mode selected. Existing direct-SMS behaviour is unchanged."
-                        }) { Text("Use Local Only") }
+                        if (!BuildConfig.GATEWAY_EDITION) {
+                            TextButton(onClick = {
+                                hybridMode = false
+                                store.setSetting("gateway_hybrid_enabled", "false")
+                                showHybridSetup = false
+                                message = "Local-only mode selected. Existing direct-SMS behaviour is unchanged."
+                            }) { Text("Use Local Only") }
+                        }
                         TextButton(onClick = { if (!hybridSetupBusy) showHybridSetup = false }) { Text("Close") }
                     }
                 }
@@ -8924,14 +8804,6 @@ class MainActivity : ComponentActivity() {
             telephony.createForSubscriptionId(subscriptionId).simState == android.telephony.TelephonyManager.SIM_STATE_READY
         }.getOrDefault(false)
     }
-
-    private fun smsManagerForSubscription(subscriptionId: Int): SmsManager =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            requireNotNull(getSystemService(SmsManager::class.java)).createForSubscriptionId(subscriptionId)
-        } else {
-            @Suppress("DEPRECATION")
-            SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
-        }
 
     private fun simLabel(sims: List<SubscriptionInfo>, subId: Int): String {
         val sim = sims.firstOrNull { it.subscriptionId == subId } ?: return "Not selected"
