@@ -42,6 +42,8 @@ describe("adaptive Gateway policy", () => {
     expect(isPriorityGatewayAvailable({ ...ready, health_state: "OFFLINE" }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable({ ...ready, revoked_at: "2026-11-22T12:00:30.000Z" }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable({ ...ready, sms_permission_ready: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, telephony_ready: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, network_ready: 0 }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable(ready, "owner-b", now)).toBe(false);
     expect(isPriorityGatewayAvailable(null, "owner-a", now)).toBe(false);
   });
