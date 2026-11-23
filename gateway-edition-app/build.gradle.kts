@@ -15,27 +15,17 @@ if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = tr
 }
 val generatedGatewaySources = layout.buildDirectory.dir("generated/gatewayEdition/sources")
 val generateGatewayEditionSources by tasks.registering {
-    val appJava = file("../app/src/main/java")
-    inputs.dir(appJava)
+    // Transitional bridge: only the large screen entry point is transformed here.
+    // All supporting Kotlin, resources and assets now live in this module's own source tree.
+    val fullAppMainActivity = file("../app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt")
+    inputs.file(fullAppMainActivity)
     outputs.dir(generatedGatewaySources)
     doLast {
         val output = generatedGatewaySources.get().asFile
         output.deleteRecursively()
         output.mkdirs()
-        val excluded = setOf(
-            "com/aziitech/simregmonitor/MainActivity.kt",
-            "com/aziitech/simregmonitor/SmsReceiver.kt",
-            "com/aziitech/simregmonitor/SmsDeliveryTracker.kt"
-        )
-        appJava.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { source ->
-            val relative = source.relativeTo(appJava).invariantSeparatorsPath
-            if (relative in excluded) return@forEach
-            val target = File(output, relative)
-            target.parentFile.mkdirs()
-            source.copyTo(target, overwrite = true)
-        }
 
-        var main = file("../app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt").readText()
+        var main = fullAppMainActivity.readText()
         main = main.replace("import android.telephony.SmsManager\n", "")
 
         fun replaceBlock(source: String, startMarker: String, endMarker: String, replacement: String): String {
@@ -421,8 +411,6 @@ android {
 
     sourceSets {
         getByName("main") {
-            res.srcDir("../app/src/main/res")
-            assets.srcDir("../app/src/main/assets")
             java.srcDir(generatedGatewaySources)
         }
     }
