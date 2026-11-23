@@ -36,8 +36,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gateway"
         minSdk = 23
         targetSdk = 35
-        versionCode = 360
-        versionName = "5.0.0-GATEWAY-WORKER-V360"
+        versionCode = 361
+        versionName = "5.0.0-GATEWAY-WORKER-V361"
     }
 
     buildTypes {
