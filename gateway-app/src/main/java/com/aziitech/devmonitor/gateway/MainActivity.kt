@@ -156,9 +156,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
             GatewayAuroraTheme(darkTheme = darkTheme) {
+                val statusBarColor = MaterialTheme.colorScheme.background.toArgb()
+                val navigationBarColor = MaterialTheme.colorScheme.surface.toArgb()
                 SideEffect {
-                    window.statusBarColor = MaterialTheme.colorScheme.background.toArgb()
-                    window.navigationBarColor = MaterialTheme.colorScheme.surface.toArgb()
+                    window.statusBarColor = statusBarColor
+                    window.navigationBarColor = navigationBarColor
                     window.decorView.systemUiVisibility = if (darkTheme) 0 else
                         (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
                 }
