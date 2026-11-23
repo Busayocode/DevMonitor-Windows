@@ -17,15 +17,15 @@ val generatedGatewaySources = layout.buildDirectory.dir("generated/gatewayEditio
 val generateGatewayEditionSources by tasks.registering {
     // Transitional bridge: only the large screen entry point is transformed here.
     // All supporting Kotlin, resources and assets now live in this module's own source tree.
-    val fullAppMainActivity = file("../app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt")
-    inputs.file(fullAppMainActivity)
+    val gatewayMainActivityTemplate = file("src/gatewayTemplate/MainActivity.kt")
+    inputs.file(gatewayMainActivityTemplate)
     outputs.dir(generatedGatewaySources)
     doLast {
         val output = generatedGatewaySources.get().asFile
         output.deleteRecursively()
         output.mkdirs()
 
-        var main = fullAppMainActivity.readText()
+        var main = gatewayMainActivityTemplate.readText()
         main = main.replace("import android.telephony.SmsManager\n", "")
 
         fun replaceBlock(source: String, startMarker: String, endMarker: String, replacement: String): String {
