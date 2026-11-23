@@ -226,7 +226,7 @@ class GatewayForegroundService : Service() {
         networkReady: Boolean
     ): String? {
         val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)
+        val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, true)
         if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled)) {
             return "Dispatch is OFF. No new queue job was claimed. Turn on the explicit Gateway SMS control to process work."
         }

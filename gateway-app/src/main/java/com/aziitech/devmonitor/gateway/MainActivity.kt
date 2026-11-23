@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     private var readySimCount by mutableStateOf(0)
     private var availableGatewaySims by mutableStateOf<List<GatewaySimOption>>(emptyList())
     private var selectedSimSubscriptionId by mutableStateOf<Int?>(null)
-    private var outboundSmsEnabled by mutableStateOf(false)
+    private var outboundSmsEnabled by mutableStateOf(true)
     private var queueSnapshot by mutableStateOf<org.json.JSONObject?>(null)
     private var queueLoading by mutableStateOf(false)
     private val firebaseTokens by lazy { FirebaseAuthIdTokenProvider() }
@@ -66,8 +66,11 @@ class MainActivity : ComponentActivity() {
 
     private val smsPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         refreshSmsReadiness()
-        if (results.values.any { !it }) status = "Some Gateway SMS permissions were denied. SMS processing remains disabled."
-        else status = "SMS permissions granted. SIM readiness is checked separately; no message was sent or received."
+        if (results.values.any { !it }) {
+            status = "Android permissions were not fully granted. Gateway has not started; tap Save & Start Gateway again after allowing SMS and phone access."
+        } else {
+            completeGatewaySetup()
+        }
     }
 
     private val signInLauncher = registerForActivityResult(
@@ -124,8 +127,11 @@ class MainActivity : ComponentActivity() {
             .putString(GatewayForegroundService.KEY_CONTROLLER_URL, controllerUrl)
             .apply()
         workerState = GatewayForegroundService.readState(this)
-        outboundSmsEnabled = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
-            .getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
+        val gatewayPrefs = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
+        outboundSmsEnabled = gatewayPrefs.getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
+        if (!gatewayPrefs.contains(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED)) {
+            gatewayPrefs.edit().putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true).apply()
+        }
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "No operator action has been requested.")
             .orEmpty()
@@ -187,6 +193,7 @@ class MainActivity : ComponentActivity() {
                     onRequestSmsReadiness = { requestSmsReadiness() },
                     onOpenBatterySettings = { openBatteryOptimizationSettings() },
                     onStartWorker = { requestGatewayWorkerStart() },
+                    onSaveAndStartGateway = { saveAndStartGateway() },
                     onStopWorker = { stopGatewayWorker() },
                     onCancelActiveJob = { requestActiveJobCancellation() },
                     outboundSmsEnabled = outboundSmsEnabled,
@@ -263,6 +270,102 @@ class MainActivity : ComponentActivity() {
             status = "Android could not open battery-optimization settings. Open Settings and search for Battery optimization or App battery usage."
         }
     }
+    /**
+     * Single first-use action. Android's SMS/phone permission request is launched
+     * by Save & Start; registration, SIM selection, dispatch enablement and
+     * foreground-service startup then proceed automatically when ready.
+     */
+    private fun saveAndStartGateway() {
+        val permissions = arrayOf(
+            android.Manifest.permission.SEND_SMS,
+            android.Manifest.permission.RECEIVE_SMS,
+            android.Manifest.permission.READ_PHONE_STATE
+        )
+        val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            status = "Allow the requested SMS and phone permissions to save and start this Gateway."
+            smsPermissionLauncher.launch(missing.toTypedArray())
+            return
+        }
+        completeGatewaySetup()
+    }
+
+    private fun completeGatewaySetup() {
+        refreshSmsReadiness()
+        if (!smsPermissionsGranted || !phoneStatePermissionGranted) {
+            status = "SMS and phone permissions are required before this Gateway can process requests."
+            return
+        }
+
+        // Prefer the sole READY Glo SIM. If there is only one READY SIM overall,
+        // select it automatically. Multiple suitable SIMs still require a choice.
+        if (selectedSimSubscriptionId == null) {
+            val ready = availableGatewaySims.filter { it.ready }
+            val automatic = ready.filter { it.isGlobacom }.singleOrNull() ?: ready.singleOrNull()
+            if (automatic != null) {
+                selectGatewaySim(automatic.subscriptionId)
+                getSharedPreferences("devmonitor_gateway_sim", MODE_PRIVATE).edit()
+                    .putString("selection_mode", if (automatic.isGlobacom) "AUTO_GLO" else "MANUAL")
+                    .apply()
+            }
+        }
+        if (selectedSimSubscriptionId == null) {
+            status = if (readySimCount == 0) {
+                "No READY SIM was detected. Insert or enable a SIM, then tap Save & Start Gateway again."
+            } else {
+                "More than one suitable SIM is active. Choose the intended SIM once in Phone setup, then tap Save & Start Gateway."
+            }
+            return
+        }
+
+        lifecycleScope.launch {
+            busy = true
+            status = "Saving Gateway setup and enrolling this phone…"
+            try {
+                if (gatewayId == null) {
+                    val baseUrl = controllerUrl.trim()
+                    val displayName = gatewayDisplayName.trim().ifBlank {
+                        Build.MODEL.orEmpty().take(80).ifBlank { "DevMonitor Gateway phone" }
+                    }
+                    require(baseUrl.startsWith("https://", ignoreCase = true)) {
+                        "The secure Gateway controller URL is missing."
+                    }
+                    val registered = withContext(Dispatchers.IO) {
+                        val client = GatewayWorkerControllerClient(
+                            baseUrl = baseUrl,
+                            gatewayTokenProvider = {
+                                credentialStore.load()?.gatewayToken
+                                    ?: throw IllegalStateException("Gateway credential is not available")
+                            }
+                        )
+                        client.registerCommunityGateway(
+                            displayName,
+                            credentialStore.loadOrCreateInstallationKey(),
+                            credentialStore
+                        )
+                    }
+                    gatewayId = registered.gatewayId
+                    controllerUrl = registered.controllerBaseUrl
+                    getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+                        .putString(GatewayForegroundService.KEY_CONTROLLER_URL, registered.controllerBaseUrl)
+                        .apply()
+                }
+
+                // Save is the explicit operator action enabling authorised queue dispatch.
+                outboundSmsEnabled = true
+                getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+                    .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
+                    .apply()
+                status = "Gateway setup saved. Starting the SMS worker…"
+                requestGatewayWorkerStart()
+            } catch (failure: Exception) {
+                status = "Gateway setup could not be saved: ${failure.localizedMessage ?: "Unknown error"}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     private fun requestSmsReadiness() {
         val permissions = arrayOf(
             android.Manifest.permission.SEND_SMS,

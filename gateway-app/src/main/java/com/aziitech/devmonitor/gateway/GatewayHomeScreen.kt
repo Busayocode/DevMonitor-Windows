@@ -120,6 +120,7 @@ fun GatewayHomeScreen(
     onRequestSmsReadiness: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onStartWorker: () -> Unit,
+    onSaveAndStartGateway: () -> Unit,
     onStopWorker: () -> Unit,
     onCancelActiveJob: () -> Unit,
     outboundSmsEnabled: Boolean,
@@ -301,10 +302,10 @@ fun GatewayHomeScreen(
                             0 -> GatewayOverviewContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onStartWorker, onStopWorker, { selectedTab = 2 }
+                                onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onSaveAndStartGateway, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
-                            2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
+                            2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onSaveAndStartGateway, onStopWorker, onCancelActiveJob, outboundSmsEnabled)
                             else -> GatewayAccountContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId,
                                 pairingCode, pairingExpiresAt, busy,
@@ -348,7 +349,7 @@ private fun GatewayOverviewContent(
     onRegisterGateway: () -> Unit,
     workerState: String,
     workerMessage: String,
-    onStartWorker: () -> Unit,
+    onSaveAndStartGateway: () -> Unit,
     onStopWorker: () -> Unit,
     onOpenSetup: () -> Unit
 ) {
@@ -365,24 +366,16 @@ private fun GatewayOverviewContent(
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
             Text("Get this gateway started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                if (gatewayId == null)
-                    "Register this phone directly into the shared pool—no DevMonitor or Google account is required. Then start its heartbeat here. SMS sending remains a separate, explicit opt-in."
-                else
-                    "Prepare SMS permissions and SIM selection in Setup. Start the heartbeat service here; outbound SMS remains OFF until you explicitly enable it.",
+                "Save this phone as a community Gateway. Android will ask for SMS and phone permissions the first time; after that, registration and Gateway startup happen automatically. No personal account is required.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             DevMonitorButton(
-                onClick = if (gatewayId == null) onRegisterGateway else onStartWorker,
+                onClick = onSaveAndStartGateway,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = if (gatewayId == null)
-                    controllerUrl.startsWith("https://", ignoreCase = true) && gatewayDisplayName.isNotBlank() && !busy
-                else canStart
+                enabled = controllerUrl.startsWith("https://", ignoreCase = true) && !busy
             ) {
                 Text(
-                    if (gatewayId == null) "Register community Gateway"
-                    else if (workerState == "DEGRADED") "Reconnecting to controller…"
-                    else if (workerActive) "Gateway service active"
-                    else "Start Gateway"
+                    if (workerActive) "Gateway service active" else "Save & Start Gateway"
                 )
             }
             DevMonitorOutlinedButton(
@@ -492,15 +485,21 @@ private fun GatewayPhoneContent(
     onAutoSelectGlo: () -> Unit,
     onRequestSmsReadiness: () -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onStartWorker: () -> Unit,
+    onSaveAndStartGateway: () -> Unit,
     onStopWorker: () -> Unit,
     onCancelActiveJob: () -> Unit,
-    outboundSmsEnabled: Boolean,
-    onOutboundSmsEnabledChange: (Boolean) -> Unit
+    outboundSmsEnabled: Boolean
 ) {
     var confirmEnableDispatch by rememberSaveable { mutableStateOf(false) }
     val active = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED"
-    AuroraSectionHeader("Phone availability", "Gateway status", "A user-controlled foreground service keeps the controller heartbeat visible.")
+    AuroraSectionHeader("Phone availability", "Gateway status", "Save once to grant SMS access, enrol this phone and start receiving authorised requests.")
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
+        Text("One-step Gateway setup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Tap Save & Start Gateway. Android will request SMS and phone permissions the first time. The app then enrols this phone, selects an available SIM when unambiguous, enables authorised queue processing and starts the Gateway service.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DevMonitorButton(onClick = onSaveAndStartGateway, modifier = Modifier.fillMaxWidth(), enabled = !active) {
+            Text(if (active) "Gateway service active" else "Save & Start Gateway")
+        }
+    }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
         AuroraStatusPill(
             when (workerState) {
@@ -514,14 +513,14 @@ private fun GatewayPhoneContent(
         )
         Text("Service state: $workerState", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "When this phone is online and READY, it can automatically receive authorised jobs. If it is stopped, offline or reconnecting, it cannot process jobs until its heartbeat returns. New SMS dispatch stays OFF until you explicitly enable it below.",
+            "When this phone is online and READY, it automatically receives authorised jobs from the shared queue. If it is stopped, offline or reconnecting, it cannot process jobs until its heartbeat returns.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DevMonitorButton(
-            onClick = onStartWorker,
+            onClick = onSaveAndStartGateway,
             modifier = Modifier.fillMaxWidth(),
-            enabled = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !active
-        ) { Text("Start Gateway heartbeat service") }
+            enabled = !active
+        ) { Text("Save & Start Gateway") }
         DevMonitorOutlinedButton(
             onClick = onStopWorker,
             modifier = Modifier.fillMaxWidth(),
@@ -601,61 +600,24 @@ private fun GatewayPhoneContent(
         DevMonitorOutlinedButton(onClick = onAutoSelectGlo, modifier = Modifier.fillMaxWidth()) {
             Text("Auto-select Glo")
         }
-        DevMonitorOutlinedButton(onClick = onRequestSmsReadiness, modifier = Modifier.fillMaxWidth()) {
-            Text(if (smsPermissionsGranted && phoneStatePermissionGranted) "Refresh SMS and SIM readiness" else "Review SMS permissions")
-        }
         Text(
-            "Permissions are requested only after you tap this button. This step does not send or receive messages. The dispatch control below is separate and remains OFF by default.",
+            "SMS permissions are requested by the Save & Start Gateway button above. No SMS is sent during setup; actual messages are sent only for authorised jobs from the DevMonitor queue.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall
         )
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
-        Text("Outbound 3030 SMS dispatch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("SMS request processing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         AuroraStatusPill(
-            if (outboundSmsEnabled) "OPERATOR ENABLED" else "OFF — SAFE DEFAULT",
+            if (outboundSmsEnabled) "ENABLED" else "NOT SAVED",
             if (outboundSmsEnabled) AuroraEmerald else AuroraCyan
         )
         Text(
             if (outboundSmsEnabled)
-                "This Gateway may claim authorised queue work and send the device query through the SIM selected above. Turning this OFF prevents new claims; an SMS already submitted cannot be recalled and its original reply must still be reconciled."
+                "This Gateway is enabled to claim authorised jobs from the other DevMonitor app versions and send the required 3030 SMS through the selected SIM. It still waits for the controller's lease and checks SIM, permissions and network readiness before each send."
             else
-                "OFF means the Gateway will heartbeat and reconcile existing attempts, but it will not claim new queue jobs or send SMS.",
+                "Tap Save & Start Gateway above to enable authorised SMS request processing.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        DevMonitorButton(
-            onClick = {
-                if (outboundSmsEnabled) onOutboundSmsEnabledChange(false)
-                else confirmEnableDispatch = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) &&
-                smsPermissionsGranted && phoneStatePermissionGranted && selectedSimSubscriptionId != null && active
-        ) {
-            Text(if (outboundSmsEnabled) "Disable new SMS dispatch" else "Enable outbound SMS dispatch")
-        }
-        Text(
-            "Enabling this control allows real SMS requests to 3030 from this dedicated Gateway phone. Use only with the intended SIM selected. It does not affect the Full app's Local-only SMS Checker.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-    if (confirmEnableDispatch) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmEnableDispatch = false },
-            title = { Text("Enable real 3030 SMS dispatch?") },
-            text = {
-                Text("This permits this Gateway phone to claim authorised device checks and send real SMS messages to 3030 using the selected SIM. The setting is saved on this phone and remains OFF unless you confirm.")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmEnableDispatch = false
-                    onOutboundSmsEnabledChange(true)
-                }) { Text("Enable SMS dispatch") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmEnableDispatch = false }) { Text("Keep OFF") }
-            }
         )
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
