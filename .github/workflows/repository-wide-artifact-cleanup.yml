@@ -27,7 +27,7 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const runs = await github.paginate(
-              github.rest.actions.listWorkflowRuns,
+              github.rest.actions.listWorkflowRunsForRepo,
               { owner, repo, per_page: 100 }
             );
 
