@@ -2488,11 +2488,13 @@ class MainActivity : ComponentActivity() {
                         hybridRemoteCompleted = 0
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
-                        hybridRemoteSummary = if (remoteBatch == null) {
-                            val reason = split.gatewayUnavailableReason ?: "No Gateway is available right now"
-                            "$reason. This check will continue on this phone using its SIM."
-                        } else {
-                            "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
+                        hybridRemoteSummary = when {
+                            remoteBatch != null && split.gatewayUnavailableReason != null ->
+                                "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
+                            remoteBatch == null ->
+                                "No Gateway is available right now. This check will continue on this phone using its SIM."
+                            else ->
+                                "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
                     } catch (failure: Exception) {
                         running = false
