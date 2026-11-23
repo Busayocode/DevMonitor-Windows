@@ -75,15 +75,18 @@ class HybridRemoteDispatcher(
             }
         }
 
-        if (remoteOnly && readyGateways.isEmpty()) {
-            throw IllegalStateException(
-                "No Gateway is available right now. Your check hasn't been sent. Please try again when a Gateway is online."
-            )
-        }
-        if (!remoteOnly && readyGateways.isEmpty() && gatewayUnavailableReason == null) {
+        if (readyGateways.isEmpty() && gatewayUnavailableReason == null) {
             gatewayUnavailableReason = "No Gateway is available right now"
         }
-        val workers = (if (remoteOnly) emptyList() else listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL))) + readyGateways
+        // Gateway Edition still creates a controller batch when the pool is empty.
+        // With no pinned gateway IDs the controller keeps the jobs queued and assigns
+        // them automatically when an eligible worker next heartbeats READY.
+        val workers = when {
+            remoteOnly && readyGateways.isEmpty() ->
+                listOf(HybridWorker("gateway-pool", HybridWorkerKind.GATEWAY))
+            remoteOnly -> readyGateways
+            else -> listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL)) + readyGateways
+        }
         val plan = HybridDispatchPlanner.initialPlan(devices, workers)
         val localIds = plan.filter { it.workerId == localWorkerId }.map { it.deviceId }
         val remote = plan.filter { it.workerId != localWorkerId }
@@ -110,7 +113,8 @@ class HybridRemoteDispatcher(
             localDeviceIds = localIds,
             remoteDeviceIds = remote.map { it.deviceId },
             gatewayIds = gatewayIds,
-            remoteBatch = batch
+            remoteBatch = batch,
+            gatewayUnavailableReason = gatewayUnavailableReason
         )
     }
 
