@@ -31,6 +31,8 @@ jobs:
   android-release:
     name: Test modules and build signed release APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -178,32 +180,55 @@ jobs:
           print("Gateway Edition contains no native SMS sender/receiver API or SMS permission strings.")
           PY
 
-      # Publish each installable app independently. This avoids forcing users
-      # to download a combined bundle and keeps each APK available for the maximum artifact-retention period; count-based cleanup below preserves the latest seven successful builds.
-      - name: Upload DevMonitor Full APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Full-Android-APK
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 90
+      - name: Publish signed APKs directly to a durable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          full="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          worker="$(find gateway-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          edition="$(find gateway-edition-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$full" && test -n "$worker" && test -n "$edition"
+          cp "$full" "release-assets/DevMonitor-Full-build-${RUN_NUMBER}.apk"
+          cp "$worker" "release-assets/DevMonitor-Gateway-Worker-build-${RUN_NUMBER}.apk"
+          cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${RUN_NUMBER}.apk"
+          ls -lh release-assets
 
-      - name: Upload Gateway Worker APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Gateway-Worker-Android-APK
-          path: gateway-app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 90
+          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
+          TAG="${PREFIX}${RUN_NUMBER}"
+          TITLE="DevMonitor Android APK set — ${BRANCH_NAME} — build #${RUN_NUMBER}"
+          {
+            printf 'Successful signed Android build from branch %s.\n\n' "$BRANCH_NAME"
+            printf 'Commit: %s\n' "$COMMIT_SHA"
+            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
+            printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
+            printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
+          } > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/*.apk --clobber
+          else
+            gh release create "$TAG" release-assets/*.apk \
+              --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
+          fi
 
-      - name: Upload Gateway Edition APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Gateway-Edition-Android-APK
-          path: gateway-edition-app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 90
-
+          gh release list --limit 1000 --json tagName,createdAt,isDraft |
+            jq -r --arg prefix "$PREFIX" '
+              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
+              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
+            ' > old-release-tags.txt
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] && continue
+            echo "Removing superseded APK archive release: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done < old-release-tags.txt
+          echo "Latest-seven APK release archive is published and retained."
   cloudflare-controller:
     name: Cloudflare controller checks (no deployment)
     runs-on: ubuntu-latest
@@ -225,95 +250,6 @@ jobs:
           npm test
           npm run build
 
-
-  publish-seven-build-release-archive:
-    name: Archive the latest seven successful Android APK sets
-    runs-on: ubuntu-latest
-    needs: [android-release]
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Download the three separately published APK artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: DevMonitor-Full-Android-APK
-          path: release-input/full
-
-      - name: Download Gateway Worker APK
-        uses: actions/download-artifact@v4
-        with:
-          name: DevMonitor-Gateway-Worker-Android-APK
-          path: release-input/gateway-worker
-
-      - name: Download Gateway Edition APK
-        uses: actions/download-artifact@v4
-        with:
-          name: DevMonitor-Gateway-Edition-Android-APK
-          path: release-input/gateway-edition
-
-      - name: Prepare clearly named release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release-assets
-          full="$(find release-input/full -type f -name '*.apk' -print -quit)"
-          worker="$(find release-input/gateway-worker -type f -name '*.apk' -print -quit)"
-          edition="$(find release-input/gateway-edition -type f -name '*.apk' -print -quit)"
-          test -n "$full" && test -n "$worker" && test -n "$edition"
-          cp "$full" "release-assets/DevMonitor-Full-build-${GITHUB_RUN_NUMBER}.apk"
-          cp "$worker" "release-assets/DevMonitor-Gateway-Worker-build-${GITHUB_RUN_NUMBER}.apk"
-          cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${GITHUB_RUN_NUMBER}.apk"
-          ls -lh release-assets
-
-      - name: Publish this successful build as a GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ID: ${{ github.run_id }}
-          BRANCH_NAME: ${{ github.ref_name }}
-          COMMIT_SHA: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
-          TAG="${PREFIX}${RUN_NUMBER}"
-          TITLE="DevMonitor Android APK set — ${BRANCH_NAME} — build #${RUN_NUMBER}"
-          {
-            printf 'Successful signed Android build from branch %s.\n\n' "$BRANCH_NAME"
-            printf 'Commit: %s\n' "$COMMIT_SHA"
-            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
-            printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
-            printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
-          } > release-notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/*.apk --clobber
-          else
-            gh release create "$TAG" release-assets/*.apk \
-              --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
-          fi
-
-      - name: Retain the latest seven successful APK archive releases on this branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BRANCH_NAME: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
-          gh release list --limit 1000 --json tagName,createdAt,isDraft |
-            jq -r --arg prefix "$PREFIX" '
-              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
-              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
-            ' > old-release-tags.txt
-          while IFS= read -r tag; do
-            [[ -z "$tag" ]] && continue
-            echo "Removing superseded APK archive release: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done < old-release-tags.txt
-          echo "Seven-build release archive retention check completed."
 
   cleanup-old-build-artifacts:
     name: Report and retain the latest seven successful Full and Gateway builds
