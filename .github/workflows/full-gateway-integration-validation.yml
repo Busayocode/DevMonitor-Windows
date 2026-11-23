@@ -169,16 +169,31 @@ jobs:
           print("Gateway Edition contains no native SMS sender/receiver API or SMS permission strings.")
           PY
 
-      - name: Upload signed release APKs
+      # Publish each installable app independently. This avoids forcing users
+      # to download a combined bundle and reduces retained storage from 90 to 7 days.
+      - name: Upload DevMonitor Full APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks
-          path: |
-            app/build/outputs/apk/release/*.apk
-            gateway-app/build/outputs/apk/release/*.apk
-            gateway-edition-app/build/outputs/apk/release/*.apk
+          name: DevMonitor-Full-Android-APK
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
+
+      - name: Upload Gateway Worker APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Worker-Android-APK
+          path: gateway-app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Gateway Edition APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Edition-Android-APK
+          path: gateway-edition-app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
 
   cloudflare-controller:
     name: Cloudflare controller checks (no deployment)
