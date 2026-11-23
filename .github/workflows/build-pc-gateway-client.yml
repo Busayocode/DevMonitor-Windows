@@ -19,9 +19,11 @@ concurrency:
 
 jobs:
   build:
-    name: Build Windows PC app and installer (no relay)
+    name: Build Windows PC app and publish installer (no relay)
     runs-on: windows-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -71,50 +73,9 @@ jobs:
           Compress-Archive -Path $installer.FullName -DestinationPath .\installer\DevMonitor-Windows-Installer.zip -Force
           Get-Item $installer.FullName, .\installer\DevMonitor-Windows-Installer.zip | Format-Table FullName,Length
 
-      - name: Upload Windows installer package
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Windows-Installer
-          path: |
-            pc/dmpc/installer/DevMonitor-Setup-*.exe
-            pc/dmpc/installer/DevMonitor-Windows-Installer.zip
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload portable PC application
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Windows-Portable
-          path: pc/dmpc/publish/**
-          if-no-files-found: error
-          retention-days: 90
-
-  publish-seven-build-release-archive:
-    name: Archive latest seven successful Windows installers
-    runs-on: ubuntu-latest
-    needs: [build]
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Download Windows installer package
-        uses: actions/download-artifact@v4
-        with:
-          name: DevMonitor-Windows-Installer
-          path: release-input
-
-      - name: Prepare clearly named installer assets
+      - name: Publish Windows installer directly to a durable GitHub Release
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force release-assets | Out-Null
-          $installer = Get-ChildItem release-input -Filter 'DevMonitor-Setup-*.exe' -Recurse | Select-Object -First 1
-          $zip = Get-ChildItem release-input -Filter 'DevMonitor-Windows-Installer.zip' -Recurse | Select-Object -First 1
-          if (-not $installer -or -not $zip) { throw "Installer EXE or ZIP is missing from the build artifact." }
-          Copy-Item $installer.FullName "release-assets/DevMonitor-PC-build-${{ github.run_number }}-setup.exe"
-          Copy-Item $zip.FullName "release-assets/DevMonitor-PC-build-${{ github.run_number }}-installer.zip"
-          Get-ChildItem release-assets | Format-Table Name,Length
-
-      - name: Publish this successful Windows build
+        working-directory: pc/dmpc
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -122,45 +83,51 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           BRANCH_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
-        shell: bash
         run: |
-          set -euo pipefail
-          PREFIX="devmonitor-pc-archive-${BRANCH_NAME}-build-"
-          TAG="${PREFIX}${RUN_NUMBER}"
-          TITLE="DevMonitor Windows PC installer — ${BRANCH_NAME} — build #${RUN_NUMBER}"
-          {
-            printf 'Successful Windows PC build from branch %s.\n\n' "$BRANCH_NAME"
-            printf 'Commit: %s\n' "$COMMIT_SHA"
-            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
-            printf 'Assets: self-contained Windows installer EXE and ZIP.\n'
-            printf 'The standalone PC app is built without a required Sync Relay service.\n'
-            printf 'This archive retains the latest seven successful PC builds for this branch.\n'
-          } > release-notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-          else
-            gh release create "$TAG" release-assets/* --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
-          fi
+          $releaseAssets = Join-Path $PWD 'release-assets'
+          New-Item -ItemType Directory -Force $releaseAssets | Out-Null
+          $installer = Get-ChildItem .\installer\DevMonitor-Setup-*.exe -File | Select-Object -First 1
+          $zip = Get-Item .\installer\DevMonitor-Windows-Installer.zip -ErrorAction SilentlyContinue
+          if (-not $installer -or -not $zip) { throw "Installer EXE or ZIP is missing." }
 
-      - name: Retain latest seven successful Windows installer releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BRANCH_NAME: ${{ github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          PREFIX="devmonitor-pc-archive-${BRANCH_NAME}-build-"
-          gh release list --limit 1000 --json tagName,createdAt,isDraft |
-            jq -r --arg prefix "$PREFIX" '
-              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
-              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
-            ' > old-release-tags.txt
-          while IFS= read -r tag; do
-            [[ -z "$tag" ]] && continue
-            echo "Removing superseded Windows installer release: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done < old-release-tags.txt
+          $setupAsset = Join-Path $releaseAssets "DevMonitor-PC-build-$env:RUN_NUMBER-setup.exe"
+          $zipAsset = Join-Path $releaseAssets "DevMonitor-PC-build-$env:RUN_NUMBER-installer.zip"
+          Copy-Item $installer.FullName $setupAsset -Force
+          Copy-Item $zip.FullName $zipAsset -Force
+
+          $prefix = "devmonitor-pc-archive-$env:BRANCH_NAME-build-"
+          $tag = "$prefix$env:RUN_NUMBER"
+          $title = "DevMonitor Windows PC installer — $env:BRANCH_NAME — build #$env:RUN_NUMBER"
+          @"
+          Successful Windows PC build from branch $env:BRANCH_NAME.
+
+          Commit: $env:COMMIT_SHA
+          Workflow run: https://github.com/$env:GH_REPO/actions/runs/$env:RUN_ID
+
+          Assets: self-contained Windows installer EXE and ZIP.
+          The standalone PC app is built without a required Sync Relay service.
+          This archive retains the latest seven successful PC builds for this branch.
+          "@ | Set-Content -Path .\release-notes.md -Encoding utf8
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setupAsset $zipAsset --clobber
+          } else {
+            gh release create $tag $setupAsset $zipAsset --title $title --notes-file .\release-notes.md --prerelease --target $env:COMMIT_SHA
+          }
+          if ($LASTEXITCODE -ne 0) { throw "GitHub Release publication failed." }
+
+          $releases = gh release list --limit 1000 --json tagName,createdAt,isDraft | ConvertFrom-Json
+          $old = $releases |
+            Where-Object { -not $_.isDraft -and $_.tagName.StartsWith($prefix) } |
+            Sort-Object { [datetime]$_.createdAt } -Descending |
+            Select-Object -Skip 7
+          foreach ($release in $old) {
+            gh release delete $release.tagName --yes --cleanup-tag
+            if ($LASTEXITCODE -ne 0) { throw "Could not remove superseded release $($release.tagName)." }
+          }
+          Get-ChildItem $releaseAssets | Format-Table Name,Length
+          Write-Host "Latest-seven Windows installer release archive published."
 
   cleanup-old-build-artifacts:
     name: Report and retain latest seven successful PC builds
