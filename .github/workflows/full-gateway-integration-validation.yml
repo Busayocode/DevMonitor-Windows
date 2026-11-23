@@ -238,6 +238,19 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          pre-emulator-launch-script: |
+            AVD_CONFIG="$HOME/.android/avd/test.avd/config.ini"
+            if [ -f "$AVD_CONFIG" ]; then
+              if grep -q '^disk.dataPartition.size=' "$AVD_CONFIG"; then
+                sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=4096M/' "$AVD_CONFIG"
+              else
+                printf '\ndisk.dataPartition.size=4096M\n' >> "$AVD_CONFIG"
+              fi
+              echo "Configured 4 GiB emulator userdata partition to fit hosted runner disk."
+            else
+              echo "::error::Expected AVD config was not created before emulator launch."
+              exit 1
+            fi
           disable-animations: true
           script: |
             set +e
