@@ -36,7 +36,8 @@ val generateGatewayEditionSources by tasks.registering {
         }
 
         var main = file("../app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt").readText()
-        main = main.replace("import android.telephony.SmsManager\n", "")
+        main = main.replace("import android.telephony.SmsManager
+", "")
 
         fun replaceBlock(source: String, startMarker: String, endMarker: String, replacement: String): String {
             val startIndex = source.indexOf(startMarker)
@@ -89,7 +90,8 @@ val generateGatewayEditionSources by tasks.registering {
         main = replaceBlock(
             main,
             "        fun requestPhoneStatePermission()",
-            "        /**\n         * Build a temporary Zero Devices target list",
+            "        /**
+         * Build a temporary Zero Devices target list",
             """        fun requestPhoneStatePermission() {
             // Gateway Edition has no local SIM dependency; worker phones supply SMS connectivity.
         }
@@ -358,6 +360,7 @@ android {
         applicationId = "com.aziitech.devmonitor.gatewayedition"
         minSdk = 26
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 359
         versionName = "5.0.0-GATEWAY-EDITION-STARTUP-SMOKE-V359"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
@@ -427,5 +430,8 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.xiaomi.billingclient:billing:1.1.9")
-    debugImplementation("androidx.compose.ui:ui-tooling")\n    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")\n    androidTestImplementation("androidx.test:core:1.6.1")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
 }
