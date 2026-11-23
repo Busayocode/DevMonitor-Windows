@@ -53,16 +53,22 @@ jobs:
             }
 
             const candidates = [];
+            const inventoryErrors = [];
             let scannedRuns = 0;
             for (const run of completed) {
               scannedRuns++;
               if (keep.has(run.id)) continue;
-              const artifacts = await github.paginate(
-                github.rest.actions.listWorkflowRunArtifacts,
-                { owner, repo, run_id: run.id, per_page: 100 }
-              );
-              for (const artifact of artifacts) {
-                if (!artifact.expired) candidates.push({ run, artifact });
+              try {
+                const artifacts = await github.paginate(
+                  github.rest.actions.listWorkflowRunArtifacts,
+                  { owner, repo, run_id: run.id, per_page: 100 }
+                );
+                for (const artifact of artifacts) {
+                  if (!artifact.expired) candidates.push({ run, artifact });
+                }
+              } catch (error) {
+                inventoryErrors.push({ run, message: error.message });
+                core.warning(`Could not inventory artifacts for run #${run.run_number} (${run.id}): ${error.message}`);
               }
             }
 
@@ -77,6 +83,7 @@ jobs:
               "Retention: five newest successful runs per workflow across all branches",
               `Runs retained: ${keep.size}`,
               `Artifacts selected for deletion: ${candidates.length}`,
+              `Artifact inventory errors: ${inventoryErrors.length}`,
               "",
               "| Workflow | Branch | Run | Artifact | Size (MiB) | Artifact ID | Result |",
               "|---|---|---:|---|---:|---:|---|"
@@ -102,6 +109,12 @@ jobs:
               }
             }
 
+            for (const item of inventoryErrors) {
+              report.push(
+                `| ${item.run.name} | ${item.run.head_branch} | #${item.run.run_number} | — | — | — | INVENTORY FAILED: ${item.message} |`
+              );
+            }
+
             const selectedBytes = candidates.reduce(
               (sum, item) => sum + item.artifact.size_in_bytes, 0
             );
@@ -110,6 +123,7 @@ jobs:
               `**Total selected:** ${(selectedBytes / 1024 / 1024).toFixed(2)} MiB`,
               `**Successfully deleted:** ${deletedCount} artifacts / ${(deletedBytes / 1024 / 1024).toFixed(2)} MiB`,
               `**Deletion failures:** ${failedCount}`,
+              `**Inventory failures:** ${inventoryErrors.length}`,
               "",
               "Only GitHub Actions workflow artifacts were deleted. Repository source files, Git history, branches, tags, release assets, and caches were not modified.",
               "GitHub Actions usage may take 6–12 hours to recalculate."
