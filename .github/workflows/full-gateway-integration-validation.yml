@@ -266,5 +266,5 @@ jobs:
               "",
               "Source ZIPs, repository files, Git history and release source archives were not touched."
             );
-            await core.summary.addRaw(report.join("\\n")).write();
+            await core.summary.addRaw(report.join("\n")).write();
             core.info(`Deleted ${candidates.length} older Full/Gateway artifacts; freed ${deletedBytes} bytes according to artifact metadata.`);
