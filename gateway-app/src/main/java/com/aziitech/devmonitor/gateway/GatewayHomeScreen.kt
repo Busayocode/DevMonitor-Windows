@@ -108,7 +108,6 @@ fun GatewayHomeScreen(
     onCreatePairingCode: () -> Unit,
     workerState: String,
     workerMessage: String,
-    batteryOptimizationIgnored: Boolean,
     smsPermissionsGranted: Boolean,
     phoneStatePermissionGranted: Boolean,
     activeSimCount: Int,
@@ -136,7 +135,8 @@ fun GatewayHomeScreen(
             GatewayNavigationItem("Dashboard", "home", 0),
             GatewayNavigationItem("Activity & queue", "devices", 1),
             GatewayNavigationItem("Phone setup & controls", "agents", 2),
-            GatewayNavigationItem("Claim this Gateway", "settings", 3)
+            GatewayNavigationItem("Claim this Gateway", "settings", 3),
+            GatewayNavigationItem("Settings", "settings", 4)
         )
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -305,13 +305,14 @@ fun GatewayHomeScreen(
                                 onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onSaveAndStartGateway, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
-                            2 -> GatewayPhoneContent(busy, workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onSaveAndStartGateway, onStopWorker, onCancelActiveJob, outboundSmsEnabled)
-                            else -> GatewayAccountContent(
+                            2 -> GatewayPhoneContent(busy, workerState, workerMessage, gatewayId, controllerUrl, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onSaveAndStartGateway, onStopWorker, onCancelActiveJob, outboundSmsEnabled)
+                            3 -> GatewayAccountContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId,
                                 pairingCode, pairingExpiresAt, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode
                             )
+                            else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings)
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -485,7 +486,6 @@ private fun GatewayPhoneContent(
     onSelectGatewaySim: (Int) -> Unit,
     onAutoSelectGlo: () -> Unit,
     onRequestSmsReadiness: () -> Unit,
-    onOpenBatterySettings: () -> Unit,
     onSaveAndStartGateway: () -> Unit,
     onStopWorker: () -> Unit,
     onCancelActiveJob: () -> Unit,
@@ -617,6 +617,45 @@ private fun GatewayPhoneContent(
         )
     }
 
+}
+
+
+@Composable
+private fun GatewaySettingsContent(
+    batteryOptimizationIgnored: Boolean,
+    onOpenBatterySettings: () -> Unit
+) {
+    AuroraSectionHeader(
+        "Gateway preferences",
+        "Settings",
+        "Optional device controls live here. They are not part of first-time Gateway setup."
+    )
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+        Text("Background operation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Battery optimisation", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        AuroraStatusPill(
+            if (batteryOptimizationIgnored) "UNRESTRICTED" else "ANDROID MAY RESTRICT BACKGROUND WORK",
+            if (batteryOptimizationIgnored) AuroraEmerald else AuroraCyan
+        )
+        Text(
+            if (batteryOptimizationIgnored)
+                "Android is currently allowing Gateway to run without its standard battery-optimisation restriction."
+            else
+                "Android battery optimisation may delay Gateway background work on some phones. This does not replace SMS permissions or a working network connection.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        DevMonitorOutlinedButton(
+            onClick = onOpenBatterySettings,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (batteryOptimizationIgnored) "Review Android battery settings" else "Open battery optimisation settings")
+        }
+        Text(
+            "Optional: you can leave this unchanged and use Gateway normally. If your phone regularly stops Gateway in the background, review Android's setting here. The exact wording is controlled by your phone manufacturer.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
 }
 
 @Composable
