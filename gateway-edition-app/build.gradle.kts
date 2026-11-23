@@ -373,8 +373,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 359
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-SMOKE-V359"
+        versionCode = 360
+        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-FIX-V360"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
