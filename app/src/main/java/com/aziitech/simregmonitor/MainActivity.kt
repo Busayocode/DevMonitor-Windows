@@ -662,7 +662,7 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }
+        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") != "false") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
