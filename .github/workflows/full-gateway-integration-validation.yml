@@ -222,7 +222,7 @@ jobs:
           echo "Latest-seven APK release archive is published and retained."
   gateway-edition-startup-smoke:
     name: Gateway Edition device startup smoke test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -237,6 +237,7 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: chmod +x gradlew && ./gradlew --no-daemon :gateway-edition-app:connectedDebugAndroidTest
 
