@@ -2525,10 +2525,17 @@ class MainActivity : ComponentActivity() {
                         while (isActive && merged.size < remoteCodes.size) {
                             pollCycles++
                             var allJobsTerminal = false
+                            var gatewayAvailable = false
+                            var waitingJobs = 0
                             try {
                                 val snapshot = api.getCheckBatch(batch.batchId, hybridTenantId, includeQueue = true)
                                 val jobs = snapshot.optJSONArray("jobs")
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
+                                gatewayAvailable = snapshot.optBoolean("gateway_available", false)
+                                waitingJobs = (0 until jobs.length()).count { index ->
+                                    val state = jobs.optJSONObject(index)?.optString("state").orEmpty()
+                                    state == "QUEUED" || state == "RETRY_PENDING"
+                                }
                                 val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
                                 allJobsTerminal = jobs.length() > 0 && (0 until jobs.length()).all { index ->
                                     jobs.optJSONObject(index)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED", "AMBIGUOUS")
@@ -2611,11 +2618,6 @@ class MainActivity : ComponentActivity() {
                                 hybridRemoteSummary = "Gateway progress temporarily unavailable. Keeping the remote jobs protected while reconnecting."
                             }
                             hybridRemoteCompleted = merged.size
-                            val gatewayAvailable = snapshot.optBoolean("gateway_available", false)
-                            val waitingJobs = (0 until jobs.length()).count { index ->
-                                val state = jobs.optJSONObject(index)?.optString("state").orEmpty()
-                                state == "QUEUED" || state == "RETRY_PENDING"
-                            }
                             hybridRemoteSummary = when {
                                 waitingJobs > 0 && !gatewayAvailable && merged.isEmpty() ->
                                     "No Gateway is available right now. Your checks are safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
