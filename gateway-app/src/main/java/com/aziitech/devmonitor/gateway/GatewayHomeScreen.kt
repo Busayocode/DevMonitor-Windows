@@ -514,7 +514,7 @@ private fun GatewayPhoneContent(
         )
         Text("Service state: $workerState", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "The service reports readiness, executes only controller-authorised work and safely processes correlated 3030 replies. New SMS dispatch stays OFF until you explicitly enable it below.",
+            "When this phone is online and READY, it can automatically receive authorised jobs. If it is stopped, offline or reconnecting, it cannot process jobs until its heartbeat returns. New SMS dispatch stays OFF until you explicitly enable it below.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         DevMonitorButton(
