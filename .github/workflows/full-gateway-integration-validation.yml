@@ -271,12 +271,18 @@ jobs:
           PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
           TAG="${PREFIX}${RUN_NUMBER}"
           TITLE="DevMonitor Android APK set — ${BRANCH_NAME} — build #${RUN_NUMBER}"
-          NOTES="Successful signed Android build from branch ${BRANCH_NAME}.\n\nCommit: ${COMMIT_SHA}\nWorkflow run: https://github.com/${GH_REPO}/actions/runs/${RUN_ID}\n\nAssets: DevMonitor Full, Gateway Worker, and Gateway Edition. This archive is retained by build count (latest seven successful builds for this branch), not by age."
+          {
+            printf 'Successful signed Android build from branch %s.\n\n' "$BRANCH_NAME"
+            printf 'Commit: %s\n' "$COMMIT_SHA"
+            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
+            printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
+            printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
+          } > release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/*.apk --clobber
           else
             gh release create "$TAG" release-assets/*.apk \
-              --title "$TITLE" --notes "$NOTES" --prerelease --target "$COMMIT_SHA"
+              --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
           fi
 
       - name: Retain the latest seven successful APK archive releases on this branch
