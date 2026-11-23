@@ -202,20 +202,19 @@ jobs:
           npm run build
 
   cleanup-old-build-artifacts:
-    name: Keep the latest five successful Full and Gateway builds
+    name: Report and retain the latest five successful Full and Gateway builds
     runs-on: ubuntu-latest
     needs: [android-release, cloudflare-controller]
-    if: always() && needs.android-release.result == 'success'
+    if: always() && needs.android-release.result != 'cancelled'
     permissions:
       actions: write
       contents: read
     steps:
-      - name: Retain the latest five successful Full and Gateway build runs
+      - name: Inventory, report and remove artifacts older than the latest five successful builds
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            const currentRunId = context.runId;
             const branchName = context.ref.replace("refs/heads/", "");
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRuns,
@@ -224,12 +223,9 @@ jobs:
             const completed = runs
               .filter(run => run.status === "completed" && run.head_branch === branchName)
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const keep = new Set([
-              currentRunId,
-              ...completed.filter(run => run.conclusion === "success" && run.id !== currentRunId)
-                .slice(0, 4).map(run => run.id)
-            ]);
-            let deleted = 0;
+            const successful = completed.filter(run => run.conclusion === "success").slice(0, 5);
+            const keep = new Set(successful.map(run => run.id));
+            const candidates = [];
             for (const run of completed) {
               if (keep.has(run.id)) continue;
               const artifacts = await github.paginate(
@@ -237,10 +233,38 @@ jobs:
                 { owner, repo, run_id: run.id, per_page: 100 }
               );
               for (const artifact of artifacts) {
-                if (!artifact.expired) {
-                  await github.rest.actions.deleteArtifact({ owner, repo, artifact_id: artifact.id });
-                  deleted++;
-                }
+                if (!artifact.expired) candidates.push({run, artifact});
               }
             }
-            core.info(`Retained latest five successful Full/Gateway build runs on ${branchName}; deleted ${deleted} older artifacts.`);
+            let deletedBytes = 0;
+            const report = [
+              "# Full + Gateway artifact cleanup report",
+              "",
+              `Branch: ${branchName}`,
+              `Retained successful workflow runs: ${successful.map(r => "#" + r.run_number).join(", ") || "none"}`,
+              `Artifacts selected for deletion: ${candidates.length}`,
+              "",
+              "| Workflow run | Artifact | Size (MiB) | Artifact ID | Status |",
+              "|---:|---|---:|---:|---|"
+            ];
+            for (const item of candidates) {
+              const { run, artifact } = item;
+              const mib = (artifact.size_in_bytes / 1024 / 1024).toFixed(2);
+              try {
+                await github.rest.actions.deleteArtifact({ owner, repo, artifact_id: artifact.id });
+                deletedBytes += artifact.size_in_bytes;
+                report.push(`| #${run.run_number} | ${artifact.name} | ${mib} | ${artifact.id} | Deleted |`);
+              } catch (error) {
+                report.push(`| #${run.run_number} | ${artifact.name} | ${mib} | ${artifact.id} | FAILED: ${error.message} |`);
+                core.warning(`Could not delete artifact ${artifact.id}: ${error.message}`);
+              }
+            }
+            report.push(
+              "",
+              `**Total size selected:** ${(candidates.reduce((n, x) => n + x.artifact.size_in_bytes, 0) / 1024 / 1024).toFixed(2)} MiB`,
+              `**Total size successfully deleted:** ${(deletedBytes / 1024 / 1024).toFixed(2)} MiB`,
+              "",
+              "Source ZIPs, repository files, Git history and release source archives were not touched."
+            );
+            await core.summary.addRaw(report.join("\\n")).write();
+            core.info(`Deleted ${candidates.length} older Full/Gateway artifacts; freed ${deletedBytes} bytes according to artifact metadata.`);
