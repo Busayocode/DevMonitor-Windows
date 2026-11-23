@@ -1,5 +1,5 @@
 import { replyTimeoutSeconds } from "./safety";
-import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, isPriorityGatewayAvailable, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
+import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, isPriorityGatewayAvailable, type PriorityGatewayStatus, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
 type R = Record<string, any>;
@@ -43,7 +43,7 @@ async function advanceRequesterTurn(db:D1Database){
  const n=now();
  if(state?.priority_user_id){
   const priorityGateway=state.priority_gateway_id?await first(db,"SELECT owner_user_id,revoked_at,health_state,heartbeat_at,sms_permission_ready,telephony_ready,network_ready FROM dm_gateways WHERE id=?",state.priority_gateway_id):null;
-  if(!isPriorityGatewayAvailable(priorityGateway,state.priority_user_id)){
+  if(!isPriorityGatewayAvailable(priorityGateway as PriorityGatewayStatus | null,state.priority_user_id)){
    await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1 AND priority_user_id=? AND COALESCE(priority_gateway_id,'')=COALESCE(?,'')",n,state.priority_user_id,state.priority_gateway_id||null);
    state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
   }
