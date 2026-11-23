@@ -42,6 +42,11 @@ class HybridRemoteDispatcher(
                 for (index in 0 until gatewayRows.length()) {
                     val row = gatewayRows.optJSONObject(index) ?: continue
                     if (!isReady(row)) continue
+                    // Use this account's own gateways or gateways whose owners have
+                    // opted into the shared pool. Never route work to an opted-out phone.
+                    val isOwner = row.optInt("is_owner") == 1
+                    val acceptsPoolJobs = row.optInt("accept_pool_jobs") == 1
+                    if (!isOwner && !acceptsPoolJobs) continue
                     val id = row.optString("id").takeIf(String::isNotBlank) ?: continue
                     if (selectedGatewayIds != null && id !in selectedGatewayIds) continue
                     add(
