@@ -148,6 +148,31 @@ val generateGatewayEditionSources by tasks.registering {
             """        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") != "false") }""",
             """        var hybridMode by remember { mutableStateOf(true) }"""
         )
+
+        // Gateway Edition is permanently remote-only. It must not inherit the
+        // Full app's optional local-SIM fallback setting or expose that switch.
+        main = main.replace(
+            """        var hybridFullHandover by remember { mutableStateOf(store.getSetting("gateway_hybrid_full_handover") == "true") }""",
+            """        var hybridFullHandover by remember { mutableStateOf(true) }"""
+        )
+        main = main.replace(
+            """                            remoteOnly = hybridFullHandover""",
+            """                            remoteOnly = BuildConfig.GATEWAY_EDITION || hybridFullHandover"""
+        )
+        main = main.replace(
+            """                            Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
+                        }
+                        Text(if (hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)""",
+            """                            if (!BuildConfig.GATEWAY_EDITION) {
+                                Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
+                            }
+                        }
+                        Text(if (BuildConfig.GATEWAY_EDITION || hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)"""
+        )
+        main = main.replace(
+            """store.setSetting("gateway_hybrid_full_handover", hybridFullHandover.toString())""",
+            """store.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())"""
+        )
         main = main.replace(
             """                        if (hybridControllerUrl.isBlank() || hybridTenantId.isBlank() || hybridSelectedGatewayIds.isEmpty()) {
                             throw IllegalStateException("Complete Hybrid setup, authorise this device list and select at least one Gateway worker first.")
@@ -300,7 +325,8 @@ val generateGatewayEditionSources by tasks.registering {
         forbidden.forEach { token ->
             require(!main.contains(token)) { "Gateway Edition still contains a forbidden native SMS reference." }
         }
-        require(main.contains("remoteOnly = BuildConfig.GATEWAY_EDITION")) { "Gateway Edition dispatch is not strict remote-only." }
+        require(main.contains("remoteOnly = BuildConfig.GATEWAY_EDITION || hybridFullHandover")) { "Gateway Edition dispatch is not strict remote-only." }
+        require(main.contains("var hybridFullHandover by remember { mutableStateOf(true) }")) { "Gateway Edition must force full Gateway handover." }
         require(main.contains("var hybridMode by remember { mutableStateOf(true) }")) { "Gateway Edition must never default to local-only." }
         require(!main.contains("if (!savedDefaultSimIsActive) {")) { "Gateway Edition still blocks checks on a local SIM." }
         require(!main.contains("if (showSimMenu) {")) { "Gateway Edition still exposes the local SIM chooser." }
