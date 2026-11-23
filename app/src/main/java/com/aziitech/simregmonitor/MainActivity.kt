@@ -2613,7 +2613,8 @@ class MainActivity : ComponentActivity() {
                             hybridRemoteCompleted = merged.size
                             val gatewayAvailable = snapshot.optBoolean("gateway_available", false)
                             val waitingJobs = (0 until jobs.length()).count { index ->
-                                jobs.optJSONObject(index)?.optString("state") in setOf("QUEUED", "RETRY_PENDING")
+                                val state = jobs.optJSONObject(index)?.optString("state").orEmpty()
+                                state == "QUEUED" || state == "RETRY_PENDING"
                             }
                             hybridRemoteSummary = when {
                                 waitingJobs > 0 && !gatewayAvailable && merged.isEmpty() ->
