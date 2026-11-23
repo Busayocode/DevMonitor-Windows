@@ -364,14 +364,25 @@ private fun GatewayOverviewContent(
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
             Text("Get this gateway started", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Prepare SMS permissions and SIM selection in Setup. Once a secure gateway identity is enrolled, start the background service here.",
+                if (gatewayId == null)
+                    "Register this phone directly into the shared pool—no DevMonitor or Google account is required. Then start its heartbeat here. SMS sending remains a separate, explicit opt-in."
+                else
+                    "Prepare SMS permissions and SIM selection in Setup. Start the heartbeat service here; outbound SMS remains OFF until you explicitly enable it.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             DevMonitorButton(
-                onClick = onStartWorker,
+                onClick = if (gatewayId == null) onRegisterGateway else onStartWorker,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = canStart
-            ) { Text(if (workerActive) "Gateway service active" else "Start Gateway") }
+                enabled = if (gatewayId == null)
+                    controllerUrl.startsWith("https://", ignoreCase = true) && gatewayDisplayName.isNotBlank() && !busy
+                else canStart
+            ) {
+                Text(
+                    if (gatewayId == null) "Register community Gateway"
+                    else if (workerActive) "Gateway service active"
+                    else "Start Gateway"
+                )
+            }
             DevMonitorOutlinedButton(
                 onClick = onStopWorker,
                 modifier = Modifier.fillMaxWidth(),
