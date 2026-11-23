@@ -1,4 +1,4 @@
-name: DevMonitor PC Gateway client build
+name: DevMonitor Windows PC build and durable installer archive
 
 on:
   push:
@@ -19,29 +19,151 @@ concurrency:
 
 jobs:
   build:
-    name: Compile and publish Windows PC
+    name: Build Windows PC app and installer (no relay)
     runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+
       - name: Restore
-        run: dotnet restore pc/dmpc/DevMonitor.Windows.csproj
+        working-directory: pc/dmpc
+        run: dotnet restore .\DevMonitor.Windows.csproj
+
       - name: Build
-        run: dotnet build pc/dmpc/DevMonitor.Windows.csproj -c Release --no-restore
-      - name: Publish self-contained Windows x64 app
-        run: dotnet publish pc/dmpc/DevMonitor.Windows.csproj -c Release -r win-x64 --self-contained true -o pc/publish
-      - name: Upload PC build
+        working-directory: pc/dmpc
+        run: dotnet build .\DevMonitor.Windows.csproj -c Release --no-restore
+
+      - name: Publish self-contained Windows x64 application
+        working-directory: pc/dmpc
+        run: >-
+          dotnet publish .\DevMonitor.Windows.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o .\publish
+
+      - name: Verify PC executable
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $exe = Join-Path $PWD 'publish\DevMonitor.exe'
+          if (-not (Test-Path $exe)) { throw "DevMonitor.exe was not produced." }
+          Get-Item $exe | Format-List FullName,Length
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build Windows installer and ZIP
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" ".\DevMonitor-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $installer = Get-ChildItem .\installer\DevMonitor-Setup-*.exe -File | Select-Object -First 1
+          if (-not $installer) { throw "Windows installer EXE was not produced." }
+          Compress-Archive -Path $installer.FullName -DestinationPath .\installer\DevMonitor-Windows-Installer.zip -Force
+          Get-Item $installer.FullName, .\installer\DevMonitor-Windows-Installer.zip | Format-Table FullName,Length
+
+      - name: Upload Windows installer package
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-PC-Gateway-Client-Validation
-          path: pc/publish/
+          name: DevMonitor-Windows-Installer
+          path: |
+            pc/dmpc/installer/DevMonitor-Setup-*.exe
+            pc/dmpc/installer/DevMonitor-Windows-Installer.zip
           if-no-files-found: error
           retention-days: 90
 
+      - name: Upload portable PC application
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Windows-Portable
+          path: pc/dmpc/publish/**
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-seven-build-release-archive:
+    name: Archive latest seven successful Windows installers
+    runs-on: ubuntu-latest
+    needs: [build]
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download Windows installer package
+        uses: actions/download-artifact@v4
+        with:
+          name: DevMonitor-Windows-Installer
+          path: release-input
+
+      - name: Prepare clearly named installer assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          $installer = Get-ChildItem release-input -Filter 'DevMonitor-Setup-*.exe' -Recurse | Select-Object -First 1
+          $zip = Get-ChildItem release-input -Filter 'DevMonitor-Windows-Installer.zip' -Recurse | Select-Object -First 1
+          if (-not $installer -or -not $zip) { throw "Installer EXE or ZIP is missing from the build artifact." }
+          Copy-Item $installer.FullName "release-assets/DevMonitor-PC-build-${{ github.run_number }}-setup.exe"
+          Copy-Item $zip.FullName "release-assets/DevMonitor-PC-build-${{ github.run_number }}-installer.zip"
+          Get-ChildItem release-assets | Format-Table Name,Length
+
+      - name: Publish this successful Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="devmonitor-pc-archive-${BRANCH_NAME}-build-"
+          TAG="${PREFIX}${RUN_NUMBER}"
+          TITLE="DevMonitor Windows PC installer — ${BRANCH_NAME} — build #${RUN_NUMBER}"
+          {
+            printf 'Successful Windows PC build from branch %s.\\n\\n' "$BRANCH_NAME"
+            printf 'Commit: %s\\n' "$COMMIT_SHA"
+            printf 'Workflow run: https://github.com/%s/actions/runs/%s\\n\\n' "$GH_REPO" "$RUN_ID"
+            printf 'Assets: self-contained Windows installer EXE and ZIP.\\n'
+            printf 'The standalone PC app is built without a required Sync Relay service.\\n'
+            printf 'This archive retains the latest seven successful PC builds for this branch.\\n'
+          } > release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
+          fi
+
+      - name: Retain latest seven successful Windows installer releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="devmonitor-pc-archive-${BRANCH_NAME}-build-"
+          gh release list --limit 1000 --json tagName,createdAt,isDraft |
+            jq -r --arg prefix "$PREFIX" '
+              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
+              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
+            ' > old-release-tags.txt
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] && continue
+            echo "Removing superseded Windows installer release: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done < old-release-tags.txt
+
   cleanup-old-build-artifacts:
-    name: Report and retain the latest five successful PC Gateway builds
+    name: Report and retain latest seven successful PC builds
     runs-on: ubuntu-latest
     needs: [build]
     if: always() && needs.build.result != 'cancelled'
@@ -49,7 +171,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Inventory, report and remove artifacts older than the latest five successful PC builds
+      - name: Inventory, report and remove artifacts older than the latest seven successful PC builds
         uses: actions/github-script@v7
         with:
           script: |
@@ -62,7 +184,7 @@ jobs:
             const completed = runs
               .filter(run => run.status === "completed" && run.head_branch === branchName)
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const successful = completed.filter(run => run.conclusion === "success").slice(0, 5);
+            const successful = completed.filter(run => run.conclusion === "success").slice(0, 7);
             const keep = new Set(successful.map(run => run.id));
             const candidates = [];
             for (const run of completed) {
@@ -77,7 +199,7 @@ jobs:
             }
             let deletedBytes = 0;
             const report = [
-              "# PC Gateway artifact cleanup report",
+              "# PC build artifact cleanup report",
               "",
               `Branch: ${branchName}`,
               `Retained successful workflow runs: ${successful.map(r => "#" + r.run_number).join(", ") || "none"}`,
@@ -103,7 +225,7 @@ jobs:
               `**Total size selected:** ${(candidates.reduce((n, x) => n + x.artifact.size_in_bytes, 0) / 1024 / 1024).toFixed(2)} MiB`,
               `**Total size successfully deleted:** ${(deletedBytes / 1024 / 1024).toFixed(2)} MiB`,
               "",
-              "PC source files and repository history were not touched."
+              "PC source files, Sync Relay source, repository history and tags were not touched."
             );
-            await core.summary.addRaw(report.join("\n")).write();
+            await core.summary.addRaw(report.join("\\n")).write();
             core.info(`Deleted ${candidates.length} older PC artifacts; freed ${deletedBytes} bytes according to artifact metadata.`);
