@@ -216,6 +216,90 @@ jobs:
           npm test
           npm run build
 
+
+  publish-seven-build-release-archive:
+    name: Archive the latest seven successful Android APK sets
+    runs-on: ubuntu-latest
+    needs: [android-release]
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download the three separately published APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: DevMonitor-Full-Android-APK
+          path: release-input/full
+
+      - name: Download Gateway Worker APK
+        uses: actions/download-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Worker-Android-APK
+          path: release-input/gateway-worker
+
+      - name: Download Gateway Edition APK
+        uses: actions/download-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Edition-Android-APK
+          path: release-input/gateway-edition
+
+      - name: Prepare clearly named release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          full="$(find release-input/full -type f -name '*.apk' -print -quit)"
+          worker="$(find release-input/gateway-worker -type f -name '*.apk' -print -quit)"
+          edition="$(find release-input/gateway-edition -type f -name '*.apk' -print -quit)"
+          test -n "$full" && test -n "$worker" && test -n "$edition"
+          cp "$full" "release-assets/DevMonitor-Full-build-${GITHUB_RUN_NUMBER}.apk"
+          cp "$worker" "release-assets/DevMonitor-Gateway-Worker-build-${GITHUB_RUN_NUMBER}.apk"
+          cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${GITHUB_RUN_NUMBER}.apk"
+          ls -lh release-assets
+
+      - name: Publish this successful build as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
+          TAG="${PREFIX}${RUN_NUMBER}"
+          TITLE="DevMonitor Android APK set — ${BRANCH_NAME} — build #${RUN_NUMBER}"
+          NOTES="Successful signed Android build from branch ${BRANCH_NAME}.\n\nCommit: ${COMMIT_SHA}\nWorkflow run: https://github.com/${GH_REPO}/actions/runs/${RUN_ID}\n\nAssets: DevMonitor Full, Gateway Worker, and Gateway Edition. This archive is retained by build count (latest seven successful builds for this branch), not by age."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/*.apk --clobber
+          else
+            gh release create "$TAG" release-assets/*.apk \
+              --title "$TITLE" --notes "$NOTES" --prerelease --target "$COMMIT_SHA"
+          fi
+
+      - name: Retain the latest seven successful APK archive releases on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
+          gh release list --limit 1000 --json tagName,createdAt,isDraft |
+            jq -r --arg prefix "$PREFIX" '
+              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
+              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
+            ' > old-release-tags.txt
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] && continue
+            echo "Removing superseded APK archive release: $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done < old-release-tags.txt
+          echo "Seven-build release archive retention check completed."
+
   cleanup-old-build-artifacts:
     name: Report and retain the latest seven successful Full and Gateway builds
     runs-on: ubuntu-latest
