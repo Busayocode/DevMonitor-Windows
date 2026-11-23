@@ -141,9 +141,11 @@ class GatewayForegroundService : Service() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    saveState(STATE_RUNNING)
+                    saveState(STATE_DEGRADED)
+                    val detail = failure.localizedMessage?.take(120).orEmpty()
                     updateNotification(
-                        "Controller unavailable; retrying. SMS processing is disabled."
+                        if (detail.isBlank()) "Controller unavailable; retrying. SMS processing is disabled."
+                        else "Controller unavailable; retrying. $detail"
                     )
                 }
                 delay(HEARTBEAT_INTERVAL_MS)
@@ -621,7 +623,7 @@ class GatewayForegroundService : Service() {
         fun readState(context: Context): String {
             val saved = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .getString(KEY_WORKER_STATE, STATE_STOPPED) ?: STATE_STOPPED
-            if (saved == STATE_RUNNING || saved == STATE_PAUSED) {
+            if (saved == STATE_RUNNING || saved == STATE_PAUSED || saved == STATE_DEGRADED) {
                 @Suppress("DEPRECATION")
                 val running = (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
                     .getRunningServices(Int.MAX_VALUE)
