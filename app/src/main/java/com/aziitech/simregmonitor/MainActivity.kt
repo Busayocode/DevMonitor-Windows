@@ -8530,11 +8530,11 @@ class MainActivity : ComponentActivity() {
                             },
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !hybridSetupBusy && hybridTenantId.isNotBlank()
-                        ) { Text("Refresh Gateway pool for this workspace") }
+                        ) { Text("View Gateway pool (optional)") }
                         if (hybridGatewayOptions.isNotEmpty()) {
                             Text("Gateway pool (automatic dispatch)", fontWeight = FontWeight.Bold)
                             Text(
-                                "Ready, authorised gateways are selected automatically when a run starts. Pool sharing is ON by default for newly registered gateways; switch it off only if you do not want this phone accepting other users' work.",
+                                "Ready, authorised gateways are selected automatically when a run starts. Pool sharing is ON by default; a gateway owner can switch it off if they do not want that phone accepting other users' work.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
