@@ -16,6 +16,7 @@ class GatewayEditionApplication : Application() {
             val options = FirebaseOptions.Builder()
                 .setApplicationId(BuildConfig.FIREBASE_APP_ID)
                 .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
                 .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                 .setStorageBucket(BuildConfig.FIREBASE_STORAGE_BUCKET)
                 .build()
