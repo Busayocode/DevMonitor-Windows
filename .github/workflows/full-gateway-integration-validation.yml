@@ -239,7 +239,19 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: chmod +x gradlew && ./gradlew --no-daemon :gateway-edition-app:connectedDebugAndroidTest
+          script: |
+            set +e
+            chmod +x gradlew
+            ./gradlew --no-daemon :gateway-edition-app:connectedDebugAndroidTest
+            result=$?
+            if [ "$result" -ne 0 ]; then
+              echo "::group::Gateway Edition startup crash diagnostics"
+              adb devices -l || true
+              adb logcat -d -v threadtime | grep -E "FATAL EXCEPTION|AndroidRuntime|FirebaseApp|GatewayEdition|Process: com.aziitech.devmonitor.gatewayedition" | tail -n 250 || true
+              adb shell dumpsys activity activities | tail -n 120 || true
+              echo "::endgroup::"
+            fi
+            exit "$result"
 
   cloudflare-controller:
     name: Cloudflare controller checks (no deployment)
