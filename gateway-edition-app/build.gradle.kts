@@ -164,20 +164,6 @@ val generateGatewayEditionSources by tasks.registering {
                         )"""
         )
         main = main.replace(
-            """                            selectedGatewayIds = null
-                        )""",
-            """                            selectedGatewayIds = null,
-                            remoteOnly = BuildConfig.GATEWAY_EDITION
-                        )"""
-        )
-        main = main.replace(
-            """                            selectedGatewayIds = hybridSelectedGatewayIds.toSet()
-                        )""",
-            """                            selectedGatewayIds = if (hybridSelectedGatewayIds.isEmpty()) null else hybridSelectedGatewayIds.toSet(),
-                            remoteOnly = BuildConfig.GATEWAY_EDITION
-                        )"""
-        )
-        main = main.replace(
             """Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)""",
             """Text(if (BuildConfig.GATEWAY_EDITION) "GATEWAY MODE ENABLED" else if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)"""
         )
