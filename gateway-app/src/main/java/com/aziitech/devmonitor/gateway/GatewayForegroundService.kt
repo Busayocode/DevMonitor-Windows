@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
  *
  * The user-started service reports readiness, reconciles durable attempts,
  * processes exactly correlated 3030 replies, and dispatches at most one leased
- * job when the operator opt-in, selected SIM and readiness gates all pass.
+ * job when Save has enabled SMS processing and the selected SIM and readiness gates pass.
  */
 class GatewayForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -216,9 +216,9 @@ class GatewayForegroundService : Service() {
     }
     /**
      * Executes at most one controller-authorised 3030 query per physical SIM.
-     * The operator opt-in is persisted locally and defaults OFF. Existing
-     * attempts are reconciled before this method; no fresh lease is taken
-     * unless the opt-in, selected SIM, permissions and network all remain ready.
+     * SMS processing is enabled by the first-use Save action and remains a
+     * persisted setting. Existing attempts are reconciled before this method;
+     * no fresh lease is taken unless the setting, SIM, permissions and network are ready.
      */
     private suspend fun claimControllerWorkIfIdle(
         controller: GatewayWorkerControllerClient,
@@ -228,7 +228,7 @@ class GatewayForegroundService : Service() {
         val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
         val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, true)
         if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled)) {
-            return "Dispatch is OFF. No new queue job was claimed. Turn on the explicit Gateway SMS control to process work."
+            return "SMS processing is not enabled. Tap Save & Start Gateway to enable this phone to process authorised work."
         }
         if (!readiness.smsPermissionReady || !readiness.telephonyReady || !networkReady) {
             return "Dispatch is enabled, but SMS permissions, selected SIM readiness or validated network is not ready. No job was claimed."
@@ -293,7 +293,7 @@ class GatewayForegroundService : Service() {
             }
 
             // Recheck the opt-in immediately before the irreversible send path.
-            if (!prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)) {
+            if (!prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, true)) {
                 return "Dispatch was switched OFF before SMS submission. The leased job remains protected for reconciliation."
             }
             return when (val result = GatewaySmsDispatchCoordinator(applicationContext).dispatch(

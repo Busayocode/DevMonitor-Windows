@@ -15,8 +15,8 @@ sealed interface GatewayCoordinatedDispatch {
 
 /**
  * One-at-a-time controller-authorised SMS dispatch coordinator.
- * Invoked by GatewayForegroundService only after persisted operator opt-in,
- * recovery, selected-SIM validation and controller lease authorization.
+ * Invoked by GatewayForegroundService only after the saved SMS-processing
+ * setting, recovery, selected-SIM validation and controller lease authorization.
  */
 class GatewaySmsDispatchCoordinator(context: Context) {
     private val appContext = context.applicationContext
@@ -117,7 +117,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         val stillEnabled = appContext.getSharedPreferences(
             GatewayForegroundService.PREFERENCES,
             Context.MODE_PRIVATE
-        ).getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
+        ).getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
         if (!stillEnabled) {
             safelyMarkAmbiguous(
                 work,
