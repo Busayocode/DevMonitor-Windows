@@ -2489,7 +2489,8 @@ class MainActivity : ComponentActivity() {
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = if (remoteBatch == null) {
-                            "No eligible Gateway is ready right now. All ${requestedCodes.size} checks will run locally; the next run will discover available gateways automatically."
+                            val reason = split.gatewayUnavailableReason ?: "No Gateway is available right now"
+                            "$reason. This check will continue on this phone using its SIM."
                         } else {
                             "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
@@ -2497,7 +2498,8 @@ class MainActivity : ComponentActivity() {
                         running = false
                         activeRunCodes.clear()
                         OperationForegroundService.stop(this@MainActivity)
-                        message = "Hybrid could not start; no local SMS was sent. " + (failure.message ?: "Check the controller, workspace and device grants.")
+                        message = failure.message?.takeIf { it.startsWith("No Gateway") }
+                            ?: "Hybrid could not start; no local SMS was sent. " + (failure.message ?: "Check the controller, workspace and device grants.")
                         return@launch
                     }
                 }
