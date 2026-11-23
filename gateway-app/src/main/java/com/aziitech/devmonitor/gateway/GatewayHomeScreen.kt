@@ -501,6 +501,7 @@ private fun GatewayPhoneContent(
                 "RUNNING" -> "SERVICE ACTIVE"
                 "PAUSED" -> "HEARTBEAT PAUSED"
                 "STARTING" -> "STARTING"
+                "DEGRADED" -> "CONTROLLER RECONNECTING"
                 else -> "WORKER STOPPED"
             },
             if (workerState == "RUNNING") AuroraEmerald else AuroraCyan
