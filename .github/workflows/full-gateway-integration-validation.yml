@@ -170,14 +170,14 @@ jobs:
           PY
 
       # Publish each installable app independently. This avoids forcing users
-      # to download a combined bundle and reduces retained storage from 90 to 7 days.
+      # to download a combined bundle and keeps each APK available for the maximum artifact-retention period; count-based cleanup below preserves the latest seven successful builds.
       - name: Upload DevMonitor Full APK
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Full-Android-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
       - name: Upload Gateway Worker APK
         uses: actions/upload-artifact@v4
@@ -185,7 +185,7 @@ jobs:
           name: DevMonitor-Gateway-Worker-Android-APK
           path: gateway-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
       - name: Upload Gateway Edition APK
         uses: actions/upload-artifact@v4
@@ -193,7 +193,7 @@ jobs:
           name: DevMonitor-Gateway-Edition-Android-APK
           path: gateway-edition-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   cloudflare-controller:
     name: Cloudflare controller checks (no deployment)
@@ -217,7 +217,7 @@ jobs:
           npm run build
 
   cleanup-old-build-artifacts:
-    name: Report and retain the latest five successful Full and Gateway builds
+    name: Report and retain the latest seven successful Full and Gateway builds
     runs-on: ubuntu-latest
     needs: [android-release, cloudflare-controller]
     if: always() && needs.android-release.result != 'cancelled'
@@ -225,7 +225,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Inventory, report and remove artifacts older than the latest five successful builds
+      - name: Inventory, report and remove artifacts older than the latest seven successful builds
         uses: actions/github-script@v7
         with:
           script: |
@@ -238,7 +238,7 @@ jobs:
             const completed = runs
               .filter(run => run.status === "completed" && run.head_branch === branchName)
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const successful = completed.filter(run => run.conclusion === "success").slice(0, 5);
+            const successful = completed.filter(run => run.conclusion === "success").slice(0, 7);
             const keep = new Set(successful.map(run => run.id));
             const candidates = [];
             for (const run of completed) {
