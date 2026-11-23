@@ -12,7 +12,8 @@ data class HybridRemoteDispatchResult(
     val localDeviceIds: List<String>,
     val remoteDeviceIds: List<String>,
     val gatewayIds: List<String>,
-    val remoteBatch: GatewayHybridBatchCreated?
+    val remoteBatch: GatewayHybridBatchCreated?,
+    val gatewayUnavailableReason: String? = null
 )
 
 /**
@@ -36,7 +37,19 @@ class HybridRemoteDispatcher(
         val devices = deviceIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(devices.isNotEmpty()) { "No devices were supplied for Hybrid dispatch" }
 
-        val gatewayRows = api.listTenantGateways(tenantId).optJSONArray("gateways")
+        var gatewayUnavailableReason: String? = null
+        val gatewayRows = try {
+            api.listTenantGateways(tenantId).optJSONArray("gateways")
+        } catch (failure: Exception) {
+            if (remoteOnly) {
+                throw IllegalStateException(
+                    "No Gateway connection is available right now. Your check hasn't been sent. Please try again when a Gateway is online.",
+                    failure
+                )
+            }
+            gatewayUnavailableReason = "Gateway connection unavailable"
+            null
+        }
         val readyGateways = buildList {
             if (gatewayRows != null) {
                 for (index in 0 until gatewayRows.length()) {
@@ -63,14 +76,21 @@ class HybridRemoteDispatcher(
         }
 
         if (remoteOnly && readyGateways.isEmpty()) {
-            throw IllegalStateException("No eligible Gateway worker is ready. This edition never falls back to local SMS.")
+            throw IllegalStateException(
+                "No Gateway is available right now. Your check hasn't been sent. Please try again when a Gateway is online."
+            )
+        }
+        if (!remoteOnly && readyGateways.isEmpty() && gatewayUnavailableReason == null) {
+            gatewayUnavailableReason = "No Gateway is available right now"
         }
         val workers = (if (remoteOnly) emptyList() else listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL))) + readyGateways
         val plan = HybridDispatchPlanner.initialPlan(devices, workers)
         val localIds = plan.filter { it.workerId == localWorkerId }.map { it.deviceId }
         val remote = plan.filter { it.workerId != localWorkerId }
         if (remote.isEmpty()) {
-            return HybridRemoteDispatchResult(plan, localIds, emptyList(), emptyList(), null)
+            return HybridRemoteDispatchResult(
+                plan, localIds, emptyList(), emptyList(), null, gatewayUnavailableReason
+            )
         }
 
         val gatewayIds = readyGateways.map { it.id }
