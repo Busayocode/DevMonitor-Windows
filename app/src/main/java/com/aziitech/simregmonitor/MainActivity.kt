@@ -2489,7 +2489,7 @@ class MainActivity : ComponentActivity() {
                         hybridActiveBatchId = remoteBatch?.batchId
                         store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = if (remoteBatch == null) {
-                            "No selected Gateway is currently ready. All ${requestedCodes.size} checks will run locally."
+                            "No eligible Gateway is ready right now. All ${requestedCodes.size} checks will run locally; the next run will discover available gateways automatically."
                         } else {
                             "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
