@@ -2526,7 +2526,7 @@ class MainActivity : ComponentActivity() {
                             pollCycles++
                             var allJobsTerminal = false
                             try {
-                                val snapshot = api.getCheckBatch(batch.batchId, hybridTenantId)
+                                val snapshot = api.getCheckBatch(batch.batchId, hybridTenantId, includeQueue = true)
                                 val jobs = snapshot.optJSONArray("jobs")
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
                                 val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
@@ -2611,7 +2611,18 @@ class MainActivity : ComponentActivity() {
                                 hybridRemoteSummary = "Gateway progress temporarily unavailable. Keeping the remote jobs protected while reconnecting."
                             }
                             hybridRemoteCompleted = merged.size
-                            hybridRemoteSummary = "Hybrid progress • Local ${processedCodes.size}/${localRequestedCodes.size} • Gateway ${merged.size}/${remoteCodes.size}"
+                            val gatewayAvailable = snapshot.optBoolean("gateway_available", false)
+                            val waitingJobs = (0 until jobs.length()).count { index ->
+                                jobs.optJSONObject(index)?.optString("state") in setOf("QUEUED", "RETRY_PENDING")
+                            }
+                            hybridRemoteSummary = when {
+                                waitingJobs > 0 && !gatewayAvailable && merged.isEmpty() ->
+                                    "No Gateway is available right now. Your checks are safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
+                                waitingJobs > 0 && !gatewayAvailable ->
+                                    "The Gateway connection is temporarily unavailable. Remaining checks are safely queued and will resume automatically when an eligible Gateway comes online."
+                                else ->
+                                    "Hybrid progress • Local ${processedCodes.size}/${localRequestedCodes.size} • Gateway ${merged.size}/${remoteCodes.size}"
+                            }
                             OperationForegroundService.update(
                                 this@MainActivity,
                                 "SMS Checker",
