@@ -516,11 +516,6 @@ private fun GatewayPhoneContent(
             "When this phone is online and READY, it automatically receives authorised jobs from the shared queue. If it is stopped, offline or reconnecting, it cannot process jobs until its heartbeat returns.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        DevMonitorButton(
-            onClick = onSaveAndStartGateway,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !active
-        ) { Text("Save & Start Gateway") }
         DevMonitorOutlinedButton(
             onClick = onStopWorker,
             modifier = Modifier.fillMaxWidth(),
@@ -620,29 +615,7 @@ private fun GatewayPhoneContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-        Text("Battery optimisation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        AuroraStatusPill(
-            if (batteryOptimizationIgnored) "NOT RESTRICTED" else "BATTERY OPTIMISATION ON",
-            if (batteryOptimizationIgnored) AuroraEmerald else AuroraCyan
-        )
-        Text(
-            if (batteryOptimizationIgnored)
-                "Android reports that this app is exempt from standard battery optimisation. Device-manufacturer background limits may still apply."
-            else
-                "Battery optimisation may delay background work or heartbeat delivery when the phone is idle. For a dedicated Gateway phone, review Android's battery settings and decide whether to exempt this app.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        DevMonitorOutlinedButton(
-            onClick = onOpenBatterySettings,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Open battery optimisation settings") }
-        Text(
-            "This opens Android's settings list; you make the choice yourself. It does not grant an exemption automatically or guarantee uninterrupted operation.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
+
 }
 
 @Composable
