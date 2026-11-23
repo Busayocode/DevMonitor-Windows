@@ -129,12 +129,12 @@ jobs:
           TAG="${PREFIX}${RUN_NUMBER}"
           TITLE="DevMonitor Windows PC installer — ${BRANCH_NAME} — build #${RUN_NUMBER}"
           {
-            printf 'Successful Windows PC build from branch %s.\\n\\n' "$BRANCH_NAME"
-            printf 'Commit: %s\\n' "$COMMIT_SHA"
-            printf 'Workflow run: https://github.com/%s/actions/runs/%s\\n\\n' "$GH_REPO" "$RUN_ID"
-            printf 'Assets: self-contained Windows installer EXE and ZIP.\\n'
-            printf 'The standalone PC app is built without a required Sync Relay service.\\n'
-            printf 'This archive retains the latest seven successful PC builds for this branch.\\n'
+            printf 'Successful Windows PC build from branch %s.\n\n' "$BRANCH_NAME"
+            printf 'Commit: %s\n' "$COMMIT_SHA"
+            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
+            printf 'Assets: self-contained Windows installer EXE and ZIP.\n'
+            printf 'The standalone PC app is built without a required Sync Relay service.\n'
+            printf 'This archive retains the latest seven successful PC builds for this branch.\n'
           } > release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
@@ -227,5 +227,5 @@ jobs:
               "",
               "PC source files, Sync Relay source, repository history and tags were not touched."
             );
-            await core.summary.addRaw(report.join("\\n")).write();
+            await core.summary.addRaw(report.join("\n")).write();
             core.info(`Deleted ${candidates.length} older PC artifacts; freed ${deletedBytes} bytes according to artifact metadata.`);
