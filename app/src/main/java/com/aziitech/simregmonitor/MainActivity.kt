@@ -2469,8 +2469,8 @@ class MainActivity : ComponentActivity() {
                 var remoteApi: GatewayHybridApiClient? = null
                 if (hybridMode) {
                     try {
-                        if (hybridControllerUrl.isBlank() || hybridTenantId.isBlank() || hybridSelectedGatewayIds.isEmpty()) {
-                            throw IllegalStateException("Complete Hybrid setup, authorise this device list and select at least one Gateway worker first.")
+                        if (hybridControllerUrl.isBlank() || hybridTenantId.isBlank()) {
+                            throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
                         }
                         remoteApi = createGatewayHybridApiClient(hybridControllerUrl.trim())
                         val split = HybridRemoteDispatcher(remoteApi!!).dispatch(
@@ -2480,7 +2480,7 @@ class MainActivity : ComponentActivity() {
                                 if (QueryType.from(deviceId) == QueryType.PARTNER) "PARTNER" else "STANDARD"
                             },
                             appVersion = BuildConfig.VERSION_NAME,
-                            selectedGatewayIds = hybridSelectedGatewayIds.toSet()
+                            selectedGatewayIds = null
                         )
                         localRequestedCodes = split.localDeviceIds
                         remoteBatch = split.remoteBatch
@@ -8517,7 +8517,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         hybridGatewayPoolParticipation = poolParticipation
                                         hybridGatewayOwnership = gatewayOwnership
-                                        hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No Gateway phones are owned by you or opted into this tenant's pool." else "Select the Gateway phones allowed to receive this work."
+                                        hybridSetupMessage = if (hybridGatewayOptions.isEmpty()) "No Gateway phones are currently registered in this workspace. Ready gateways will be discovered automatically when you start a run." else "Gateway workers are discovered automatically when a run starts. No manual selection is needed."
                                         val saved = store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)
                                         hybridSelectedGatewayIds.clear()
                                         hybridSelectedGatewayIds.addAll(saved.filter { id -> hybridGatewayOptions.any { it.first == id } })
@@ -8532,25 +8532,15 @@ class MainActivity : ComponentActivity() {
                             enabled = !hybridSetupBusy && hybridTenantId.isNotBlank()
                         ) { Text("Refresh Gateway pool for this workspace") }
                         if (hybridGatewayOptions.isNotEmpty()) {
-                            Text("Select Gateway workers", fontWeight = FontWeight.Bold)
+                            Text("Gateway pool (automatic dispatch)", fontWeight = FontWeight.Bold)
                             Text(
-                                "Pool sharing is OFF by default. Enable it only on phones you authorise to process other tenant users' requests.",
+                                "Ready, authorised gateways are selected automatically when a run starts. Pool sharing is ON by default for newly registered gateways; switch it off only if you do not want this phone accepting other users' work.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             hybridGatewayOptions.forEach { (id, label) ->
                                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
-                                            checked = id in hybridSelectedGatewayIds,
-                                            onCheckedChange = { checked ->
-                                                if (checked) {
-                                                    if (hybridSelectedGatewayIds.size < 10) hybridSelectedGatewayIds.add(id)
-                                                } else hybridSelectedGatewayIds.remove(id)
-                                            }
-                                        )
-                                        Text(label, style = MaterialTheme.typography.bodySmall)
-                                    }
+                                    Text(label, style = MaterialTheme.typography.bodySmall)
                                     Row(
                                         Modifier.fillMaxWidth().padding(start = 46.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -8598,10 +8588,10 @@ class MainActivity : ComponentActivity() {
                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                             store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
                             showHybridSetup = false
-                            message = "Hybrid Mode enabled. New runs will use local and selected Gateway workers."
+                            message = "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
                         },
                         enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) &&
-                            hybridTenantId.isNotBlank() && hybridDevicesGranted && hybridSelectedGatewayIds.isNotEmpty()
+                            hybridTenantId.isNotBlank() && hybridDevicesGranted
                     ) { Text("Enable Hybrid Mode") }
                 },
                 dismissButton = {
