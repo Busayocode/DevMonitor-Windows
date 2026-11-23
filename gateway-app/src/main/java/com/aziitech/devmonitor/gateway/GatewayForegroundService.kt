@@ -618,6 +618,7 @@ class GatewayForegroundService : Service() {
 
         const val STATE_RUNNING = "RUNNING"
         const val STATE_PAUSED = "PAUSED"
+        const val STATE_DEGRADED = "DEGRADED"
         const val STATE_STOPPED = "STOPPED"
 
         fun readState(context: Context): String {
