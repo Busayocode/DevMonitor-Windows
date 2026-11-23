@@ -663,6 +663,7 @@ class MainActivity : ComponentActivity() {
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
         var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") != "false") }
+        var hybridFullHandover by remember { mutableStateOf(store.getSetting("gateway_hybrid_full_handover") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -2480,7 +2481,8 @@ class MainActivity : ComponentActivity() {
                                 if (QueryType.from(deviceId) == QueryType.PARTNER) "PARTNER" else "STANDARD"
                             },
                             appVersion = BuildConfig.VERSION_NAME,
-                            selectedGatewayIds = null
+                            selectedGatewayIds = null,
+                            remoteOnly = hybridFullHandover
                         )
                         localRequestedCodes = split.localDeviceIds
                         remoteBatch = split.remoteBatch
@@ -6923,7 +6925,8 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(if (hybridMode) "HYBRID MODE ENABLED" else "LOCAL-ONLY MODE", fontWeight = FontWeight.ExtraBold)
                                         Text(
-                                            if (hybridMode) "This run will split work between this phone and your selected Gateway phones."
+                                            if (hybridMode && hybridFullHandover) "All SMS Checker jobs are handed to Gateway workers; this phone will not send locally."
+                                            else if (hybridMode) "This run will split work between this phone and Gateway phones."
                                             else "The existing direct-SMS workflow remains the default.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -8332,7 +8335,15 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text("Local-only remains the default. Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch part of a run to Gateway phones.")
+                        Text("Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch SMS Checker work to Gateway phones.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Full handover to Gateway", fontWeight = FontWeight.Bold)
+                                Text("When enabled, every SMS Checker job goes to the Gateway pool. This phone will not send those SMS locally; jobs wait safely if no Gateway is ready.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
+                        }
+                        Text(if (hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
                         Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
                         Text("Give your jobs priority", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -8602,11 +8613,12 @@ class MainActivity : ComponentActivity() {
                         onClick = {
                             hybridMode = true
                             store.setSetting("gateway_hybrid_enabled", "true")
+                            store.setSetting("gateway_hybrid_full_handover", hybridFullHandover.toString())
                             store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
                             store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                             store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
                             showHybridSetup = false
-                            message = "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
+                            message = if (hybridFullHandover) "Hybrid Mode enabled with full Gateway handover. All SMS Checker jobs will be queued or sent by Gateway workers; this phone will not use its local SIM for those jobs." else "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
                         },
                         enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) &&
                             hybridTenantId.isNotBlank() && hybridDevicesGranted
