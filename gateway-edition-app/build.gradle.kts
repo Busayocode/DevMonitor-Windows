@@ -17,7 +17,7 @@ val generatedGatewaySources = layout.buildDirectory.dir("generated/gatewayEditio
 val generateGatewayEditionSources by tasks.registering {
     // Transitional bridge: only the large screen entry point is transformed here.
     // All supporting Kotlin, resources and assets now live in this module's own source tree.
-    val gatewayMainActivityTemplate = file("src/gatewayTemplate/MainActivity.kt")
+    val gatewayMainActivityTemplate = file("src/gatewayEdition/MainActivity.kt")
     inputs.file(gatewayMainActivityTemplate)
     outputs.dir(generatedGatewaySources)
     doLast {
