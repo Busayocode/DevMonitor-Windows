@@ -351,7 +351,7 @@ private fun GatewayOverviewContent(
     onStopWorker: () -> Unit,
     onOpenSetup: () -> Unit
 ) {
-    val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING"
+    val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED"
     val canStart = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !workerActive && !busy
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
@@ -493,7 +493,7 @@ private fun GatewayPhoneContent(
     onOutboundSmsEnabledChange: (Boolean) -> Unit
 ) {
     var confirmEnableDispatch by rememberSaveable { mutableStateOf(false) }
-    val active = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING"
+    val active = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED"
     AuroraSectionHeader("Phone availability", "Gateway status", "A user-controlled foreground service keeps the controller heartbeat visible.")
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
         AuroraStatusPill(
