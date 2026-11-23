@@ -30,6 +30,7 @@ import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import android.app.PendingIntent
 import android.app.Activity
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,6 +65,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.material3.*
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.StrokeCap
@@ -5428,6 +5430,12 @@ class MainActivity : ComponentActivity() {
                 large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
             )
         ) {
+            SideEffect {
+                window.statusBarColor = MaterialTheme.colorScheme.background.toArgb()
+                window.navigationBarColor = MaterialTheme.colorScheme.surface.toArgb()
+                window.decorView.systemUiVisibility = if (darkTheme) 0 else
+                    (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+            }
             val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
             val drawerScope = rememberCoroutineScope()
 
