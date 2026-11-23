@@ -1735,7 +1735,7 @@ public partial class MainWindow : Window
                 var chosen = gateways.SelectedItem as GatewayChoice;
                 var gatewayIds = chosen is { Id.Length: > 0 } ? new[] { chosen.Id } : Array.Empty<string>();
                 var requests = selected.Select(x => new GatewayDeviceRequest(x.DeviceId, x.QueryProfile)).ToArray();
-                using var created = await _gatewayClient!.CreateCheckBatchAsync(tenant.Id, requests, gatewayIds, Guid.NewGuid().ToString("N"), "4.7.0.340-PC-GATEWAY");
+                using var created = await _gatewayClient!.CreateCheckBatchAsync(tenant.Id, requests, gatewayIds, Guid.NewGuid().ToString("N"), "5.0.0.361-PC-GATEWAY");
                 _gatewayBatchId = created.RootElement.GetProperty("batch_id").GetString();
                 batchStatus.Text = "Batch: " + _gatewayBatchId;
                 await RefreshBatchAsync();
@@ -1744,7 +1744,10 @@ public partial class MainWindow : Window
                 _gatewayPollTimer.Tick -= GatewayPollTimer_Tick;
                 _gatewayPollTimer.Tick += GatewayPollTimer_Tick;
                 _gatewayPollTimer.Start();
-                SetStatus("Gateway batch queued. Worker phones will claim jobs through the controller; this PC sends no SMS.");
+                var hasReadyGateway = gateways.Items.OfType<GatewayChoice>().Any(x => !string.IsNullOrWhiteSpace(x.Id) && x.Ready);
+                SetStatus(hasReadyGateway
+                    ? "Your Gateway check is queued. An available worker will pick it up automatically; this PC sends no SMS."
+                    : "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. This PC sends no SMS.");
             }
             catch (Exception ex) { SetStatus(ex.Message, true); }
         });
