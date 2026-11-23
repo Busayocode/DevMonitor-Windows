@@ -359,10 +359,11 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 360
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-FIX-V360"
+        versionCode = 361
+        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-DIAGNOSTIC-V361"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
+        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"fieldpulse-b3eb3\"")
         buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"fieldpulse-b3eb3.firebasestorage.app\"")
@@ -370,7 +371,7 @@ android {
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/7739370665\"")
         buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/9511512135\"")
-        buildConfigField("Boolean", "MONETIZED_BUILD", "true")
+        buildConfigField("Boolean", "MONETIZED_BUILD", "false")
         buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"fieldpulse_remove_ads_monthly\"")
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
