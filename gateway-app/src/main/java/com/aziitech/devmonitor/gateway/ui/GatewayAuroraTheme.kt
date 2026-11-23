@@ -1,5 +1,6 @@
 package com.aziitech.devmonitor.gateway.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -40,7 +41,7 @@ private val GatewayDarkScheme = darkColorScheme(
 
 @Composable
 fun GatewayAuroraTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
