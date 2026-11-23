@@ -145,7 +145,7 @@ val generateGatewayEditionSources by tasks.registering {
         )
 
         main = main.replace(
-            """        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") == "true") }""",
+            """        var hybridMode by remember { mutableStateOf(store.getSetting("gateway_hybrid_enabled") != "false") }""",
             """        var hybridMode by remember { mutableStateOf(true) }"""
         )
         main = main.replace(
