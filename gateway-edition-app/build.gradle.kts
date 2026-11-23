@@ -164,6 +164,13 @@ val generateGatewayEditionSources by tasks.registering {
                         )"""
         )
         main = main.replace(
+            """                            selectedGatewayIds = null
+                        )""",
+            """                            selectedGatewayIds = null,
+                            remoteOnly = BuildConfig.GATEWAY_EDITION
+                        )"""
+        )
+        main = main.replace(
             """                            selectedGatewayIds = hybridSelectedGatewayIds.toSet()
                         )""",
             """                            selectedGatewayIds = if (hybridSelectedGatewayIds.isEmpty()) null else hybridSelectedGatewayIds.toSet(),
