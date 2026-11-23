@@ -301,7 +301,7 @@ fun GatewayHomeScreen(
                             0 -> GatewayOverviewContent(
                                 signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
-                                onVerifyToken, onTestController, onRegisterGateway, workerState, onStartWorker, onStopWorker, { selectedTab = 2 }
+                                onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onStartWorker, onStopWorker, { selectedTab = 2 }
                             )
                             1 -> GatewayQueueContent(queueSnapshot, queueLoading, onRefreshQueue)
                             2 -> GatewayPhoneContent(workerState, workerMessage, gatewayId, controllerUrl, batteryOptimizationIgnored, smsPermissionsGranted, phoneStatePermissionGranted, activeSimCount, readySimCount, availableGatewaySims, selectedSimSubscriptionId, onSelectGatewaySim, onAutoSelectGlo, onRequestSmsReadiness, onOpenBatterySettings, onStartWorker, onStopWorker, onCancelActiveJob, outboundSmsEnabled, onOutboundSmsEnabledChange)
@@ -347,6 +347,7 @@ private fun GatewayOverviewContent(
     onTestController: () -> Unit,
     onRegisterGateway: () -> Unit,
     workerState: String,
+    workerMessage: String,
     onStartWorker: () -> Unit,
     onStopWorker: () -> Unit,
     onOpenSetup: () -> Unit
@@ -379,6 +380,7 @@ private fun GatewayOverviewContent(
             ) {
                 Text(
                     if (gatewayId == null) "Register community Gateway"
+                    else if (workerState == "DEGRADED") "Reconnecting to controller…"
                     else if (workerActive) "Gateway service active"
                     else "Start Gateway"
                 )
@@ -398,6 +400,10 @@ private fun GatewayOverviewContent(
             Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             AuroraStatusPill(if (gatewayId != null) "GATEWAY REGISTERED" else "ENROLLMENT REQUIRED", if (gatewayId != null) AuroraEmerald else AuroraCyan)
             Text("Gateway ID: ${gatewayId ?: "Not assigned"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Service state: $workerState", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (workerState == "DEGRADED") {
+                Text(workerMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
