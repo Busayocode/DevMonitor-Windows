@@ -358,8 +358,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gatewayedition"
         minSdk = 26
         targetSdk = 36
-        versionCode = 355
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-GUARD-V355"
+        versionCode = 359
+        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-SMOKE-V359"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
@@ -427,5 +427,5 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.xiaomi.billingclient:billing:1.1.9")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-tooling")\n    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")\n    androidTestImplementation("androidx.test:core:1.6.1")
 }
