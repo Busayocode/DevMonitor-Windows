@@ -1,6 +1,7 @@
 package com.aziitech.devmonitor.gateway
 
 import android.os.Bundle
+import android.view.View
 import android.os.Build
 import android.content.Intent
 import android.content.BroadcastReceiver
@@ -13,9 +14,12 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.lifecycleScope
 import com.aziitech.devmonitor.gateway.auth.FirebaseAuthIdTokenProvider
 import com.aziitech.devmonitor.gateway.auth.FirebaseBearerRequestSigner
@@ -150,7 +154,14 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            GatewayAuroraTheme(darkTheme = true) {
+            val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+            GatewayAuroraTheme(darkTheme = darkTheme) {
+                SideEffect {
+                    window.statusBarColor = MaterialTheme.colorScheme.background.toArgb()
+                    window.navigationBarColor = MaterialTheme.colorScheme.surface.toArgb()
+                    window.decorView.systemUiVisibility = if (darkTheme) 0 else
+                        (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+                }
                 GatewayHomeScreen(
                     signedIn = signedIn,
                     status = status,
