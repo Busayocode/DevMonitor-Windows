@@ -521,10 +521,17 @@ class GatewayForegroundService : Service() {
     }
 
     private fun updateNotification(message: String) {
-        val paused = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-            .getString(KEY_WORKER_STATE, STATE_STOPPED) == STATE_PAUSED
+        val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        val state = prefs.getString(KEY_WORKER_STATE, STATE_STOPPED) ?: STATE_STOPPED
+        prefs.edit().putString(KEY_WORKER_MESSAGE, message).apply()
+        val paused = state == STATE_PAUSED
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(message, paused))
+        sendBroadcast(
+            Intent(ACTION_STATE_CHANGED).setPackage(packageName)
+                .putExtra(EXTRA_STATE, state)
+                .putExtra(EXTRA_STATUS, message)
+        )
     }
 
     private fun buildNotification(message: String, paused: Boolean): Notification {
