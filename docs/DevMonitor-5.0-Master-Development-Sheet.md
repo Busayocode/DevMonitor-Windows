@@ -287,3 +287,52 @@ These are approved requirements, not completed implementation. Do not mark compl
 - **Full DevMonitor Android/Windows:** production Full remains untouched. Its local-only SMS behaviour is preserved. Gateway-connected Full/Hybrid integration, worker registration and combined operation UI remain outstanding.
 - **Live SMS:** Android Gateway worker SMS transmission/receiving is still disabled pending controlled physical-device tests of 3030 reply timing and ambiguity handling.
 - **Release boundary:** no Worker deployment, D1 migration, production app modification, SMS transmission, paid infrastructure or release promotion has occurred.
+
+
+## 15. Full-app Hybrid activation and Gateway diagnostic update — 24 November 2026
+
+### Agreed Full-app Hybrid user flow
+
+**User-approved requirement — Hybrid Mode only:**
+
+1. The user presses **Enable Hybrid Mode** in DevMonitor Full.
+2. Hybrid Mode becomes enabled without requiring the user to manually enter a tenant/workspace ID or preconfigure device grants.
+3. The app attempts to reuse or automatically provision the appropriate workspace and device grants.
+4. The user returns to the main screen and presses **Start Sending SMS**. That is the complete normal activation flow.
+5. If workspace/grant preparation cannot complete before any remote dispatch begins, the default split-Hybrid mode may continue with eligible local-SIM work while remote setup is retried. Once remote dispatch may have started, do not fall back locally in a way that could duplicate requests.
+6. Full Gateway handover remains remote-only; it must never silently fall back to this phone's local SIM.
+
+All other controls, modes and established Full-app workflows remain unchanged. This requirement does not authorize redesigning other settings or SMS flows.
+
+### Source changes on the isolated working branch
+
+Branch: `fix/gateway-hybrid-one-step-v354`  
+Preserved base: `devmonitor-four-app-v354-preserved-work` (unchanged).
+
+- [x] Hybrid enable no longer blocks on a manually supplied tenant ID or pre-entered device grants; it still requires a valid HTTPS controller URL and an available/non-busy state.
+- [x] Added automatic workspace reuse/provisioning and device-grant preparation during activation.
+- [x] Start Sending SMS retries workspace/grant preparation when required.
+- [x] Added a dispatch-start safety boundary: local fallback is permitted only before remote dispatch may have started, preventing duplicate local sends after an uncertain remote request.
+- [x] Full Gateway handover retains strict remote-only behavior.
+- [x] Updated Hybrid instructions to explain the Enable Hybrid Mode → main screen → Start Sending SMS flow.
+- [x] Gateway worker status updates are persisted and broadcast to the UI; the generic “No operator action has been requested” placeholder was replaced with a neutral waiting-for-status message so a stale placeholder is not presented as a live diagnosis.
+
+### Build #315 — 24 November 2026
+
+Working-branch validation: [GitHub Actions run #315](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45448616630).
+
+- [x] Android unit tests passed.
+- [x] Signed APK builds completed.
+- [x] APK signature verification passed.
+- [x] Cloudflare controller type-check and checks passed.
+- [x] Full DevMonitor, Gateway Edition and standalone Gateway Worker APKs were published in the build release.
+- [ ] Gateway Edition startup smoke test did not complete: the GitHub emulator failed to reach Android's `sys.boot_completed` state before timeout. This is an emulator boot/infrastructure failure, not evidence of an application crash; it also means startup has not been verified by that test.
+- [ ] Real-device Hybrid activation, workspace provisioning, worker discovery, dispatch and 3030 send/reply acceptance remain outstanding.
+
+### Current release and safety boundary
+
+- Changes and Build #315 are on `fix/gateway-hybrid-one-step-v354` only.
+- `devmonitor-four-app-v354-preserved-work` and the protected baseline remain unchanged.
+- No merge to the preserved branch or `main` was performed.
+- No Cloudflare Worker deployment, D1 migration, production endpoint switch, or live SMS operation was performed.
+- Build artifacts and CI success are not equivalent to physical-device acceptance or production release approval.
