@@ -2472,10 +2472,18 @@ class MainActivity : ComponentActivity() {
                 var remoteApi: GatewayHybridApiClient? = null
                 if (hybridMode) {
                     try {
-                        if (hybridControllerUrl.isBlank() || hybridTenantId.isBlank()) {
-                            throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
-                        }
                         remoteApi = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                        val workspace = ensureHybridWorkspaceAndGrants(
+                            api = remoteApi!!,
+                            preferredTenantId = hybridTenantId,
+                            tenantName = hybridTenantName,
+                            deviceIds = requestedCodes.map(::canonicalDeviceCode).filter(String::isNotBlank).distinct()
+                        )
+                        hybridTenantId = workspace.first
+                        hybridTenantName = workspace.second
+                        store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                        store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                        hybridDevicesGranted = requestedCodes.isNotEmpty()
                         val split = HybridRemoteDispatcher(remoteApi!!).dispatch(
                             tenantId = hybridTenantId,
                             deviceIds = requestedCodes,
@@ -2501,12 +2509,21 @@ class MainActivity : ComponentActivity() {
                                 "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
                     } catch (failure: Exception) {
-                        running = false
-                        activeRunCodes.clear()
-                        OperationForegroundService.stop(this@MainActivity)
-                        message = failure.message?.takeIf { it.startsWith("No Gateway") }
-                            ?: "Hybrid could not start; no local SMS was sent. " + (failure.message ?: "Check the controller, workspace and device grants.")
-                        return@launch
+                        if (!hybridFullHandover) {
+                            // Hybrid mode keeps the existing local-SIM path available if
+                            // remote workspace setup or Gateway discovery is unavailable.
+                            localRequestedCodes = requestedCodes
+                            hybridRemoteSummary = "Gateway setup is unavailable. Continuing this run on this phone: " +
+                                (failure.message ?: "controller unavailable")
+                            message = hybridRemoteSummary
+                        } else {
+                            running = false
+                            activeRunCodes.clear()
+                            OperationForegroundService.stop(this@MainActivity)
+                            message = "Full Gateway handover could not start; no local SMS was sent. " +
+                                (failure.message ?: "Check the Gateway connection and account access.")
+                            return@launch
+                        }
                     }
                 }
 
@@ -8621,17 +8638,41 @@ class MainActivity : ComponentActivity() {
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            hybridMode = true
-                            store.setSetting("gateway_hybrid_enabled", "true")
-                            store.setSetting("gateway_hybrid_full_handover", hybridFullHandover.toString())
-                            store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                            store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
-                            showHybridSetup = false
-                            message = if (hybridFullHandover) "Hybrid Mode enabled with full Gateway handover. All SMS Checker jobs will be queued or sent by Gateway workers; this phone will not use its local SIM for those jobs." else "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
+                            scope.launch {
+                                hybridSetupBusy = true
+                                hybridMode = true
+                                store.setSetting("gateway_hybrid_enabled", "true")
+                                store.setSetting("gateway_hybrid_full_handover", hybridFullHandover.toString())
+                                store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
+                                try {
+                                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                                    val workspace = ensureHybridWorkspaceAndGrants(
+                                        api = api,
+                                        preferredTenantId = hybridTenantId,
+                                        tenantName = hybridTenantName,
+                                        deviceIds = codes.map(::canonicalDeviceCode).filter(String::isNotBlank).distinct()
+                                    )
+                                    hybridTenantId = workspace.first
+                                    hybridTenantName = workspace.second
+                                    hybridDevicesGranted = codes.isNotEmpty()
+                                    store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                    store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                                    message = if (hybridFullHandover) {
+                                        "Hybrid Mode enabled. Press Start Sending SMS; Gateway-only handover is selected."
+                                    } else {
+                                        "Hybrid Mode enabled. Press Start Sending SMS; this phone and available Gateway workers will share the work."
+                                    }
+                                } catch (failure: Exception) {
+                                    message = "Hybrid Mode is enabled. Gateway setup will retry automatically when you start SMS. " +
+                                        (failure.message ?: "Gateway controller is currently unavailable.")
+                                } finally {
+                                    showHybridSetup = false
+                                    hybridSetupBusy = false
+                                }
+                            }
                         },
-                        enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true) &&
-                            hybridTenantId.isNotBlank() && hybridDevicesGranted
+                        enabled = !hybridSetupBusy && hybridControllerUrl.startsWith("https://", true)
                     ) { Text("Enable Hybrid Mode") }
                 },
                 dismissButton = {
@@ -8941,6 +8982,79 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readCodesFromExcel(uri: Uri): List<String> = XlsxUtil.readCodes(this, uri)
+
+    private suspend fun ensureHybridWorkspaceAndGrants(
+        api: GatewayHybridApiClient,
+        preferredTenantId: String,
+        tenantName: String,
+        deviceIds: List<String>
+    ): Pair<String, String> {
+        data class TenantOption(val id: String, val name: String, val role: String)
+
+        val tenants = api.listTenants().optJSONArray("tenants")
+        val options = buildList {
+            for (index in 0 until (tenants?.length() ?: 0)) {
+                val row = tenants?.optJSONObject(index) ?: continue
+                val id = row.optString("tenant_id").takeIf(String::isNotBlank) ?: continue
+                add(TenantOption(
+                    id = id,
+                    name = row.optString("display_name").ifBlank { "DevMonitor workspace" },
+                    role = row.optString("role").uppercase()
+                ))
+            }
+        }
+        val canonicalIds = deviceIds.map(::canonicalDeviceCode)
+            .filter(String::isNotBlank).distinct()
+        val adminRoles = setOf("OWNER", "ADMIN")
+        var selected = options.firstOrNull { it.id == preferredTenantId }
+            ?: options.firstOrNull { it.role in adminRoles }
+
+        // A previously selected member workspace can be reused when it already
+        // contains every requested device grant. Otherwise choose an admin
+        // workspace or create a private workspace owned by this account.
+        if (selected != null && canonicalIds.isNotEmpty()) {
+            val grantedRows = api.listAuthorizedDevices(selected.id).optJSONArray("devices")
+            val granted = buildSet {
+                for (index in 0 until (grantedRows?.length() ?: 0)) {
+                    grantedRows?.optJSONObject(index)?.optString("canonical_device_id")
+                        ?.takeIf(String::isNotBlank)?.let(::add)
+                }
+            }
+            val missing = canonicalIds.filterNot(granted::contains)
+            if (missing.isNotEmpty() && selected.role !in adminRoles) selected = null
+            else if (missing.isNotEmpty()) api.grantDevices(selected.id, missing)
+        }
+
+        if (selected == null) {
+            selected = options.firstOrNull { it.role in adminRoles }
+            if (selected == null) {
+                val created = api.createTenant(tenantName.trim().ifBlank { "DevMonitor Hybrid" })
+                selected = TenantOption(
+                    id = created.getString("tenant_id"),
+                    name = created.optString("display_name").ifBlank { tenantName.trim().ifBlank { "DevMonitor Hybrid" } },
+                    role = "OWNER"
+                )
+            }
+        }
+
+        if (canonicalIds.isNotEmpty()) {
+            val grantedRows = api.listAuthorizedDevices(selected.id).optJSONArray("devices")
+            val granted = buildSet {
+                for (index in 0 until (grantedRows?.length() ?: 0)) {
+                    grantedRows?.optJSONObject(index)?.optString("canonical_device_id")
+                        ?.takeIf(String::isNotBlank)?.let(::add)
+                }
+            }
+            val missing = canonicalIds.filterNot(granted::contains)
+            if (missing.isNotEmpty()) {
+                check(selected.role in adminRoles) {
+                    "The selected workspace cannot authorize new device IDs. Select an owner workspace or use a private workspace."
+                }
+                api.grantDevices(selected.id, missing)
+            }
+        }
+        return selected.id to selected.name
+    }
 
     private fun createGatewayHybridApiClient(baseUrl: String): GatewayHybridApiClient =
         GatewayHybridApiClient(
