@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)
 
@@ -62,7 +63,16 @@ data class GatewayClaimResult(
 class GatewayWorkerControllerClient(
     baseUrl: String,
     private val gatewayTokenProvider: suspend () -> String,
-    private val http: OkHttpClient = OkHttpClient()
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        // Mobile networks can take longer to establish TLS routes to Cloudflare
+        // after radio handover. Retry transient connection failures without
+        // changing request bodies or weakening controller authentication.
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
 ) {
     private val root = requireNotNull(baseUrl.trim().toHttpUrlOrNull()) {
         "Enter a valid controller URL"
