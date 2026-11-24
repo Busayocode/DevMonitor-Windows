@@ -122,14 +122,3 @@ jobs:
         if: always() && hashFiles('controller/cloudflare/worker/d1-usage-report.md') != ''
         run: cat d1-usage-report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload raw metrics and readable report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: devmonitor-d1-usage-report-${{ github.run_number }}
-          path: |
-            controller/cloudflare/worker/d1-insights-24h.json
-            controller/cloudflare/worker/d1-insights-7d.json
-            controller/cloudflare/worker/d1-usage-report.md
-          if-no-files-found: warn
-          retention-days: 30
