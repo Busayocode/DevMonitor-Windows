@@ -200,6 +200,10 @@ async function claim(db:D1Database,gid:string){
  if(owner)await run(db,"INSERT INTO dm_requester_dispatch_state(tenant_id,requested_by_user_id,last_served_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id,requested_by_user_id) DO UPDATE SET last_served_at=excluded.last_served_at,updated_at=excluded.updated_at",owner.tenant_id,owner.requested_by_user_id,n,n);
  return {...a,lease_token:secret};
 }
+async function pruneExpiredHistory(db:D1Database){
+ await run(db,"DELETE FROM dm_daily_sms_results WHERE business_date<date('now','-62 days')");
+ await run(db,"DELETE FROM dm_tenant_queue_snapshots WHERE captured_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')");
+}
 async function recover(db:D1Database){
  const revoked=await all(db,"SELECT id,batch_id FROM dm_check_jobs WHERE state IN ('QUEUED','RETRY_PENDING') AND NOT EXISTS(SELECT 1 FROM dm_tenant_device_access da WHERE da.tenant_id=dm_check_jobs.tenant_id AND da.canonical_device_id=dm_check_jobs.canonical_device_id AND da.access_state='ACTIVE') LIMIT 10");
  for(const j of revoked){await run(db,"UPDATE dm_check_jobs SET state='FAILED',active_attempt_id=NULL,updated_at=? WHERE id=? AND state IN ('QUEUED','RETRY_PENDING')",now(),j.id);await refreshBatch(db,j.batch_id)}
@@ -213,8 +217,6 @@ async function recover(db:D1Database){
  }
  await rebalance(db);
  await advanceRequesterTurn(db);
- await run(db,"DELETE FROM dm_daily_sms_results WHERE date(business_date)<date('now','-62 days')");
- await run(db,"DELETE FROM dm_tenant_queue_snapshots WHERE captured_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')");
  const minute=n.slice(0,16)+":00.000Z";
  await run(db,"INSERT INTO dm_tenant_queue_snapshots(tenant_id,captured_at,snapshot_minute,pending_devices,waiting_devices,active_devices,waiting_requests,active_requests,ready_gateways,busy_gateways) SELECT t.id,?,?,(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING')),(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(DISTINCT b.id) FROM dm_check_batches b JOIN dm_check_jobs j ON j.batch_id=b.id WHERE b.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING')),(SELECT count(DISTINCT b.id) FROM dm_check_batches b JOIN dm_check_jobs j ON j.batch_id=b.id WHERE b.tenant_id=t.id AND j.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(*) FROM dm_gateways g WHERE g.health_state='READY' AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds')),(SELECT count(*) FROM dm_gateways g WHERE g.health_state='READY' AND EXISTS(SELECT 1 FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))) FROM dm_tenants t WHERE 1 ON CONFLICT(tenant_id,snapshot_minute) DO NOTHING",n,minute);
  return {revoked_jobs:revoked.length,stale_gateways:stale.length,expired_attempts:expired.length};
@@ -532,5 +534,9 @@ async function handle(req:Request,env:Env):Promise<Response>{
 }
 export default {
  fetch(req:Request,env:Env){return handle(req,env)},
- async scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){ctx.waitUntil(recover(env.DB).catch(e=>console.error("Scheduled recovery failed",e)))}
+ async scheduled(event:ScheduledController,env:Env,ctx:ExecutionContext){
+  const recovery=recover(env.DB).catch(e=>console.error("Scheduled recovery failed",e));
+  if(event.cron==="17 0 * * *")ctx.waitUntil(Promise.all([recovery,pruneExpiredHistory(env.DB).catch(e=>console.error("Daily history cleanup failed",e))]));
+  else ctx.waitUntil(recovery);
+ }
 };

@@ -219,6 +219,8 @@ CREATE INDEX IF NOT EXISTS idx_attempt_job ON dm_job_attempts(job_id,attempt_num
 CREATE INDEX IF NOT EXISTS idx_daily_result_lookup ON dm_daily_sms_results(tenant_id,canonical_device_id,business_date);
 CREATE INDEX IF NOT EXISTS idx_health_gateway_time ON dm_gateway_health_events(gateway_id,event_at);
 CREATE INDEX IF NOT EXISTS idx_snapshots_tenant_time ON dm_tenant_queue_snapshots(tenant_id,captured_at);
+CREATE INDEX IF NOT EXISTS idx_snapshots_captured_at ON dm_tenant_queue_snapshots(captured_at);
+CREATE INDEX IF NOT EXISTS idx_daily_results_business_date ON dm_daily_sms_results(business_date);
 
 -- Mirror the PostgreSQL active-device-entitlement trigger at the D1 boundary.
 CREATE TRIGGER IF NOT EXISTS dm_check_job_active_device_access_insert
