@@ -113,6 +113,7 @@ class GatewayForegroundService : Service() {
 
             saveState(STATE_RUNNING)
             while (isActive) {
+                var failingStage = "controller heartbeat"
                 try {
                     val client = GatewayWorkerControllerClient(
                         baseUrl = baseUrl,
@@ -129,9 +130,13 @@ class GatewayForegroundService : Service() {
                         telephonyReady = readiness.telephonyReady,
                         networkReady = networkReady
                     )
+                    failingStage = "send-callback reconciliation"
                     val callbackNote = reconcileDurableSendCallback(client)
+                    failingStage = "incoming SMS reply processing"
                     val replyNote = processDurableReplyInbox(client)
+                    failingStage = "queue claim / readiness check"
                     val claimNote = claimControllerWorkIfIdle(client, readiness, networkReady)
+                    failingStage = "status update"
                     saveState(STATE_RUNNING)
                     updateNotification(
                         "Controller heartbeat acknowledged (${heartbeat.healthState}). " +
@@ -143,9 +148,10 @@ class GatewayForegroundService : Service() {
                 } catch (failure: Exception) {
                     saveState(STATE_DEGRADED)
                     val detail = failure.localizedMessage?.take(120).orEmpty()
+                    val diagnostic = "Gateway $failingStage failed"
                     updateNotification(
-                        if (detail.isBlank()) "Controller unavailable; retrying. SMS processing is disabled."
-                        else "Controller unavailable; retrying. $detail"
+                        if (detail.isBlank()) "$diagnostic. Retrying; SMS processing is disabled."
+                        else "$diagnostic: $detail. Retrying; SMS processing is disabled."
                     )
                 }
                 delay(HEARTBEAT_INTERVAL_MS)
