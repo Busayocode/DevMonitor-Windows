@@ -1,0 +1,133 @@
+name: DevMonitor D1 Usage Report
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Daily, shortly after Cloudflare's UTC daily usage reset.
+    - cron: "20 0 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devmonitor-d1-usage-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Collect production D1 query metrics
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: controller/cloudflare/worker
+    steps:
+      - name: Check out the Gateway Worker source
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-four-app-v354-preserved-work
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: controller/cloudflare/worker/package-lock.json
+
+      - name: Install the pinned Wrangler version
+        run: npm ci --no-audit --no-fund
+
+      - name: Collect 24-hour query insights
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=1d --limit=100 --json > d1-insights-24h.json
+
+      - name: Collect 7-day query insights
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=7d --limit=100 --json > d1-insights-7d.json
+
+      - name: Build a readable report
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          def load(path):
+              data = json.loads(Path(path).read_text())
+              if isinstance(data, dict):
+                  data = data.get("data", data.get("results", []))
+              return data if isinstance(data, list) else []
+
+          def fmt(value):
+              try:
+                  return f"{float(value):,.0f}"
+              except (TypeError, ValueError):
+                  return "—"
+
+          def section(title, rows):
+              out = [f"## {title}", "", "| Rank | Total rows read | Avg rows read/run | Runs | Avg duration (ms) | Efficiency | Query |", "|---:|---:|---:|---:|---:|---:|---|"]
+              if not rows:
+                  out += ["| — | — | — | — | — | — | No query insight rows returned |"]
+              for i, row in enumerate(rows, 1):
+                  query = " ".join(str(row.get("query", "")).split()).replace("|", "\\|")
+                  if len(query) > 180:
+                      query = query[:177] + "..."
+                  out.append("| " + " | ".join([
+                      str(i), fmt(row.get("totalRowsRead")), fmt(row.get("avgRowsRead")),
+                      fmt(row.get("numberOfTimesRun")), fmt(row.get("avgDurationMs")),
+                      fmt(row.get("queryEfficiency")), f"`{query}`"
+                  ]) + " |")
+              out.append("")
+              return out
+
+          rows24 = load("d1-insights-24h.json")
+          rows7 = load("d1-insights-7d.json")
+          lines = [
+              "# DevMonitor Gateway D1 Usage Report", "",
+              f"- Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+              "- Database: `devmonitor-gateway`",
+              "- Database ID: `31b4edcc-b2a8-4f62-9d62-5049e48e36ec`",
+              "- Source: Cloudflare D1 query insights (top 100 queries, ranked by total rows read)",
+              "- Windows: rolling 24 hours and rolling 7 days", "",
+              "> Query insights identify expensive SQL statements and their frequency. They are not a substitute for the D1 dashboard's daily aggregate usage graph; totals in this report cover the returned top 100 statements only.", ""
+          ]
+          lines += section("Top queries — last 24 hours", rows24)
+          lines += section("Top queries — last 7 days", rows7)
+          lines += [
+              "## How to interpret", "",
+              "- **Total rows read** estimates the cumulative read work attributed to that SQL statement in the selected window.",
+              "- **Runs** shows how frequently the statement executed.",
+              "- **Average rows read/run** helps distinguish frequent small queries from individually expensive scans.",
+              "- **Query efficiency** is rows returned divided by rows read; a very small value can indicate a scan or missing/ineffective index.",
+              "- Compare the 24-hour and 7-day files to identify sudden spikes versus persistent workload.", "",
+              "## Access requirement", "",
+              "The Cloudflare API token used by this workflow must include **Account Analytics Read**, in addition to the permissions already needed for Wrangler access. If collection fails with an authorization error, add that permission to the existing token; do not put the token value in repository files.", ""
+          ]
+          Path("d1-usage-report.md").write_text("\n".join(lines))
+          print(Path("d1-usage-report.md").read_text())
+          PY
+
+      - name: Publish report in the workflow summary
+        if: always() && hashFiles('controller/cloudflare/worker/d1-usage-report.md') != ''
+        run: cat d1-usage-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload raw metrics and readable report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: devmonitor-d1-usage-report-${{ github.run_number }}
+          path: |
+            controller/cloudflare/worker/d1-insights-24h.json
+            controller/cloudflare/worker/d1-insights-7d.json
+            controller/cloudflare/worker/d1-usage-report.md
+          if-no-files-found: warn
+          retention-days: 30
