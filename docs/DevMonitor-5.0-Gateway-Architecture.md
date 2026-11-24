@@ -560,3 +560,35 @@ If all workers fail similarly, investigate HQ/carrier/parser/shared-service caus
 - No duplicate device assignment within an operation.
 - Cache access is authorization-scoped; shared availability is not public availability.
 - Existing Full direct-SMS workflow and established business rules remain unchanged.
+
+
+## 19. Full-app Hybrid activation and worker status reporting — 24 November 2026
+
+### 19.1 One-step Hybrid activation contract
+
+The Full app's Hybrid Mode has a deliberately simple user flow:
+
+- User selects **Enable Hybrid Mode**; no manual tenant/workspace ID or advance device-grant entry is a prerequisite.
+- The app attempts to reuse or provision the appropriate workspace and prepare grants for the selected device set.
+- User returns to the main screen and selects **Start Sending SMS**.
+- If workspace/grant setup fails before remote dispatch begins, split-Hybrid may continue with local work while remote setup is retried.
+- Once a remote dispatch request may have started, do not initiate local fallback for the same work; preserve operation/attempt identity and resolve the uncertain remote outcome to prevent duplicates.
+- Full Gateway handover is remote-only and must not silently use local SMS as a fallback.
+
+This contract is limited to Hybrid activation. It does not change Full local-only operation, existing controls, other modes, business logic, payment/MOM rules, or the Gateway Edition's remote-only rule.
+
+### 19.2 Worker status must be truthful and current
+
+- Gateway foreground-service status/diagnostic updates are persisted and broadcast to the visible UI.
+- A generic initial waiting message is not a diagnosis and must not be mistaken for an operator-action error.
+- The UI should display the latest actual service/controller state and its associated diagnostic message, rather than retaining stale placeholder text.
+- Queue visibility is not proof that a worker has successfully claimed a job. Queue snapshot, eligibility, claim, lease, dispatch and SMS result are separate states and must be diagnosed separately.
+- A degraded state must be accompanied by the actual reason returned or recorded by the service; do not invent an operator action that was never requested.
+
+### 19.3 Implementation and validation record
+
+On isolated branch `fix/gateway-hybrid-one-step-v354`, the Full-app Hybrid activation path now attempts workspace reuse/provisioning and device grants automatically. Start retries preparation. The split-Hybrid fallback is bounded to the pre-remote-dispatch stage; Full Gateway handover remains remote-only. The Gateway worker now persists and broadcasts service status changes, and the initial generic diagnostic was neutralized.
+
+Build #315 ([GitHub Actions](https://github.com/Busayocode/DevMonitor-Windows/actions/runs/45448616630)) passed Android unit tests, signed APK builds/signature verification and Cloudflare controller checks. Three APKs were published. The Gateway Edition emulator startup smoke test timed out waiting for Android boot completion (`sys.boot_completed`); this is not evidence of an app crash, but it leaves startup unverified. Physical-device tests and a live controller-to-worker-to-3030 round trip remain pending.
+
+No production deployment, D1 migration, merge to the preserved branch or merge to `main` occurred. CI/build evidence must not be described as runtime acceptance.
