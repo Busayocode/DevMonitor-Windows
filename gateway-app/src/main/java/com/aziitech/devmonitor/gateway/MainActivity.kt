@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var signedIn by mutableStateOf(false)
     private var workerState by mutableStateOf("STOPPED")
-    private var workerMessage by mutableStateOf("No operator action has been requested.")
+    private var workerMessage by mutableStateOf("Waiting for the first controller status update.")
     private var batteryOptimizationIgnored by mutableStateOf(false)
     private var smsPermissionsGranted by mutableStateOf(false)
     private var phoneStatePermissionGranted by mutableStateOf(false)
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             gatewayPrefs.edit().putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true).apply()
         }
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
-            .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "No operator action has been requested.")
+            .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "Waiting for the first controller status update.")
             .orEmpty()
         lifecycleScope.launch {
             try {
