@@ -192,3 +192,35 @@ The 120-second response window and 120-second quiet interval are separate interv
 - Tenant/device authorization is checked on every job and cache read/write.
 - Existing Full local-only SMS behaviour, payment/MOM calculations, Google Drive integration and established business rules remain unchanged.
 - This approval changes the specification only. Implementation, schema migrations, deployment, production SMS activity and release promotion require their own controlled steps and evidence.
+
+
+## 11. Full-app Hybrid one-step activation and validation record — 24 November 2026
+
+### Approved user interaction
+
+For DevMonitor Full Hybrid Mode only:
+
+1. Press **Enable Hybrid Mode**.
+2. Return to the main screen.
+3. Press **Start Sending SMS**.
+
+The app, not the user, should attempt workspace reuse/provisioning and device-grant preparation. A manually entered tenant/workspace ID or preconfigured device grants are not prerequisites to enabling Hybrid Mode. Other controls and modes remain as they are.
+
+### Dispatch safety
+
+- Split-Hybrid may use the local route if workspace/grant preparation fails before remote dispatch has started; remote setup can be retried.
+- Once remote dispatch may have started, do not fall back locally for the same work because the remote outcome may be uncertain and duplicate SMS requests must be prevented.
+- Full Gateway handover is remote-only and never silently falls back to local SIM sending.
+- These rules apply to Hybrid/Gateway routing only and do not authorize changes to Full local-only behavior or unrelated business features.
+
+### Gateway worker diagnostics
+
+Worker service status changes are now persisted and broadcast to the UI. The generic initial “No operator action has been requested” message was replaced with a neutral waiting-for-status message. The intended diagnostic contract is to display actual service/controller status, not stale placeholder text. Queue entries alone do not establish that a worker successfully claimed or dispatched a job.
+
+### Build #315 evidence and limits
+
+On `fix/gateway-hybrid-one-step-v354`, Build #315 passed Android unit tests, signed APK builds, APK signature verification and Cloudflare controller checks. Full DevMonitor, Gateway Edition and standalone Gateway Worker APKs were published.
+
+The Gateway Edition startup smoke test timed out because the GitHub emulator did not reach `sys.boot_completed`. This is an emulator boot failure, not proof of an app crash; startup remains unverified by that test. Physical-device Hybrid activation, live workspace/grant provisioning, worker dispatch and a controlled 3030 send/reply round trip remain outstanding.
+
+No production Worker deployment, D1 migration, merge to the preserved v354 branch or merge to `main` was performed. Build/CI validation is not physical-device acceptance.
