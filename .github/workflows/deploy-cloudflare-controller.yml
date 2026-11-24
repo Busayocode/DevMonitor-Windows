@@ -1,12 +1,13 @@
 name: DevMonitor Cloudflare Controller Deploy
 
 on:
-  workflow_dispatch:
-    inputs:
-      confirm_production_deploy:
-        description: "Type DEPLOY to publish the controller to the live workers.dev endpoint"
-        required: true
-        type: string
+  push:
+    branches:
+      - main
+      - devmonitor-four-app-v354-preserved-work
+    paths:
+      - '.github/workflows/deploy-cloudflare-controller.yml'
+      - 'controller/cloudflare/worker/**'
 
 concurrency:
   group: devmonitor-cloudflare-production
@@ -18,7 +19,7 @@ permissions:
 jobs:
   deploy:
     name: Validate, migrate and deploy Cloudflare controller
-    if: github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' && github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == 'DEPLOY'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work')
     runs-on: ubuntu-latest
     defaults:
       run:
