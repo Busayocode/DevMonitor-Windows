@@ -9025,20 +9025,19 @@ class MainActivity : ComponentActivity() {
             else if (missing.isNotEmpty()) api.grantDevices(selected.id, missing)
         }
 
-        if (selected == null) {
-            selected = options.firstOrNull { it.role in adminRoles }
-            if (selected == null) {
+        val chosen = selected
+            ?: options.firstOrNull { it.role in adminRoles }
+            ?: run {
                 val created = api.createTenant(tenantName.trim().ifBlank { "DevMonitor Hybrid" })
-                selected = TenantOption(
+                TenantOption(
                     id = created.getString("tenant_id"),
                     name = created.optString("display_name").ifBlank { tenantName.trim().ifBlank { "DevMonitor Hybrid" } },
                     role = "OWNER"
                 )
             }
-        }
 
         if (canonicalIds.isNotEmpty()) {
-            val grantedRows = api.listAuthorizedDevices(selected.id).optJSONArray("devices")
+            val grantedRows = api.listAuthorizedDevices(chosen.id).optJSONArray("devices")
             val granted = buildSet {
                 for (index in 0 until (grantedRows?.length() ?: 0)) {
                     grantedRows?.optJSONObject(index)?.optString("canonical_device_id")
@@ -9047,13 +9046,13 @@ class MainActivity : ComponentActivity() {
             }
             val missing = canonicalIds.filterNot(granted::contains)
             if (missing.isNotEmpty()) {
-                check(selected.role in adminRoles) {
+                check(chosen.role in adminRoles) {
                     "The selected workspace cannot authorize new device IDs. Select an owner workspace or use a private workspace."
                 }
-                api.grantDevices(selected.id, missing)
+                api.grantDevices(chosen.id, missing)
             }
         }
-        return selected.id to selected.name
+        return chosen.id to chosen.name
     }
 
     private fun createGatewayHybridApiClient(baseUrl: String): GatewayHybridApiClient =
