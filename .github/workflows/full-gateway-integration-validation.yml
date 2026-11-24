@@ -5,6 +5,7 @@ on:
     branches:
       - devmonitor-5.0-integration-work
       - devmonitor-four-app-v354-preserved-work
+      - fix/gateway-hybrid-one-step-v354
     paths:
       - 'app/**'
       - 'gateway-app/**'
