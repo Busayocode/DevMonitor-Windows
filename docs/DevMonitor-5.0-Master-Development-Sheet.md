@@ -1,6 +1,6 @@
 # DevMonitor 5.0 — Master Development Sheet
 
-**Last updated:** 22 November 2026
+**Last updated:** 24 November 2026
 **Project status:** Active development — foundation and prototypes exist; Gateway 5.0 is not release-ready.  
 **Primary repository:** `Busayocode/DevMonitor-Windows`
 
