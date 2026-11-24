@@ -238,7 +238,10 @@ jobs:
       - name: Launch Gateway Edition on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          # API 35 hosted image intermittently crashes PackageInstaller during split-APK
+          # installation (StorageManager.getVolumes NPE) before instrumentation starts.
+          # API 34 provides the same ActivityScenario launch coverage without that runner bug.
+          api-level: 34
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
