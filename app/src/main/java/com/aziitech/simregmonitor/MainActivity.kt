@@ -2470,6 +2470,7 @@ class MainActivity : ComponentActivity() {
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
                 var remoteApi: GatewayHybridApiClient? = null
+                var remoteDispatchStarted = false
                 if (hybridMode) {
                     try {
                         remoteApi = createGatewayHybridApiClient(hybridControllerUrl.trim())
@@ -2484,6 +2485,7 @@ class MainActivity : ComponentActivity() {
                         store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
                         store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                         hybridDevicesGranted = requestedCodes.isNotEmpty()
+                        remoteDispatchStarted = true
                         val split = HybridRemoteDispatcher(remoteApi!!).dispatch(
                             tenantId = hybridTenantId,
                             deviceIds = requestedCodes,
@@ -2509,9 +2511,9 @@ class MainActivity : ComponentActivity() {
                                 "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
                         }
                     } catch (failure: Exception) {
-                        if (!hybridFullHandover) {
-                            // Hybrid mode keeps the existing local-SIM path available if
-                            // remote workspace setup or Gateway discovery is unavailable.
+                        if (!hybridFullHandover && !remoteDispatchStarted) {
+                            // Workspace setup failed before any remote batch request.
+                            // Local fallback is safe because no Gateway job could have been created.
                             localRequestedCodes = requestedCodes
                             hybridRemoteSummary = "Gateway setup is unavailable. Continuing this run on this phone: " +
                                 (failure.message ?: "controller unavailable")
@@ -2520,7 +2522,7 @@ class MainActivity : ComponentActivity() {
                             running = false
                             activeRunCodes.clear()
                             OperationForegroundService.stop(this@MainActivity)
-                            message = "Full Gateway handover could not start; no local SMS was sent. " +
+                            message = "Hybrid dispatch could not be confirmed; no local SMS was sent to avoid duplicate checks. " +
                                 (failure.message ?: "Check the Gateway connection and account access.")
                             return@launch
                         }
@@ -8362,7 +8364,7 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text("Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch SMS Checker work to Gateway phones.")
+                        Text("Enable Hybrid Mode once, then return to the main screen and press Start Sending SMS. DevMonitor automatically connects or creates your workspace and authorises the current device list. The remaining setup controls are optional.")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("Full handover to Gateway", fontWeight = FontWeight.Bold)
@@ -8371,8 +8373,8 @@ class MainActivity : ComponentActivity() {
                             Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
                         }
                         Text(if (hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
-                        Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
+                        Text("Claim a community Gateway (optional)", fontWeight = FontWeight.Bold)
+                        Text("You do not need to claim a Gateway before starting. Ready Gateway workers are discovered automatically. If you want to claim a particular community Gateway for your account, enter its one-time pairing code here.")
                         Text("Give your jobs priority", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         Text("A claimed Gateway can still help the community while it is available. It may send and receive SMS messages for other users' checks, even when you have not started one yourself. When you start your own SMS check, your jobs get priority on that Gateway; any SMS already in progress is safely resolved first.")
                         TextField(
