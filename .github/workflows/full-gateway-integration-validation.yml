@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: devmonitor-gateway-worker-apk-${{ github.ref }}
+  group: devmonitor-release-validation-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
