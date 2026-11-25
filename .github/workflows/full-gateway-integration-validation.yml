@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - devmonitor-5.0-integration-work
-      - devmonitor-four-app-v354-preserved-work
+      - gateway-worker-v363-sms-safety-recovery
     paths:
       - 'app/**'
       - 'gateway-app/**'
