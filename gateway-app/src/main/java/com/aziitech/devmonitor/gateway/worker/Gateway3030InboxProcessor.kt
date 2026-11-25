@@ -147,7 +147,9 @@ class Gateway3030InboxProcessor(
                 return@forEach
             }
             val result = parsed.value
-            val values = JSONObject().put("status", result.status.name)
+            // Preserve the complete carrier message for the Full DevMonitor parser.
+            // Structured fields remain transport metadata; rawMessage is the authoritative payload.
+            val values = JSONObject().put("status", result.status.name).put("rawMessage", row.body)
             result.todaySimRegCount?.let { values.put("todaySimRegCount", it) }
             result.mtdSimRegCount?.let { values.put("mtdSimRegCount", it) }
             result.active?.let { values.put("active", it) }
