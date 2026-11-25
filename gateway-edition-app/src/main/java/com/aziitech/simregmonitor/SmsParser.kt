@@ -21,14 +21,14 @@ object SmsParser {
         }
         val status = when {
             raw.contains("agent code does not exist", true) -> AttemptStatus.NOT_FOUND
-            raw.contains("Todays SIMReg Count", true) && raw.contains("MTD SIMReg Count", true) -> AttemptStatus.SUCCESS
+            (raw.contains("Todays SIMReg Count", true) || raw.contains("Today's SIMReg Count", true)) && raw.contains("MTD SIMReg Count", true) -> AttemptStatus.SUCCESS
             else -> AttemptStatus.UNRECOGNIZED
         }
         return SimRegResult(
             code = code,
             type = QueryType.from(code),
             receivedAt = receivedAt,
-            today = n("Todays SIMReg Count"),
+            today = n("Todays SIMReg Count", "Today's SIMReg Count"),
             mtd = n("MTD SIMReg Count"),
             active = n("Active"),
             bar48 = n("Bar 48"),
