@@ -1751,12 +1751,16 @@ class MainActivity : ComponentActivity() {
         var lastAttachedUri by remember { mutableStateOf<Uri?>(null) }
         val initialGoogleAccount = GoogleSignIn.getLastSignedInAccount(this)
         val initialFirebaseUser = FirebaseAuth.getInstance().currentUser
+        var firebaseAuthUid by remember { mutableStateOf(initialFirebaseUser?.uid) }
         var googleEmail by remember { mutableStateOf(initialGoogleAccount?.email ?: initialFirebaseUser?.email ?: store.getSetting(SETTING_GOOGLE_EMAIL)) }
         var googleName by remember { mutableStateOf(initialGoogleAccount?.displayName ?: initialFirebaseUser?.displayName ?: store.getSetting(SETTING_GOOGLE_NAME)) }
         var googlePhotoUrl by remember { mutableStateOf(initialGoogleAccount?.photoUrl?.toString() ?: initialFirebaseUser?.photoUrl?.toString() ?: store.getSetting(SETTING_GOOGLE_PHOTO)) }
-        LaunchedEffect(googleEmail, hybridControllerUrl) {
+        // Key role lookup to the actual Firebase session, not the cached Google email.
+        // GoogleSignIn can restore its account before FirebaseAuth restores its user;
+        // in that case googleEmail may not change when Firebase becomes ready.
+        LaunchedEffect(firebaseAuthUid, hybridControllerUrl) {
             adminAuthorized = false
-            if (FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
+            if (!firebaseAuthUid.isNullOrBlank() && FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
                 runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorStatus() }
                     .onSuccess { adminAuthorized = it.optBoolean("is_operator") }
                     .onFailure { adminAuthorized = false }
@@ -3316,6 +3320,7 @@ class MainActivity : ComponentActivity() {
             val firebaseAuth = FirebaseAuth.getInstance()
             val listener = FirebaseAuth.AuthStateListener { auth ->
                 val firebaseUser = auth.currentUser
+                firebaseAuthUid = firebaseUser?.uid
                 if (firebaseUser != null) {
                     googleEmail = firebaseUser.email ?: googleEmail
                     googleName = firebaseUser.displayName ?: googleName
