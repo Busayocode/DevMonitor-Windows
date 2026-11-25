@@ -255,8 +255,10 @@ class GatewayForegroundService : Service() {
                     // limited to 3030 messages received after the exact active attempt began.
                     val awaiting = ledger.loadUnresolvedDispatches()
                         .singleOrNull { it.attempt.state == GatewayAttemptState.AWAITING_REPLY }
-                    val attemptStart = awaiting?.attempt?.sentAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                        ?: awaiting?.attempt?.sendStartedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                    // sendStartedAt is persisted before SmsManager submission; sentAt is
+                    // the later SMS_SENT callback and could otherwise exclude a very fast reply.
+                    val attemptStart = awaiting?.attempt?.sendStartedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                        ?: awaiting?.attempt?.sentAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
                     val recoveredFromSystemInbox = if (attemptStart != null) {
                         GatewaySystemSmsInboxRecovery.importActiveAttemptReplies(applicationContext, inbox, attemptStart)
                     } else 0
