@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS dm_gateways (
   accept_pool_jobs INTEGER NOT NULL DEFAULT 1 CHECK(accept_pool_jobs IN (0,1)),
   app_version TEXT,
   sms_permission_ready INTEGER NOT NULL DEFAULT 0,
+  inbox_read_ready INTEGER NOT NULL DEFAULT 0,
   telephony_ready INTEGER NOT NULL DEFAULT 0,
   network_ready INTEGER NOT NULL DEFAULT 0,
   heartbeat_at TEXT,

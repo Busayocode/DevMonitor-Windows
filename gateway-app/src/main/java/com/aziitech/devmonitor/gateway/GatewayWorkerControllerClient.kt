@@ -143,6 +143,7 @@ class GatewayWorkerControllerClient(
         smsPermissionReady: Boolean,
         telephonyReady: Boolean,
         networkReady: Boolean,
+        inboxReadReady: Boolean = false,
         lastSuccessful3030At: String? = null
     ): GatewayHeartbeatState {
         require(appVersion.isNotBlank() && appVersion.length <= 40)
@@ -151,6 +152,7 @@ class GatewayWorkerControllerClient(
             .put("sms_permission_ready", smsPermissionReady)
             .put("telephony_ready", telephonyReady)
             .put("network_ready", networkReady)
+            .put("inbox_read_ready", inboxReadReady)
         if (!lastSuccessful3030At.isNullOrBlank()) body.put("last_successful_3030_at", lastSuccessful3030At)
         val response = post("v1/gateway/heartbeat", body)
         return GatewayHeartbeatState(

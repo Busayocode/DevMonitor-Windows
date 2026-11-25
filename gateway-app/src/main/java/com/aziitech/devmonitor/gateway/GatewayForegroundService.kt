@@ -144,7 +144,8 @@ class GatewayForegroundService : Service() {
                         appVersion = BuildConfig.VERSION_NAME,
                         smsPermissionReady = readiness.smsPermissionReady,
                         telephonyReady = readiness.telephonyReady,
-                        networkReady = networkReady
+                        networkReady = networkReady,
+                        inboxReadReady = readiness.inboxReadReady
                     )
                     failingStage = "send-callback reconciliation"
                     val callbackNote = reconcileDurableSendCallback(client)

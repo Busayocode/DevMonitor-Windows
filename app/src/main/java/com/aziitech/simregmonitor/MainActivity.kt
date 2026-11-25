@@ -671,6 +671,10 @@ class MainActivity : ComponentActivity() {
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by remember { mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null }) }
+        // Preserve cancellation intent while the backend is still creating a batch.
+        var activeHybridCancellation by remember {
+            mutableStateOf<Pair<java.util.concurrent.atomic.AtomicBoolean, java.util.concurrent.atomic.AtomicBoolean>?>(null)
+        }
         var hybridRemoteSummary by remember { mutableStateOf("") }
         var hybridRemoteCompleted by remember { mutableIntStateOf(0) }
         var hybridRemoteTotal by remember { mutableIntStateOf(0) }
@@ -2465,6 +2469,11 @@ class MainActivity : ComponentActivity() {
                 "Starting monitoring pass — existing results will be refreshed"
             }
             feedback.monitoringStarted()
+            val hybridCancellation = Pair(
+                java.util.concurrent.atomic.AtomicBoolean(false),
+                java.util.concurrent.atomic.AtomicBoolean(false)
+            )
+            activeHybridCancellation = hybridCancellation
 
             runJob = scope.launch {
                 var localRequestedCodes = requestedCodes
@@ -2476,31 +2485,51 @@ class MainActivity : ComponentActivity() {
                             throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
                         }
                         remoteApi = createGatewayHybridApiClient(hybridControllerUrl.trim())
-                        val split = HybridRemoteDispatcher(remoteApi!!).dispatch(
-                            tenantId = hybridTenantId,
-                            deviceIds = requestedCodes,
-                            queryProfile = { deviceId ->
-                                if (QueryType.from(deviceId) == QueryType.PARTNER) "PARTNER" else "STANDARD"
-                            },
-                            appVersion = BuildConfig.VERSION_NAME,
-                            selectedGatewayIds = null,
-                            remoteOnly = hybridFullHandover
-                        )
-                        localRequestedCodes = split.localDeviceIds
-                        remoteBatch = split.remoteBatch
-                        hybridRemoteTotal = split.remoteDeviceIds.size
-                        hybridRemoteCompleted = 0
-                        hybridActiveBatchId = remoteBatch?.batchId
-                        store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
-                        hybridRemoteSummary = when {
-                            remoteBatch != null && split.gatewayUnavailableReason != null ->
-                                "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
-                            remoteBatch == null ->
-                                "No Gateway is available right now. This check will continue on this phone using its SIM."
-                            else ->
-                                "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${split.remoteDeviceIds.size}"
+                        // Finish the create request so cancellation can address the batch by its server ID.
+                        val split = withContext(kotlinx.coroutines.NonCancellable) {
+                            val created = HybridRemoteDispatcher(remoteApi!!).dispatch(
+                                tenantId = hybridTenantId,
+                                deviceIds = requestedCodes,
+                                queryProfile = { deviceId ->
+                                    if (QueryType.from(deviceId) == QueryType.PARTNER) "PARTNER" else "STANDARD"
+                                },
+                                appVersion = BuildConfig.VERSION_NAME,
+                                selectedGatewayIds = null,
+                                remoteOnly = hybridFullHandover
+                            )
+                            localRequestedCodes = created.localDeviceIds
+                            remoteBatch = created.remoteBatch
+                            hybridRemoteTotal = created.remoteDeviceIds.size
+                            hybridRemoteCompleted = 0
+                            hybridActiveBatchId = remoteBatch?.batchId
+                            store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
+                            hybridRemoteSummary = when {
+                                remoteBatch != null && created.gatewayUnavailableReason != null ->
+                                    "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
+                                remoteBatch == null ->
+                                    "No Gateway is available right now. This check will continue on this phone using its SIM."
+                                else ->
+                                    "One operation ${remoteBatch!!.batchId.take(8)} • Local ${localRequestedCodes.size} • Gateway ${created.remoteDeviceIds.size}"
+                            }
+                            if (hybridCancellation.first.get() && remoteBatch != null && hybridCancellation.second.compareAndSet(false, true)) {
+                                val batchId = remoteBatch!!.batchId
+                                val cancelled = remoteApi!!.cancelCheckBatch(batchId, hybridTenantId, "Operator cancelled during Hybrid batch creation")
+                                val snapshot = runCatching { remoteApi!!.getCheckBatch(batchId, hybridTenantId) }.getOrNull()
+                                val backendState = snapshot?.optString("status")?.takeIf(String::isNotBlank) ?: cancelled.optString("status")
+                                hybridRemoteSummary = "Gateway cancellation acknowledged • Backend $backendState • ${cancelled.optInt("in_flight_devices")} attempt(s) remain protected."
+                            }
+                            created
+                        }
+                        if (hybridCancellation.first.get()) {
+                            if (activeHybridCancellation === hybridCancellation) activeHybridCancellation = null
+                            running = false
+                            activeRunCodes.clear()
+                            OperationForegroundService.stop(this@MainActivity)
+                            message = "Stopped — cancellation was sent after backend batch creation was acknowledged. Already-submitted SMS remains protected."
+                            return@launch
                         }
                     } catch (failure: Exception) {
+                        if (activeHybridCancellation === hybridCancellation) activeHybridCancellation = null
                         running = false
                         activeRunCodes.clear()
                         OperationForegroundService.stop(this@MainActivity)
@@ -2835,6 +2864,7 @@ class MainActivity : ComponentActivity() {
                 activeRunCodes.clear()
                 recheckPriorityCodes.clear()
                 running = false
+                if (activeHybridCancellation === hybridCancellation) activeHybridCancellation = null
                 if (userScopedNoticePending) userScopedNoticeBusy = false
                 waitingCode = null
                 repeatCount = 1
@@ -3030,21 +3060,28 @@ class MainActivity : ComponentActivity() {
         }
 
         fun stopRun() {
+            val cancellationIntent = activeHybridCancellation
+            cancellationIntent?.first?.set(true)
             val batchToCancel = hybridActiveBatchId
-            if (!batchToCancel.isNullOrBlank() && hybridMode && hybridTenantId.isNotBlank()) {
+            if (!batchToCancel.isNullOrBlank() && hybridMode && hybridTenantId.isNotBlank() &&
+                (cancellationIntent == null || cancellationIntent.second.compareAndSet(false, true))
+            ) {
                 val controllerUrl = hybridControllerUrl
                 val tenantId = hybridTenantId
                 scope.launch {
                     try {
                         val api = createGatewayHybridApiClient(controllerUrl)
                         val cancellation = api.cancelCheckBatch(batchToCancel, tenantId, "Operator cancelled the combined Hybrid operation")
+                        val snapshot = runCatching { api.getCheckBatch(batchToCancel, tenantId) }.getOrNull()
+                        val backendState = snapshot?.optString("status")?.takeIf(String::isNotBlank)
+                            ?: cancellation.optString("status").takeIf(String::isNotBlank) ?: "pending reconciliation"
                         val inFlight = cancellation.optInt("in_flight_devices")
                         val cooldownSeconds = cancellation.optInt("cooldown_seconds")
                         val cooldownLabel = if (cooldownSeconds > 0) " Cooldown · %d:%02d remaining.".format(cooldownSeconds / 60, cooldownSeconds % 60) else ""
                         val uncertain = cancellation.optInt("uncertain_attempts")
                         val uncertainLabel = if (uncertain > 0) " $uncertain uncertain attempt(s) remain protected; their Gateway is quarantined." else ""
-                        hybridRemoteSummary = "Gateway cancellation requested.$cooldownLabel Unstarted work was stopped; $inFlight attempt(s) remain in flight.$uncertainLabel"
-                        if (inFlight == 0) {
+                        hybridRemoteSummary = "Gateway cancellation acknowledged • Backend $backendState.$cooldownLabel Unstarted work was stopped; $inFlight attempt(s) remain protected.$uncertainLabel"
+                        if (inFlight == 0 && backendState in setOf("CANCELLED", "COMPLETED", "PARTIAL", "FAILED")) {
                             hybridActiveBatchId = null
                             store.setSetting("gateway_hybrid_active_batch_id", "")
                         }
@@ -3053,6 +3090,8 @@ class MainActivity : ComponentActivity() {
                         message = hybridRemoteSummary
                     }
                 }
+            } else if (batchToCancel.isNullOrBlank() && cancellationIntent != null) {
+                hybridRemoteSummary = "Cancellation recorded locally. Waiting for the backend batch ID so the remote queue can be cancelled before any new Gateway SMS starts."
             }
             if (running) {
                 val cancelledAt = System.currentTimeMillis()
