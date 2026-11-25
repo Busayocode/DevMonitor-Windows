@@ -1,0 +1,50 @@
+name: Package Separate App Source ZIPs
+
+on:
+  push:
+    branches:
+      - fix/gateway-hybrid-one-step-v354
+    paths:
+      - ".github/workflows/package-separate-app-source-zips.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/gateway-hybrid-one-step-v354
+      - name: Create independent app source archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          package_app() {
+            local name="$1"
+            shift
+            local stage="out/stage-$name"
+            mkdir -p "$stage"
+            for f in settings.gradle.kts build.gradle.kts gradle.properties gradlew gradlew.bat; do
+              if [ -f "$f" ]; then cp "$f" "$stage/"; fi
+            done
+            if [ -d gradle ]; then cp -R gradle "$stage/"; fi
+            for path in "$@"; do
+              if [ -e "$path" ]; then cp -R "$path" "$stage/"; else echo "Missing required path: $path"; exit 1; fi
+            done
+            (cd "$stage" && zip -qr "../DevMonitor-${name}-Source-v354.zip" .)
+            rm -rf "$stage"
+          }
+          package_app Full-App app hybrid-core
+          package_app Gateway-Worker-App gateway-app gateway-auth-android gateway-worker-core
+          package_app Gateway-Edition-App gateway-edition-app hybrid-core
+          ls -lh out/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Separate-App-Source-ZIPs-v354
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 30
