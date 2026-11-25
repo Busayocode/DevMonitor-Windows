@@ -50,6 +50,14 @@ class GatewayHybridApiClient(
     suspend fun listPersonalGateways(): JSONObject =
         request("GET", listOf("v1", "client", "gateways"))
 
+    /** Returns the server-authoritative operator role for the signed-in Firebase identity. */
+    suspend fun getOperatorStatus(): JSONObject =
+        request("GET", listOf("v1", "operator", "status"))
+
+    /** Admin-only operational overview: batches, Gateway readiness and ambiguous attempts. */
+    suspend fun getOperatorOverview(): JSONObject =
+        request("GET", listOf("v1", "operator", "overview"))
+
     /** Claims an existing community Gateway using its short-lived physical pairing code. */
     suspend fun claimCommunityGateway(pairingCode: String): JSONObject {
         require(pairingCode.matches(Regex("^[0-9]{8}$"))) { "Enter the 8-digit code shown on the Gateway phone." }
