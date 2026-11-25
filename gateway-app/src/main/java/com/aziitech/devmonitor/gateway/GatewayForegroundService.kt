@@ -60,7 +60,10 @@ class GatewayForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action ?: ACTION_START) {
+        val savedState = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+            .getString(KEY_WORKER_STATE, STATE_STOPPED)
+        val action = intent?.action ?: if (savedState == STATE_PAUSED) ACTION_PAUSE else ACTION_START
+        when (action) {
             ACTION_START, ACTION_RESUME -> {
                 enterForeground()
                 startHeartbeatLoop()
@@ -82,7 +85,9 @@ class GatewayForegroundService : Service() {
                 updateNotification("Unknown command. Heartbeat is not running.")
             }
         }
-        return START_NOT_STICKY
+        // Android may recreate a user-started foreground worker after process death.
+        // Preserve an explicit operator pause; active workers restart and reconcile durable state.
+        return if (action == ACTION_PAUSE || action == ACTION_STOP) START_NOT_STICKY else START_STICKY
     }
 
     private fun enterForeground() {
