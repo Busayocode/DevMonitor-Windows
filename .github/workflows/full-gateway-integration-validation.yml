@@ -1,4 +1,4 @@
-name: DevMonitor Full plus Gateway release validation
+name: DevMonitor Gateway Worker APK validation
 
 on:
   push:
@@ -6,27 +6,17 @@ on:
       - devmonitor-four-app-v354-preserved-work
       - devmonitor-admin-console-2026-11-25
     paths:
-      - 'app/**'
       - 'gateway-app/**'
-      - 'gateway-edition-app/**'
-      - 'gateway-auth-android/**'
       - 'gateway-worker-core/**'
       - 'hybrid-core/**'
-      - 'controller/cloudflare/worker/**'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/full-gateway-integration-validation.yml'
   workflow_dispatch:
-    inputs:
-      run_gateway_emulator:
-        description: "Run the slow Gateway Edition Android emulator startup test"
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
-  group: devmonitor-release-validation-${{ github.ref }}
+  group: devmonitor-gateway-worker-apk-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -34,8 +24,8 @@ permissions:
   actions: write
 
 jobs:
-  android-release:
-    name: Test modules and build signed release APKs
+  gateway-worker-apk:
+    name: Test and build signed Gateway Worker APK only
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,14 +37,14 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore the existing DevMonitor release keystore
+      - name: Restore the existing release keystore
         shell: bash
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [[ -z "${RELEASE_KEYSTORE_BASE64:-}" ]]; then
-            echo "::error::RELEASE_KEYSTORE_BASE64 is not configured; refusing to produce unsigned release APKs."
+            echo "::error::RELEASE_KEYSTORE_BASE64 is not configured; refusing to produce an unsigned release APK."
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP"
@@ -62,133 +52,69 @@ jobs:
           test -s "$RUNNER_TEMP/fieldpulse-release.jks"
           echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/fieldpulse-release.jks" >> "$GITHUB_ENV"
 
-      - name: Run unit tests for Full, Gateway and shared modules
+      - name: Test Gateway Worker and shared transport modules
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon \
-            :app:testDebugUnitTest \
             :gateway-app:testDebugUnitTest \
-            :gateway-edition-app:testDebugUnitTest \
-            :gateway-auth-android:testDebugUnitTest \
             :gateway-worker-core:test \
             :hybrid-core:test
 
-      - name: Build signed DevMonitor and Gateway release APKs
+      - name: Build the Gateway Worker APK only
         run: |
           ./gradlew --no-daemon \
             -PRELEASE_STORE_FILE="$RELEASE_KEYSTORE_FILE" \
-            :app:assembleRelease \
-            :gateway-app:assembleRelease \
-            :gateway-edition-app:assembleRelease
+            :gateway-app:assembleRelease
 
-      - name: Verify both release APK signatures
+      - name: Verify the Gateway Worker release APK and signing identity
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          DEV_APKS=(app/build/outputs/apk/release/*.apk)
-          GATEWAY_APKS=(gateway-app/build/outputs/apk/release/*.apk)
-          test "${#DEV_APKS[@]}" -eq 1
-          test "${#GATEWAY_APKS[@]}" -eq 1
-          DEV_APK="${DEV_APKS[0]}"
-          GATEWAY_APK="${GATEWAY_APKS[0]}"
+          WORKER_APKS=(gateway-app/build/outputs/apk/release/*.apk)
+          test "${#WORKER_APKS[@]}" -eq 1
+          WORKER_APK="${WORKER_APKS[0]}"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER"
-
-          # apksigner output differs by build-tools version: older releases use
-          # "Signer #1 certificate ...", newer ones use "V2 Signer: certificate ...".
-          # Parse the certificate SHA-1 digest independently of that prefix, then
-          # enforce the already-established FieldPulse release identity.
-          python3 - "$APKSIGNER" "$DEV_APK" "$GATEWAY_APK" <<'PY'
+          python3 - "$APKSIGNER" "$WORKER_APK" <<'PY'
           import re
           import subprocess
           import sys
 
-          apksigner, dev_apk, gateway_apk = sys.argv[1:4]
+          apksigner, apk = sys.argv[1:3]
           expected = "8ac31b96527df89683d584a6d599100d885df536"
-
-          def certificate_sha1(apk):
-              result = subprocess.run(
-                  [apksigner, "verify", "--verbose", "--print-certs", apk],
-                  text=True, capture_output=True
-              )
-              output = (result.stdout or "") + "\n" + (result.stderr or "")
-              if result.returncode:
-                  print(f"ERROR: apksigner could not verify {apk}.")
-                  print(output.strip())
-                  raise SystemExit(result.returncode)
-              match = re.search(
-                  r"certificate\s+SHA-1\s+digest\s*:\s*([0-9a-fA-F:]+)",
-                  output, re.IGNORECASE
-              )
-              if not match:
-                  print(f"ERROR: No certificate SHA-1 digest found for {apk}.")
-                  print(output.strip())
-                  raise SystemExit(1)
-              return match.group(1).replace(":", "").lower()
-
-          dev = certificate_sha1(dev_apk)
-          gateway = certificate_sha1(gateway_apk)
-          for label, digest in (("DevMonitor", dev), ("Gateway", gateway)):
-              print(f"{label} release certificate SHA-1: " +
-                    ":".join(digest[i:i+2].upper() for i in range(0, len(digest), 2)))
-              if digest != expected:
-                  raise SystemExit(f"ERROR: {label} APK does not use the established FieldPulse release certificate.")
-          if dev != gateway:
-              raise SystemExit("ERROR: DevMonitor and Gateway APKs use different release certificates.")
-          print("Both APKs are verified with the established FieldPulse release certificate.")
-          PY
-
-      - name: Verify Gateway Edition signature and native-SMS exclusion
-        shell: bash
-        run: |
-          set -euo pipefail
-          EDITION_APK="$(find gateway-edition-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$EDITION_APK"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose --print-certs "$EDITION_APK"
-          CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$EDITION_APK")"
-          CERT_SHA1="$(printf '%s\n' "$CERT_OUTPUT" | sed -nE 's/.*certificate SHA-1 digest: *([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          test "$CERT_SHA1" = "8ac31b96527df89683d584a6d599100d885df536"
-          PERMISSIONS="$("$AAPT" dump permissions "$EDITION_APK")"
-          if printf '%s\n' "$PERMISSIONS" | grep -E 'SEND_SMS|RECEIVE_SMS|READ_SMS|READ_PHONE_STATE'; then
-            echo "::error::Gateway Edition APK declares a native SMS or SIM permission."
-            exit 1
-          fi
-          python3 - "$EDITION_APK" <<'PY'
-          import sys, zipfile
-          apk = sys.argv[1]
-          forbidden = (
-              b"android/telephony/SmsManager",
-              b"android/telephony/SmsMessage",
-              b"android.permission.SEND_SMS",
-              b"android.permission.RECEIVE_SMS",
-              b"android.permission.READ_SMS",
-              b"sendTextMessage",
-              b"SmsDeliveryReceiver",
-              b"SmsReceiver",
+          result = subprocess.run(
+              [apksigner, "verify", "--verbose", "--print-certs", apk],
+              text=True, capture_output=True
           )
-          with zipfile.ZipFile(apk) as archive:
-              dex = b"".join(archive.read(name) for name in archive.namelist() if name.endswith(".dex"))
-          for item in forbidden:
-              if item in dex:
-                  raise SystemExit("Gateway Edition contains forbidden native SMS code: " + item.decode())
-          print("Gateway Edition contains no native SMS sender/receiver API or SMS permission strings.")
+          output = (result.stdout or "") + "\n" + (result.stderr or "")
+          if result.returncode:
+              print(output.strip())
+              raise SystemExit(result.returncode)
+          match = re.search(
+              r"certificate\s+SHA-1\s+digest\s*:\s*([0-9a-fA-F:]+)",
+              output, re.IGNORECASE
+          )
+          if not match:
+              print(output.strip())
+              raise SystemExit("No signing certificate SHA-1 found.")
+          digest = match.group(1).replace(":", "").lower()
+          print("Gateway Worker release certificate SHA-1: " +
+                ":".join(digest[i:i+2].upper() for i in range(0, len(digest), 2)))
+          if digest != expected:
+              raise SystemExit("Gateway Worker APK does not use the established FieldPulse release certificate.")
+          print("Gateway Worker APK signature verified.")
           PY
 
-      - name: Preserve all three signed APKs as workflow downloads
+      - name: Preserve the Gateway Worker APK as a workflow download
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Android-APKs-build-${{ github.run_number }}
-          path: |
-            app/build/outputs/apk/release/*.apk
-            gateway-app/build/outputs/apk/release/*.apk
-            gateway-edition-app/build/outputs/apk/release/*.apk
+          name: DevMonitor-Gateway-Worker-APK-build-${{ github.run_number }}
+          path: gateway-app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish signed APKs directly to a durable GitHub Release
+      - name: Publish only the Gateway Worker APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -199,144 +125,48 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          full="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           worker="$(find gateway-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          edition="$(find gateway-edition-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$full" && test -n "$worker" && test -n "$edition"
-          cp "$full" "release-assets/DevMonitor-Full-build-${RUN_NUMBER}.apk"
+          test -n "$worker"
+          mkdir -p release-assets
           cp "$worker" "release-assets/DevMonitor-Gateway-Worker-build-${RUN_NUMBER}.apk"
-          cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${RUN_NUMBER}.apk"
-          ls -lh release-assets
 
-          PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
+          PREFIX="devmonitor-gateway-worker-${BRANCH_NAME}-build-"
           TAG="${PREFIX}${RUN_NUMBER}"
-          TITLE="DevMonitor Android APK set — ${BRANCH_NAME} — build #${RUN_NUMBER}"
+          TITLE="DevMonitor Gateway Worker APK — ${BRANCH_NAME} — build #${RUN_NUMBER}"
           {
-            printf 'Successful signed Android build from branch %s.\n\n' "$BRANCH_NAME"
+            printf 'Signed Gateway Worker APK only.\n\n'
             printf 'Commit: %s\n' "$COMMIT_SHA"
-            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
-            printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
-            printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
+            printf 'Workflow run: https://github.com/%s/actions/runs/%s\n' "$GH_REPO" "$RUN_ID"
           } > release-notes.md
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
           fi
 
-          # Upload assets one at a time. A transient GitHub uploads API error
-          # must not prevent the remaining APKs from being published.
-          for apk in release-assets/*.apk; do
-            uploaded=false
-            for attempt in 1 2 3 4; do
-              echo "Uploading $(basename "$apk") (attempt $attempt/4)"
-              if gh release upload "$TAG" "$apk" --clobber; then
-                uploaded=true
-                break
-              fi
-              if [[ "$attempt" -lt 4 ]]; then sleep $((attempt * 10)); fi
-            done
-            if [[ "$uploaded" != true ]]; then
-              echo "::error::Could not upload $(basename "$apk") after four attempts. The signed APKs remain available in the workflow artifact."
-              exit 1
+          uploaded=false
+          for attempt in 1 2 3 4; do
+            echo "Uploading Gateway Worker APK (attempt $attempt/4)"
+            if gh release upload "$TAG" release-assets/*.apk --clobber; then
+              uploaded=true
+              break
             fi
+            if [[ "$attempt" -lt 4 ]]; then sleep $((attempt * 10)); fi
           done
+          if [[ "$uploaded" != true ]]; then
+            echo "::error::Gateway Worker APK release upload failed after four attempts. The APK remains available in the workflow artifact."
+            exit 1
+          fi
+          echo "Gateway Worker APK release published."
 
-          gh release list --limit 1000 --json tagName,createdAt,isDraft |
-            jq -r --arg prefix "$PREFIX" '
-              [.[] | select(.isDraft == false and (.tagName | startswith($prefix)))]
-              | sort_by(.createdAt) | reverse | .[7:][] | .tagName
-            ' > old-release-tags.txt
-          while IFS= read -r tag; do
-            [[ -z "$tag" ]] && continue
-            echo "Removing superseded APK archive release: $tag"
-            gh release delete "$tag" --yes --cleanup-tag
-          done < old-release-tags.txt
-          echo "Latest-seven APK release archive is published and retained."
-  gateway-edition-startup-smoke:
-    name: Gateway Edition device startup smoke test
-    if: github.event_name == 'workflow_dispatch' && inputs.run_gateway_emulator
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      # GitHub's hosted Linux VM does not expose hardware virtualization to
-      # this job. Explicitly permit the Android emulator's TCG software mode.
-      ANDROID_I_WANT_MY_TCG: "yes"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Launch Gateway Edition on an Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          # API 35 hosted image intermittently crashes PackageInstaller during split-APK
-          # installation (StorageManager.getVolumes NPE) before instrumentation starts.
-          # API 34 provides the same ActivityScenario launch coverage without that runner bug.
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          pre-emulator-launch-script: |
-            # This hook is executed by /bin/sh, not Bash; keep it POSIX.
-            set -eu
-            echo "Freeing unused hosted-runner SDK/tooling space before creating the Android emulator."
-            df -h /
-            sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
-            df -h /
-            AVAILABLE_KB="$(df --output=avail -k / | tail -n 1 | tr -d ' ')"
-            if [ "$AVAILABLE_KB" -lt 8000000 ]; then
-              echo "::error::Insufficient free disk space for the Android emulator userdata image: ${AVAILABLE_KB} KiB available."
-              exit 1
-            fi
-          disable-animations: true
-          script: |
-            set +e
-            chmod +x gradlew
-            ./gradlew --no-daemon :gateway-edition-app:connectedDebugAndroidTest
-            result=$?
-            if [ "$result" -ne 0 ]; then
-              echo "::group::Gateway Edition startup crash diagnostics"
-              adb devices -l || true
-              adb logcat -d -v threadtime | grep -E "FATAL EXCEPTION|AndroidRuntime|FirebaseApp|GatewayEdition|Process: com.aziitech.devmonitor.gatewayedition" | tail -n 250 || true
-              adb shell dumpsys activity activities | tail -n 120 || true
-              echo "::endgroup::"
-            fi
-            exit "$result"
-
-  cloudflare-controller:
-    name: Cloudflare controller checks (no deployment)
+  cleanup-old-worker-artifacts:
+    name: Retain the latest seven Gateway Worker APK artifacts
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: controller/cloudflare/worker
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: controller/cloudflare/worker/package.json
-      - name: Install Worker dependencies
-        run: npm install --no-audit --no-fund
-      - name: Type-check, test and dry-run build (no deployment)
-        run: |
-          npm run typecheck
-          npm test
-          npm run build
-
-
-  cleanup-old-build-artifacts:
-    name: Report and retain the latest seven APK-bearing Full and Gateway builds
-    runs-on: ubuntu-latest
-    needs: [android-release, cloudflare-controller]
-    if: always() && needs.android-release.result != 'cancelled'
+    needs: [gateway-worker-apk]
+    if: always() && needs.gateway-worker-apk.result != 'cancelled'
     permissions:
       actions: write
       contents: read
     steps:
-      - name: Inventory, report and remove APK artifacts older than the latest seven APK-bearing runs
+      - name: Keep the latest seven worker APK-bearing runs
         uses: actions/github-script@v7
         with:
           script: |
@@ -349,56 +179,29 @@ jobs:
             const completed = runs
               .filter(run => run.status === "completed" && run.head_branch === branchName)
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const runArtifacts = new Map();
+            const withArtifacts = [];
             for (const run of completed) {
               const artifacts = await github.paginate(
                 github.rest.actions.listWorkflowRunArtifacts,
                 { owner, repo, run_id: run.id, per_page: 100 }
               );
-              runArtifacts.set(run.id, artifacts.filter(a => !a.expired));
+              const workerArtifacts = artifacts.filter(a =>
+                !a.expired && a.name.startsWith("DevMonitor-Gateway-Worker-APK-build-")
+              );
+              if (workerArtifacts.length) withArtifacts.push({run, artifacts: workerArtifacts});
             }
-            // Retain the newest seven runs that actually contain the APK bundle,
-            // including runs where Release publishing failed after APK creation.
-            const apkRuns = completed.filter(run =>
-              (runArtifacts.get(run.id) || []).some(a => a.name.startsWith("DevMonitor-Android-APKs-build-"))
-            ).slice(0, 7);
-            const keep = new Set(apkRuns.map(run => run.id));
-            const candidates = [];
-            for (const run of completed) {
-              if (keep.has(run.id)) continue;
-              for (const artifact of (runArtifacts.get(run.id) || [])) {
-                candidates.push({run, artifact});
+            const keep = new Set(withArtifacts.slice(0, 7).map(x => x.run.id));
+            let deleted = 0;
+            for (const item of withArtifacts) {
+              if (keep.has(item.run.id)) continue;
+              for (const artifact of item.artifacts) {
+                await github.rest.actions.deleteArtifact({
+                  owner, repo, artifact_id: artifact.id
+                });
+                deleted++;
+                core.info(`Deleted older worker APK artifact ${artifact.name} from run #${item.run.run_number}`);
               }
             }
-            let deletedBytes = 0;
-            const report = [
-              "# Full + Gateway artifact cleanup report",
-              "",
-              `Branch: ${branchName}`,
-              `Retained APK-bearing workflow runs: ${apkRuns.map(r => "#" + r.run_number).join(", ") || "none"}`,
-              `Artifacts selected for deletion: ${candidates.length}`,
-              "",
-              "| Workflow run | Artifact | Size (MiB) | Artifact ID | Status |",
-              "|---:|---|---:|---:|---|"
-            ];
-            for (const item of candidates) {
-              const { run, artifact } = item;
-              const mib = (artifact.size_in_bytes / 1024 / 1024).toFixed(2);
-              try {
-                await github.rest.actions.deleteArtifact({ owner, repo, artifact_id: artifact.id });
-                deletedBytes += artifact.size_in_bytes;
-                report.push(`| #${run.run_number} | ${artifact.name} | ${mib} | ${artifact.id} | Deleted |`);
-              } catch (error) {
-                report.push(`| #${run.run_number} | ${artifact.name} | ${mib} | ${artifact.id} | FAILED: ${error.message} |`);
-                core.warning(`Could not delete artifact ${artifact.id}: ${error.message}`);
-              }
-            }
-            report.push(
-              "",
-              `**Total size selected:** ${(candidates.reduce((n, x) => n + x.artifact.size_in_bytes, 0) / 1024 / 1024).toFixed(2)} MiB`,
-              `**Total size successfully deleted:** ${(deletedBytes / 1024 / 1024).toFixed(2)} MiB`,
-              "",
-              "Source ZIPs, repository files, Git history and release source archives were not touched."
-            );
-            await core.summary.addRaw(report.join("\n")).write();
-            core.info(`Deleted ${candidates.length} older Full/Gateway artifacts; freed ${deletedBytes} bytes according to artifact metadata.`);
+            core.summary.addHeading("Gateway Worker APK artifact retention")
+              .addRaw(`Branch: ${branchName}\n\nRetained worker APK runs: ${withArtifacts.slice(0, 7).map(x => "#" + x.run.run_number).join(", ") || "none"}\n\nOlder worker APK artifacts deleted: ${deleted}\n\nFull DevMonitor and Gateway Edition APKs are not built or uploaded by this workflow.`)
+              .write();
