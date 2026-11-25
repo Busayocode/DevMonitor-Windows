@@ -37,6 +37,16 @@ class GatewayInboundSmsStore(context: Context) {
     ): Boolean {
         require(SmsSenderPolicy.is3030(sender)) { "Only the exact 3030 sender is accepted" }
         require(receivedAtMillis > 0 && body.isNotBlank())
+        val db = helper.writableDatabase
+        // Live SMS_RECEIVED and Telephony inbox timestamps can differ by seconds.
+        // Avoid storing the same reply twice through the two intake paths.
+        // The shared four-minute send cooldown makes this two-minute window safe.
+        val duplicateSince = (receivedAtMillis - DUPLICATE_WINDOW_MS).coerceAtLeast(0L)
+        val duplicateUntil = receivedAtMillis + DUPLICATE_WINDOW_MS
+        db.rawQuery(
+            "SELECT 1 FROM inbound_3030 WHERE sender = '3030' AND body = ? AND received_at BETWEEN ? AND ? LIMIT 1",
+            arrayOf(body, duplicateSince.toString(), duplicateUntil.toString())
+        ).use { if (it.moveToFirst()) return false }
         val fingerprint = fingerprint(sender, receivedAtMillis, body)
         val values = ContentValues().apply {
             put("fingerprint", fingerprint)
@@ -47,7 +57,6 @@ class GatewayInboundSmsStore(context: Context) {
             put("body", body)
             put("processing_state", "RECEIVED_UNASSIGNED")
         }
-        val db = helper.writableDatabase
         db.beginTransaction()
         try {
             val inserted = db.insertWithOnConflict(
@@ -243,5 +252,6 @@ class GatewayInboundSmsStore(context: Context) {
 
     private companion object {
         const val MAX_ROWS = 200
+        const val DUPLICATE_WINDOW_MS = 120_000L
     }
 }
