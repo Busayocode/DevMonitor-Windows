@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { classifyCancellation, cooldownExpiry, maySafelyRetryExpiredAttempt, replyTimeoutSeconds, requiresGatewayQuarantine } from "./safety";
+import { classifyCancellation, cooldownExpiry, maySafelyRetryExpiredAttempt, queueExpiryCutoff, replyTimeoutSeconds, requiresGatewayQuarantine } from "./safety";
 
 describe("Gateway timing and cancellation safety", () => {
+  it("expires unclaimed queue work after six hours", () => {
+    expect(queueExpiryCutoff(Date.parse("2026-11-21T12:00:00.000Z"))).toBe("2026-11-21T06:00:00.000Z");
+  });
   it("keeps Standard at 120 seconds and Partner at 180 seconds", () => {
     expect(replyTimeoutSeconds("standard")).toBe(120);
     expect(replyTimeoutSeconds("Partner menu")).toBe(180);
