@@ -65,9 +65,28 @@ class Gateway3030InboxProcessorTest {
         val pending = inbox.loadPendingController().single()
         assertEquals("job-1", pending.matchedJobId)
         assertEquals("attempt-1", pending.matchedAttemptId)
-        assertNotNull(pending.normalizedPayload)
+        assertEquals(validReply, pending.normalizedPayload)
         assertEquals("ACCEPTED_PENDING_CONTROLLER", pending.processingState)
         assertTrue(inbox.loadUnassigned().isEmpty())
+    }
+
+    @Test
+    fun unrecognized3030BodyIsStillForwardedRawForFullAppParsing() {
+        val sentAt = Instant.parse("2026-11-16T09:00:00Z")
+        gate.begin(
+            transactionId = "tx-raw",
+            jobId = "job-raw",
+            attemptId = "attempt-raw",
+            canonicalDeviceId = "GLO-GD-RAW",
+            queryProfile = "STANDARD",
+            startedAt = sentAt,
+            responseTimeout = Duration.ofMinutes(3)
+        )
+        val raw = "3030 response body preserved exactly, even if Full parser later rejects it"
+        assertTrue(inbox.record3030("3030", sentAt.plusSeconds(20).toEpochMilli(), 1, raw))
+        val summary = Gateway3030InboxProcessor(inbox, gate).processUnassigned()
+        assertEquals(1, summary.acceptedPendingController)
+        assertEquals(raw, inbox.loadPendingController().single().normalizedPayload)
     }
 
     @Test

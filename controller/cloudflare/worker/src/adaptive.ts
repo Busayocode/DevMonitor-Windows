@@ -88,8 +88,10 @@ const METRIC_KEYS = [
 
 /** A parsed reply is useful only when it contains at least one real numeric metric. */
 export function isUsefulGatewayResult(values: Record<string, unknown>): boolean {
-  // Full-app parser outcomes are authoritative: a valid two-heading SUCCESS
-  // may have optional metrics absent, and NOT_FOUND is a real device outcome.
+  // Gateway transports the untouched 3030 body; Full DevMonitor performs
+  // the authoritative parse after it retrieves the correlated result.
+  if (typeof values.rawMessage === "string" && values.rawMessage.trim().length > 0) return true;
+  // Compatibility for older Gateway clients that still submit parsed values.
   if (values.status === "SUCCESS" || values.status === "NOT_FOUND") return true;
   return METRIC_KEYS.some((key) => {
     const value = values[key];
