@@ -8878,7 +8878,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (showSmsHistory) {
-            SmsCheckerHistoryDialog(
+            SmsCheckerHistoryScreen(
                 store = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore,
                 title = if (selectedTab == 6) "My Partners SMS Checker History" else "Device Monitor SMS Checker History",
                 initialDeviceCode = smsHistoryDeviceCode,
