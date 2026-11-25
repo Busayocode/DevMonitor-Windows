@@ -260,7 +260,7 @@ class SqliteSmsChannelStateStore(context: Context) : SmsChannelStateStore {
         if (!has(key) || isNull(key)) null else optString(key).takeIf(String::isNotBlank)
 
 
-    /** Returns every locally unresolved dispatch so restart recovery can detect orphaned work. */
+    /** Returns in-flight or uncertain dispatches. A controller-confirmed SEND_FAILED is terminal and retryable, not unresolved. */
     @Synchronized
     fun loadUnresolvedDispatches(): List<GatewayUnresolvedDispatch> {
         val db = helper.readableDatabase
@@ -278,7 +278,6 @@ class SqliteSmsChannelStateStore(context: Context) : SmsChannelStateStore {
             GatewayAttemptState.LEASED,
             GatewayAttemptState.SENDING,
             GatewayAttemptState.AWAITING_REPLY,
-            GatewayAttemptState.SEND_FAILED,
             GatewayAttemptState.TIMED_OUT,
             GatewayAttemptState.AMBIGUOUS
         )
