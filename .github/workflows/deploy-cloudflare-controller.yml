@@ -3,8 +3,10 @@ name: DevMonitor Cloudflare Controller Deploy
 on:
   push:
     branches:
+      - main
       - devmonitor-four-app-v354-preserved-work
     paths:
+      - '.github/workflows/deploy-cloudflare-controller.yml'
       - 'controller/cloudflare/worker/**'
 
 concurrency:
