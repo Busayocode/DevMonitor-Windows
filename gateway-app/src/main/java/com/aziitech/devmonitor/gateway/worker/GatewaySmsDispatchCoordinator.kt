@@ -56,15 +56,9 @@ class GatewaySmsDispatchCoordinator(context: Context) {
                     "Parent batch cancellation blocked dispatch before SMS submission. Outcome: ${cancellation?.outcome ?: "reconciliation pending"}."
                 )
             }
-            // The server may have committed despite a lost response. Try the existing
-            // ambiguity transition, but never send when acceptance is uncertain.
-            runCatching {
-                controller.markAmbiguous(
-                    work.jobId, work.attemptId,
-                    "SENDING acceptance could not be confirmed; no SMS was submitted",
-                    ledger, leaseTokens
-                )
-            }
+            // No Android SMS call has occurred. Ask the controller to cancel the
+            // accepted-or-uncertain lease as a confirmed pre-send cancellation.
+            safelyCancelBeforeSubmission(work, "SENDING acceptance could not be confirmed; no SMS was submitted", controller, ledger, leaseTokens, gate)
             return GatewayCoordinatedDispatch.NotSent(
                 "Controller SENDING acceptance could not be confirmed; no SMS was sent. Reconcile this lease before further work."
             )
@@ -83,7 +77,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
                 responseTimeout = responseTimeout
             )
         } catch (failure: Exception) {
-            safelyMarkAmbiguous(work, "Local SMS channel was not safe to begin: ${failure.javaClass.simpleName}",
+            safelyCancelBeforeSubmission(work, "Local SMS channel was not safe to begin: ${failure.javaClass.simpleName}",
                 controller, ledger, leaseTokens, gate)
             return GatewayCoordinatedDispatch.NotSent("SMS channel is not idle; controller attempt was marked ambiguous.")
         }
@@ -105,7 +99,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
                 )
             )
         } catch (failure: Exception) {
-            safelyMarkAmbiguous(work, "Could not persist transaction before SMS submission",
+            safelyCancelBeforeSubmission(work, "Could not persist transaction before SMS submission",
                 controller, ledger, leaseTokens, gate)
             return GatewayCoordinatedDispatch.NotSent("Durable transaction preparation failed; no SMS was sent.")
         }
@@ -119,7 +113,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             Context.MODE_PRIVATE
         ).getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
         if (!stillEnabled) {
-            safelyMarkAmbiguous(
+            safelyCancelBeforeSubmission(
                 work,
                 "Operator disabled outbound SMS after SENDING was accepted; no Android SMS call was made.",
                 controller, ledger, leaseTokens, gate
@@ -134,7 +128,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         val latestControllerAttempt = runCatching {
             controller.fetchActiveAttempt(leaseTokens)
         }.getOrElse { failure ->
-            safelyMarkAmbiguous(
+            safelyCancelBeforeSubmission(
                 work,
                 "Could not revalidate controller authorization immediately before SMS submission: ${failure.javaClass.simpleName}",
                 controller, ledger, leaseTokens, gate
@@ -149,7 +143,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             latestControllerAttempt.state != "SENDING" ||
             !latestControllerAttempt.localLeaseTokenAvailable
         ) {
-            safelyMarkAmbiguous(
+            safelyCancelBeforeSubmission(
                 work,
                 "Controller no longer reports the exact persisted SENDING attempt immediately before SMS submission.",
                 controller, ledger, leaseTokens, gate
@@ -189,7 +183,11 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             GatewaySmsDispatchResult.SubmittedToAndroid ->
                 GatewayCoordinatedDispatch.Submitted(work.attemptId)
             is GatewaySmsDispatchResult.Blocked -> {
-                safelyMarkAmbiguous(work, dispatchResult.reason, controller, ledger, leaseTokens, gate)
+                if (dispatchResult.submissionMayHaveOccurred) {
+                    safelyMarkAmbiguous(work, dispatchResult.reason, controller, ledger, leaseTokens, gate)
+                } else {
+                    safelyCancelBeforeSubmission(work, dispatchResult.reason, controller, ledger, leaseTokens, gate)
+                }
                 GatewayCoordinatedDispatch.NotSent(dispatchResult.reason)
             }
         }
@@ -221,6 +219,27 @@ class GatewaySmsDispatchCoordinator(context: Context) {
             else -> throw IllegalStateException(
                 "No reconciliable SMS_SENT outcome is stored for this attempt (${attempt.state})"
             )
+        }
+    }
+
+    /** Releases only a controller-confirmed pre-send cancellation. Any uncertain response remains quarantined. */
+    private suspend fun safelyCancelBeforeSubmission(
+        work: ClaimedGatewayWork,
+        reason: String,
+        controller: GatewayWorkerControllerClient,
+        ledger: SqliteSmsChannelStateStore,
+        leaseTokens: AndroidGatewayLeaseTokenStore,
+        gate: GatewaySmsTransactionGate
+    ) {
+        val outcome = runCatching {
+            controller.cancelAttempt(work.jobId, work.attemptId, reason.take(160), ledger, leaseTokens, gate)
+        }.getOrNull()
+        if (outcome?.outcome == "CANCELLED_BEFORE_SEND") {
+            return
+        }
+        gate.quarantine("Pre-send cancellation could not be confirmed: ${outcome?.outcome ?: "controller response unavailable"}; $reason")
+        runCatching {
+            controller.markAmbiguous(work.jobId, work.attemptId, reason.take(160), ledger, leaseTokens)
         }
     }
 
