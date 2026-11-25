@@ -60,7 +60,10 @@ class GatewayForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action ?: ACTION_START) {
+        val savedState = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+            .getString(KEY_WORKER_STATE, STATE_STOPPED)
+        val action = intent?.action ?: if (savedState == STATE_PAUSED) ACTION_PAUSE else ACTION_START
+        when (action) {
             ACTION_START, ACTION_RESUME -> {
                 enterForeground()
                 startHeartbeatLoop()
@@ -77,12 +80,24 @@ class GatewayForegroundService : Service() {
                 enterForeground()
                 serviceScope.launch { cancelActiveAttempt() }
             }
+            ACTION_RESOLVE_QUARANTINE -> {
+                enterForeground()
+                serviceScope.launch {
+                    val resumeHeartbeat = heartbeatJob?.isActive == true
+                    heartbeatJob?.cancelAndJoin()
+                    heartbeatJob = null
+                    resolveQuarantinedChannel(intent?.getBooleanExtra(EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED, false) == true)
+                    if (resumeHeartbeat) startHeartbeatLoop()
+                }
+            }
             else -> {
                 enterForeground()
                 updateNotification("Unknown command. Heartbeat is not running.")
             }
         }
-        return START_NOT_STICKY
+        // Android may recreate a user-started foreground worker after process death.
+        // Preserve an explicit operator pause; active workers restart and reconcile durable state.
+        return if (action == ACTION_PAUSE || action == ACTION_STOP) START_NOT_STICKY else START_STICKY
     }
 
     private fun enterForeground() {
@@ -159,6 +174,58 @@ class GatewayForegroundService : Service() {
         }
     }
 
+
+    /** Clears quarantine only after explicit operator confirmation and independent state checks. */
+    private suspend fun resolveQuarantinedChannel(operatorConfirmedInboxDrained: Boolean) {
+        if (!operatorConfirmedInboxDrained) {
+            updateNotification("Quarantine resolution was not confirmed. The SMS channel remains blocked.")
+            return
+        }
+        val ledger = SqliteSmsChannelStateStore(applicationContext)
+        val leaseTokens = AndroidGatewayLeaseTokenStore(applicationContext)
+        val inbox = GatewayInboundSmsStore(applicationContext)
+        try {
+            val saved = credentials.load()
+                ?: throw IllegalStateException("Gateway identity is unavailable; quarantine was not cleared.")
+            val baseUrl = saved.controllerBaseUrl
+                ?: throw IllegalStateException("Pinned controller URL is unavailable; quarantine was not cleared.")
+            val controller = GatewayWorkerControllerClient(
+                baseUrl = baseUrl,
+                gatewayTokenProvider = {
+                    credentials.load()?.gatewayToken
+                        ?: throw IllegalStateException("Gateway credential is unavailable")
+                }
+            )
+            val serverAttempt = controller.fetchActiveAttempt(leaseTokens)
+            val blockingLocal = ledger.loadUnresolvedDispatches().filter {
+                it.attempt.state in setOf(
+                    GatewayAttemptState.LEASED,
+                    GatewayAttemptState.SENDING,
+                    GatewayAttemptState.AWAITING_REPLY
+                )
+            }
+            val pendingResults = inbox.loadPendingController()
+            val unresolvedReplySubmission = inbox.hasUnresolvedControllerSubmission()
+            if (serverAttempt != null || blockingLocal.isNotEmpty() || pendingResults.isNotEmpty() || unresolvedReplySubmission) {
+                updateNotification(
+                    "Quarantine retained: controller active attempt, local in-flight work, or an unsubmitted/uncertain 3030 result still exists. No state was cleared."
+                )
+                return
+            }
+            val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
+            gate.resolveQuarantineByOperator(
+                operatorId = saved.gatewayId,
+                resolutionNote = "Operator confirmed the 3030 inbox was reviewed and drained; controller and local pending-result checks passed.",
+                confirmedInboxDrained = true
+            )
+            updateNotification("SMS channel quarantine resolved after operator confirmation and controller/local safety checks. Gateway can resume normal readiness checks.")
+        } catch (failure: Exception) {
+            updateNotification("Quarantine was not cleared: " + (failure.localizedMessage ?: failure.javaClass.simpleName).take(180))
+        } finally {
+            inbox.close()
+            ledger.close()
+        }
+    }
 
     /**
      * Restore controller/local attempt state before processing the durable inbox.
@@ -606,6 +673,8 @@ class GatewayForegroundService : Service() {
         const val ACTION_RESUME = "com.aziitech.devmonitor.gateway.action.RESUME"
         const val ACTION_STOP = "com.aziitech.devmonitor.gateway.action.STOP"
         const val ACTION_CANCEL_ACTIVE = "com.aziitech.devmonitor.gateway.action.CANCEL_ACTIVE"
+        const val ACTION_RESOLVE_QUARANTINE = "com.aziitech.devmonitor.gateway.action.RESOLVE_QUARANTINE"
+        const val EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED = "operator_confirmed_inbox_drained"
         const val ACTION_STATE_CHANGED = "com.aziitech.devmonitor.gateway.action.STATE_CHANGED"
         const val EXTRA_STATE = "worker_state"
         const val EXTRA_STATUS = "worker_status"

@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
                     queueSnapshot = queueSnapshot,
                     queueLoading = queueLoading,
                     onRefreshQueue = { refreshGatewayQueue() },
+                    onResolveQuarantine = { requestGatewayQuarantineResolution() },
                     onControllerUrlChange = {
                         controllerUrl = it
                         getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
@@ -523,6 +524,13 @@ class MainActivity : ComponentActivity() {
                 launchGatewayWorkerService()
             }
         }
+    }
+
+    private fun requestGatewayQuarantineResolution() {
+        val intent = Intent(this, GatewayForegroundService::class.java)
+            .setAction(GatewayForegroundService.ACTION_RESOLVE_QUARANTINE)
+            .putExtra(GatewayForegroundService.EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED, true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
     private fun launchGatewayWorkerService() {

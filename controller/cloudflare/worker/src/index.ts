@@ -499,7 +499,24 @@ async function handle(req:Request,env:Env):Promise<Response>{
     return response({job_id:jid,attempt_id:b.attempt_id,outcome:inFlight?"CANCEL_REQUESTED_IN_FLIGHT":cancellation.outcome,reply_deadline_at:inFlight?a.reply_deadline_at:null,cooldown_until:cooldownUntil,cooldown_seconds:cooldownSeconds,inter_user_quiet_period_applies:true,note:inFlight?"The SMS already sent cannot be recalled. Its original reply window remains active. A shared four-minute cancellation safety cooldown applies from this cancellation; after the requester turn resolves, the server also enforces the inter-user quiet policy.":null},200,origin);
    }
    if(action==="ambiguous"){if(!validText(b.reason,160))throw new ApiError(400,"reason required");await db.batch([db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code=? WHERE id=? AND state IN('LEASED','SENDING','AWAITING_REPLY')").bind(b.reason,b.attempt_id),db.prepare("UPDATE dm_check_jobs SET state='AMBIGUOUS',updated_at=? WHERE id=? AND active_attempt_id=?").bind(n,jid,b.attempt_id),db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason=?,accept_pool_jobs=0,updated_at=? WHERE id=?").bind(b.reason,n,g.id)]);if(g.health_state!=="QUARANTINED")await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at) VALUES(?,?,?,?)",g.id,g.health_state,"QUARANTINED",n);await run(db,"INSERT INTO dm_gateway_audit_events(tenant_id,gateway_id,job_id,event_type,details,created_at) VALUES(?,?,?,?,?,?)",a.tenant_id,g.id,jid,"GATEWAY_ATTEMPT_AMBIGUOUS",JSON.stringify({attempt_id:b.attempt_id,reason:b.reason}),n);await refreshBatch(db,a.batch_id);return response({job_id:jid,state:"AMBIGUOUS",gateway_health:"QUARANTINED"},200,origin)}
-   if(action==="send-failed"){if(!validText(b.failure_code,100)||a.state!=="LEASED"||a.job_state!=="LEASED"||a.send_started_at||a.sms_sent_at)throw new ApiError(409,"Not a definitive pre-transmission send failure");const next=a.attempt_number>=2?"FAILED":"RETRY_PENDING";await db.batch([db.prepare("UPDATE dm_job_attempts SET state='SEND_FAILED',failure_code=?,completed_at=? WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state='LEASED' AND send_started_at IS NULL").bind(b.failure_code,n,b.attempt_id,g.id,th),db.prepare("UPDATE dm_check_jobs SET state=?,active_attempt_id=NULL,updated_at=? WHERE id=? AND active_attempt_id=? AND state='LEASED' AND EXISTS(SELECT 1 FROM dm_job_attempts WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state='SEND_FAILED')").bind(next,n,jid,b.attempt_id,b.attempt_id,g.id,th)]);await refreshBatch(db,a.batch_id);await rebalance(db);return response({job_id:jid,state:next},200,origin)}
+   if(action==="send-failed"){
+    if(!validText(b.failure_code,100))throw new ApiError(400,"failure_code required");
+    const legacyLeased=a.state==="LEASED"&&a.job_state==="LEASED"&&!a.send_started_at&&!a.sms_sent_at;
+    const confirmedPreSubmission=b.failure_stage==="BEFORE_ANDROID_SUBMISSION"&&a.state==="SENDING"&&a.job_state==="SENDING"&&!!a.send_started_at&&!a.sms_sent_at;
+    if(!legacyLeased&&!confirmedPreSubmission)throw new ApiError(409,"Not a definitive pre-transmission failure; uncertain SMS submissions must remain quarantined");
+    const batch=await first(db,"SELECT cancellation_requested_at FROM dm_check_batches WHERE id=?",a.batch_id);
+    const cancelled=!!batch?.cancellation_requested_at;
+    const next=cancelled?"CANCELLED":a.attempt_number>=2?"FAILED":"RETRY_PENDING";
+    const attemptNext=cancelled?"REJECTED":"SEND_FAILED";
+    await db.batch([
+     db.prepare("UPDATE dm_job_attempts SET state=?,failure_code=?,completed_at=? WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state IN('LEASED','SENDING') AND sms_sent_at IS NULL").bind(attemptNext,b.failure_code,n,b.attempt_id,g.id,th),
+     db.prepare("UPDATE dm_check_jobs SET state=?,active_attempt_id=NULL,updated_at=? WHERE id=? AND active_attempt_id=? AND state IN('LEASED','SENDING') AND EXISTS(SELECT 1 FROM dm_job_attempts WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state=?)").bind(next,n,jid,b.attempt_id,b.attempt_id,g.id,th,attemptNext)
+    ]);
+    await refreshBatch(db,a.batch_id);
+    await rebalance(db);
+    await advanceRequesterTurn(db);
+    return response({job_id:jid,state:next,attempt_state:attemptNext,confirmed_not_sent:true},200,origin);
+   }
   }
   const resolveAttempt=p.match(/^\/v1\/operator\/attempts\/([0-9a-f-]+)\/resolve$/i);
   if(resolveAttempt&&m==="POST"){
