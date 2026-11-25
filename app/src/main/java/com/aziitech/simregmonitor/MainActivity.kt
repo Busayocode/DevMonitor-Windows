@@ -941,6 +941,11 @@ class MainActivity : ComponentActivity() {
         var userScopedNoticeBusy by remember { mutableStateOf(false) }
         var showFlags by remember { mutableStateOf(false) }
         var showNotificationInbox by remember { mutableStateOf(false) }
+        var showAdminControls by remember { mutableStateOf(false) }
+        var adminAuthorized by remember { mutableStateOf(false) }
+        var adminBusy by remember { mutableStateOf(false) }
+        var adminMessage by remember { mutableStateOf("") }
+        var adminOverview by remember { mutableStateOf<JSONObject?>(null) }
         var showTasks by remember { mutableStateOf(false) }
         var showNotes by remember { mutableStateOf(false) }
         var showTimeline by remember { mutableStateOf(false) }
@@ -954,6 +959,29 @@ class MainActivity : ComponentActivity() {
         fun markNotificationRead(id: String) {
             NotificationStore.markRead(this@MainActivity, notificationProfileId, id)
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
+        }
+        fun refreshAdminOverview() {
+            val signedIn = FirebaseAuth.getInstance().currentUser
+            if (signedIn == null) {
+                adminAuthorized = false
+                adminMessage = "Sign in with the authorised Google account to use Admin Controls."
+                return
+            }
+            adminBusy = true
+            scope.launch {
+                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorOverview() }
+                    .onSuccess { adminOverview = it; adminAuthorized = it.optBoolean("is_operator"); adminMessage = "" }
+                    .onFailure { error -> adminOverview = null; adminAuthorized = false; adminMessage = error.message ?: "Admin access could not be verified." }
+                adminBusy = false
+            }
+        }
+        LaunchedEffect(googleEmail, hybridControllerUrl) {
+            adminAuthorized = false
+            if (FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
+                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorStatus() }
+                    .onSuccess { adminAuthorized = it.optBoolean("is_operator") }
+                    .onFailure { adminAuthorized = false }
+            }
         }
         LaunchedEffect(activeProfileId) {
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
@@ -5279,6 +5307,66 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        if (showAdminControls) {
+            val overview = adminOverview
+            val batches = overview?.optJSONArray("batches")
+            val gateways = overview?.optJSONArray("gateways")
+            val ambiguous = overview?.optJSONArray("ambiguous_attempts")
+            AlertDialog(
+                onDismissRequest = { showAdminControls = false },
+                title = { Text("Admin Controls") },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Controller operations • administrator access", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        if (adminBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (adminMessage.isNotBlank()) Text(adminMessage, color = MaterialTheme.colorScheme.error)
+                        if (overview != null) {
+                            Text("Queue batches", fontWeight = FontWeight.Bold)
+                            if (batches == null || batches.length() == 0) Text("No batches found.")
+                            else for (i in 0 until batches.length()) {
+                                val batch = batches.optJSONObject(i) ?: continue
+                                val pending = batch.optInt("pending_jobs")
+                                val active = batch.optInt("active_jobs")
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                    Text("${batch.optString("status")} • ${batch.optInt("total_jobs")} devices", fontWeight = FontWeight.SemiBold)
+                                    Text("Pending: $pending • In flight / uncertain: $active • Cancelled: ${batch.optInt("cancelled_jobs")}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Batch: ${batch.optString("id")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (pending > 0 && batch.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED")) {
+                                        TextButton(enabled = !adminBusy, onClick = {
+                                            adminBusy = true
+                                            scope.launch {
+                                                runCatching {
+                                                    createGatewayHybridApiClient(hybridControllerUrl.trim()).cancelCheckBatch(
+                                                        batch.optString("id"), batch.optString("tenant_id"),
+                                                        "Administrator cancelled queued work; preserve submitted SMS attempts"
+                                                    )
+                                                }.onSuccess { adminMessage = "Unsent queued work cancellation requested. Refresh to verify counts." }
+                                                    .onFailure { adminMessage = it.message ?: "Batch cancellation failed." }
+                                                refreshAdminOverview()
+                                            }
+                                        }) { Text("Cancel unsent queued work") }
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                            Text("Gateways", fontWeight = FontWeight.Bold)
+                            if (gateways == null || gateways.length() == 0) Text("No registered Gateways.")
+                            else for (i in 0 until gateways.length()) {
+                                val gateway = gateways.optJSONObject(i) ?: continue
+                                Text("${gateway.optString("display_name")} • ${gateway.optString("health_state")}", fontWeight = FontWeight.SemiBold)
+                                Text("SMS: ${gateway.optBoolean("sms_permission_ready")} • Inbox: ${gateway.optBoolean("inbox_read_ready")} • Telephony: ${gateway.optBoolean("telephony_ready")} • Network: ${gateway.optBoolean("network_ready")}", style = MaterialTheme.typography.bodySmall)
+                                if (gateway.optString("quarantined_reason").isNotBlank()) Text("Quarantine: ${gateway.optString("quarantined_reason")}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Uncertain SMS attempts: ${ambiguous?.length() ?: 0}", fontWeight = FontWeight.Bold)
+                            Text("These attempts are not automatically resent. Resolve only after checking the Gateway inbox and original 3030 reply state.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { refreshAdminOverview() }, enabled = !adminBusy) { Text("Refresh") } },
+                dismissButton = { TextButton(onClick = { showAdminControls = false }) { Text("Close") } }
+            )
+        }
+
         if (showNotificationInbox) {
             AlertDialog(
                 onDismissRequest = { showNotificationInbox = false },
@@ -5414,7 +5502,7 @@ class MainActivity : ComponentActivity() {
         val hasAppOverlay = showAbout || showFeedback || showFiles || showSettings || showSimMenu ||
             showSmsDisclosure || showRecoverySummary || showSaveHelp || showSavedLists ||
             showHistory || showSmsInbox || showArchived || showDatabase || showSaveDialog ||
-            showDashboard || showMonthToMonthComparison || showFlags || showNotificationInbox || showTasks || showNotes || showTimeline || showVisualTrends || showNextLevel || showAgents || showSimRegReport || showLogViewer ||
+            showDashboard || showMonthToMonthComparison || showFlags || showNotificationInbox || showAdminControls || showTasks || showNotes || showTimeline || showVisualTrends || showNextLevel || showAgents || showSimRegReport || showLogViewer ||
             showExportMenu || showSnapshotMenu || showMyDevicesProfile || showMyDevicesActionMenu || showPartnerSourceMenu || partnerSummaryLoading || partnerSummaryResult != null ||
             showWelcome || showPermissionSetup
 
@@ -5444,6 +5532,7 @@ class MainActivity : ComponentActivity() {
                 showDashboard -> showDashboard = false
                 showMonthToMonthComparison -> showMonthToMonthComparison = false
                 showFlags -> showFlags = false
+                showAdminControls -> showAdminControls = false
                 showNotificationInbox -> showNotificationInbox = false
                 showTasks -> showTasks = false
                 showNotes -> showNotes = false
@@ -5640,6 +5729,18 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            if (adminAuthorized && FirebaseAuth.getInstance().currentUser != null) {
+                                NavigationDrawerItem(
+                                    label = { Text("Admin Controls", fontWeight = FontWeight.Bold) },
+                                    selected = false,
+                                    icon = { Text("🛡") },
+                                    onClick = {
+                                        drawerScope.launch { drawerState.close() }
+                                        showAdminControls = true
+                                        refreshAdminOverview()
+                                    }
+                                )
+                            }
                             NavigationDrawerItem(
                                 label = { Text("Settings", fontWeight = FontWeight.SemiBold) },
                                 selected = selectedTab == 4,
