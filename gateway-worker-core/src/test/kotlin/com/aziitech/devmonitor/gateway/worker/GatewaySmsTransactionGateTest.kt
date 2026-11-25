@@ -119,6 +119,19 @@ class GatewaySmsTransactionGateTest {
         assertEquals(SmsChannelState.IDLE, g.state(cooldownUntil))
     }
 
+
+    @Test fun confirmedPreSubmissionFailureReleasesOnlyItsMatchingTransaction() {
+        val store = InMemorySmsChannelStateStore()
+        val g = GatewaySmsTransactionGate(store, Duration.ZERO)
+        begin(g)
+        assertThrows(IllegalStateException::class.java) {
+            g.releaseAfterConfirmedPreSubmission("another-attempt", "controller confirmed no send")
+        }
+        g.releaseAfterConfirmedPreSubmission("attempt-tx-1", "controller confirmed Android was never called")
+        assertEquals(SmsChannelState.IDLE, g.state(t0.plusSeconds(1)))
+        assertNull(store.load().transaction)
+    }
+
     @Test fun controllerPreSendCancellationReleasesTheUnsentTransaction() {
         val store = InMemorySmsChannelStateStore()
         val g = GatewaySmsTransactionGate(store, Duration.ZERO)
