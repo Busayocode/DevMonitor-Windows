@@ -13,10 +13,12 @@ data class Gateway3030Result(
     val bar96: BigDecimal?,
     val duplicates: BigDecimal?,
     val monthlyTarget: BigDecimal?,
-    val status: Gateway3030Status
+    val status: Gateway3030Status,
+    val deviceCode: String? = null
 ) {
     fun toCanonicalPayload(): String = buildList {
         add("status=${status.name}")
+        deviceCode?.let { add("deviceCode=$it") }
         reportDateTime?.let { add("dateTime=$it") }
         todaySimRegCount?.let { add("todaySimRegCount=${it.toPlainString()}") }
         mtdSimRegCount?.let { add("mtdSimRegCount=${it.toPlainString()}") }
@@ -41,6 +43,17 @@ sealed interface Gateway3030ParseResult {
  * No metric is fabricated.
  */
 object Gateway3030ResponseParser {
+    /** Same explicit device-code patterns used by the Full app's SmsParser.extractCode(). */
+    fun extractCode(raw: String): String? {
+        val patterns = listOf(
+            Regex("(?i)\\b(GLO-(?:GD|DD|FD)-[A-Z0-9]+)\\b"),
+            Regex("(?im)^(?:agent\\s*code|code|device\\s*code)\\s*[:=-]\\s*([A-Z0-9-]+)\\s*$")
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            pattern.find(raw)?.groupValues?.getOrNull(1)?.trim()?.uppercase()
+        }
+    }
+
     private fun metric(body: String, vararg names: String): BigDecimal? {
         for (name in names) {
             val match = Regex("(?im)^\\s*${Regex.escape(name)}\\s*:\\s*(\\d+)").find(body)
@@ -53,7 +66,7 @@ object Gateway3030ResponseParser {
         if (body.isBlank()) return Gateway3030ParseResult.Invalid("Empty 3030 message")
         if (body.contains("agent code does not exist", ignoreCase = true)) {
             return Gateway3030ParseResult.Valid(
-                Gateway3030Result(null, null, null, null, null, null, null, null, Gateway3030Status.NOT_FOUND)
+                Gateway3030Result(null, null, null, null, null, null, null, null, Gateway3030Status.NOT_FOUND, extractCode(body))
             )
         }
         val hasTodayHeading = body.contains("Todays SIMReg Count", ignoreCase = true) ||
@@ -76,7 +89,8 @@ object Gateway3030ResponseParser {
                 bar96 = metric(body, "Bar 96"),
                 duplicates = metric(body, "Duplicates", "Duplicate"),
                 monthlyTarget = metric(body, "Monthly Target"),
-                status = Gateway3030Status.SUCCESS
+                status = Gateway3030Status.SUCCESS,
+                deviceCode = extractCode(body)
             )
         )
     }
