@@ -8849,9 +8849,13 @@ class MainActivity : ComponentActivity() {
                             Text("Checked: $checkedAt")
                             Text("Received: ${latest.optString("received_at")}")
                             Text("Source Gateway: ${latest.optString("gateway_id")}")
-                            Text("Today ${values.optString("todaySimRegCount", "—")} • MTD ${values.optString("mtdSimRegCount", "—")}")
-                            Text("Active ${values.optString("active", "—")} • Bar48 ${values.optString("bar48", "—")} • Bar96 ${values.optString("bar96", "—")}")
-                            Text("Duplicates ${values.optString("duplicates", "—")} • Target ${values.optString("monthlyTarget", "—")}")
+                            if (values.optString("status") == "NOT_FOUND") {
+                                Text("Agent code does not exist", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            } else {
+                                Text("Today ${values.optString("todaySimRegCount", "—")} • MTD ${values.optString("mtdSimRegCount", "—")}")
+                                Text("Active ${values.optString("active", "—")} • Bar48 ${values.optString("bar48", "—")} • Bar96 ${values.optString("bar96", "—")}")
+                                Text("Duplicates ${values.optString("duplicates", "—")} • Target ${values.optString("monthlyTarget", "—")}")
+                            }
                         } else if (latest != null) {
                             Text("The latest cache record did not contain a readable values object.")
                         }
@@ -8865,11 +8869,15 @@ class MainActivity : ComponentActivity() {
                                 val rowValues = row.optJSONObject("values_json")
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(row.optString("business_date") + " • " + row.optString("checked_at"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "Today ${rowValues?.optString("todaySimRegCount", "—")} • MTD ${rowValues?.optString("mtdSimRegCount", "—")} • Bar48 ${rowValues?.optString("bar48", "—")}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    if (rowValues?.optString("status") == "NOT_FOUND") {
+                                        Text("Agent code does not exist", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    } else {
+                                        Text(
+                                            "Today ${rowValues?.optString("todaySimRegCount", "—")} • MTD ${rowValues?.optString("mtdSimRegCount", "—")} • Bar48 ${rowValues?.optString("bar48", "—")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
