@@ -3,6 +3,17 @@ from pathlib import Path
 p = Path("app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
+# v353 already contains device management, including history cleanup and rename.
+# Treat that as a completed overlay rather than inserting duplicate Compose state/UI.
+if all(marker in s for marker in (
+    "var showSmsDeviceManager",
+    "fun removeSmsCheckerDevices",
+    "fun renameSmsCheckerDevice",
+    "Manage devices",
+)):
+    print("SMS Checker device management is already present; skipping overlay.")
+    raise SystemExit(0)
+
 anchor = '        var showSmsHistory by remember { mutableStateOf(false) }\n'
 addition = '''        var showSmsDeviceManager by remember { mutableStateOf(false) }
         var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
