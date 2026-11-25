@@ -2831,17 +2831,21 @@ class MainActivity : ComponentActivity() {
                                     resultTime >= batchStart && cacheBelongsToThisJob
                                 ) {
                                     val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
-                                    val result = SimRegResult(
-                                        code, QueryType.from(code), receivedAt,
-                                        values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
-                                        values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
-                                        values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
-                                        values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
-                                        values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
-                                        values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
-                                        values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
-                                        AttemptStatus.SUCCESS, values.toString()
-                                    )
+                                    val rawMessage = values.optString("rawMessage").takeIf(String::isNotBlank)
+                                    // Use the same Full-app parser on the original Gateway SMS payload.
+                                    val result = rawMessage?.let { SmsParser.parse(code, it, receivedAt) }
+                                        ?: SimRegResult(
+                                            code, QueryType.from(code), receivedAt,
+                                            values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
+                                            values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
+                                            values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
+                                            values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
+                                            values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
+                                            values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
+                                            values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                            if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS,
+                                            values.toString()
+                                        )
                                     if (selectedTab != 6) store.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
