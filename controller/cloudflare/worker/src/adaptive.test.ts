@@ -62,8 +62,10 @@ describe("adaptive Gateway policy", () => {
     expect(qualityPolicyFromEnv({GATEWAY_QUALITY_SAMPLE_SIZE:"1"}).sampleSize).toBe(3);
   });
 
-  it("accepts numeric zero as a useful result and rejects empty metrics", () => {
+  it("accepts numeric zero and the Full-app SUCCESS/NOT_FOUND statuses", () => {
     expect(isUsefulGatewayResult({ todayCount: 0, mtdCount: 0 })).toBe(true);
+    expect(isUsefulGatewayResult({ status: "SUCCESS", todaySimRegCount: null, mtdSimRegCount: null })).toBe(true);
+    expect(isUsefulGatewayResult({ status: "NOT_FOUND" })).toBe(true);
     expect(isUsefulGatewayResult({ todayCount: null, mtdCount: null, reportDateTime: "12:00" })).toBe(false);
   });
 
