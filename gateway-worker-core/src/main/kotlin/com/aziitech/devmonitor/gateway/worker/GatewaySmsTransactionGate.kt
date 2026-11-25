@@ -247,6 +247,33 @@ class GatewaySmsTransactionGate(
         return true
     }
 
+
+    /**
+     * Releases only the matching active transaction after the controller confirms
+     * that Android's SMS API was never invoked.
+     */
+    @Synchronized
+    fun releaseAfterConfirmedPreSubmission(attemptId: String, resolutionNote: String) {
+        require(attemptId.isNotBlank() && resolutionNote.isNotBlank())
+        val current = store.load()
+        if (current.state == SmsChannelState.IDLE && current.transaction == null) {
+            store.save(current.copy(lastResolutionNote = resolutionNote.take(240)))
+            return
+        }
+        val tx = current.transaction
+        check(current.state == SmsChannelState.ACTIVE && tx?.attemptId == attemptId) {
+            "Only the matching active pre-submission transaction can be released"
+        }
+        store.save(current.copy(
+            state = SmsChannelState.IDLE,
+            transaction = null,
+            drainUntil = null,
+            cancellationCooldownUntil = null,
+            cancellationRequestedAt = null,
+            lastResolutionNote = resolutionNote.take(240)
+        ))
+    }
+
     /** Permanently blocks the channel after a pre-send or send-result uncertainty. */
     @Synchronized
     fun quarantine(reason: String) {
