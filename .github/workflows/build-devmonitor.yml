@@ -3,7 +3,7 @@ name: Build DevMonitor Android and Windows
 
 on:
   push:
-    branches: [main, master, trial/direct-google-account-lan-sync, sms-checker-cancel-cooldown-v353]
+    branches: [main, master, devmonitor-four-app-v354-preserved-work, trial/direct-google-account-lan-sync, sms-checker-cancel-cooldown-v353]
     paths:
       - '**/*.zip'
       - '.github/workflows/build-devmonitor.yml'
@@ -628,6 +628,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
         run: |
           set -euo pipefail
           [ -n "$KEYSTORE_B64" ] || { echo "ERROR: Configure FIELD_PULSE_RELEASE_KEYSTORE_BASE64 or RELEASE_KEYSTORE_BASE64."; exit 1; }
