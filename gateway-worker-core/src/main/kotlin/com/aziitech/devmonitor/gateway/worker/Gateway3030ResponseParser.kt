@@ -41,16 +41,6 @@ sealed interface Gateway3030ParseResult {
  * No metric is fabricated.
  */
 object Gateway3030ResponseParser {
-    private val labels = linkedMapOf(
-        "todaySimRegCount" to listOf("Todays SIMReg Count", "Today's SIMReg Count"),
-        "mtdSimRegCount" to listOf("MTD SIMReg Count"),
-        "active" to listOf("Active"),
-        "bar48" to listOf("Bar 48"),
-        "bar96" to listOf("Bar 96"),
-        "duplicates" to listOf("Duplicates", "Duplicate"),
-        "monthlyTarget" to listOf("Monthly Target")
-    )
-
     private fun metric(body: String, vararg names: String): BigDecimal? {
         for (name in names) {
             val match = Regex("(?im)^\\s*${Regex.escape(name)}\\s*:\\s*(\\d+)").find(body)
@@ -74,7 +64,7 @@ object Gateway3030ResponseParser {
         }
 
         val dateTime = body.lineSequence().map(String::trim).firstOrNull { line ->
-            (line.contains("/") || line.contains("-")) && Regex("""\\d{1,2}:\\d{2}""").containsMatchIn(line)
+            (line.contains("/") || line.contains("-")) && Regex("""\d{1,2}:\d{2}""").containsMatchIn(line)
         }
         return Gateway3030ParseResult.Valid(
             Gateway3030Result(
