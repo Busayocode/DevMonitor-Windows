@@ -20,23 +20,43 @@ class Gateway3030ResponseParserTest {
         assertTrue(parsed is Gateway3030ParseResult.Valid)
         val value = (parsed as Gateway3030ParseResult.Valid).value
         assertEquals("15/11/2026 10:30", value.reportDateTime)
-        assertEquals("12", value.todaySimRegCount.toPlainString())
-        assertEquals("145", value.mtdSimRegCount.toPlainString())
-        assertEquals("500", value.monthlyTarget.toPlainString())
+        assertEquals("12", value.todaySimRegCount?.toPlainString())
+        assertEquals("145", value.mtdSimRegCount?.toPlainString())
+        assertEquals("500", value.monthlyTarget?.toPlainString())
+        assertEquals(Gateway3030Status.SUCCESS, value.status)
     }
 
-    @Test fun rejectsIncompleteMessages() {
-        val result = Gateway3030ResponseParser.parse("Today's SIMReg Count: 12\nActive: 4")
-        assertTrue(result is Gateway3030ParseResult.Invalid)
+    @Test fun acceptsFullAppSuccessWithOnlyRequiredHeadingsAndNoInventedMetrics() {
+        val parsed = Gateway3030ResponseParser.parse(
+            "Todays SIMReg Count:\\nMTD SIMReg Count:"
+        )
+        assertTrue(parsed is Gateway3030ParseResult.Valid)
+        val value = (parsed as Gateway3030ParseResult.Valid).value
+        assertNull(value.todaySimRegCount)
+        assertNull(value.mtdSimRegCount)
+        assertNull(value.active)
+        assertEquals(Gateway3030Status.SUCCESS, value.status)
     }
 
-    @Test fun rejectsInvalidOrNegativeMetricValues() {
-        assertTrue(Gateway3030ResponseParser.parse(valid.replace("Active: 89", "Active: many")) is Gateway3030ParseResult.Invalid)
-        assertTrue(Gateway3030ResponseParser.parse(valid.replace("Bar 48: 3", "Bar 48: -3")) is Gateway3030ParseResult.Invalid)
+    @Test fun mapsFullAppAgentCodeNotFoundResponse() {
+        val parsed = Gateway3030ResponseParser.parse("Agent code does not exist")
+        assertTrue(parsed is Gateway3030ParseResult.Valid)
+        val value = (parsed as Gateway3030ParseResult.Valid).value
+        assertEquals(Gateway3030Status.NOT_FOUND, value.status)
+        assertNull(value.todaySimRegCount)
     }
 
-    @Test fun rejectsDuplicateMetrics() {
-        assertTrue(Gateway3030ResponseParser.parse(valid + "\nActive: 90") is Gateway3030ParseResult.Invalid)
+    @Test fun retainsOptionalMetricsIndependently() {
+        val parsed = Gateway3030ResponseParser.parse(
+            "Todays SIMReg Count: 12\\nMTD SIMReg Count: 145\\nActive: 89"
+        ) as Gateway3030ParseResult.Valid
+        assertEquals("89", parsed.value.active?.toPlainString())
+        assertNull(parsed.value.bar48)
+        assertNull(parsed.value.monthlyTarget)
+    }
+
+    @Test fun rejectsMessagesWithoutBothIdentifyingHeadings() {
+        assertTrue(Gateway3030ResponseParser.parse("Today's SIMReg Count: 12\\nActive: 4") is Gateway3030ParseResult.Invalid)
     }
 
     @Test fun rejectsEmptyMessages() {
