@@ -1,4 +1,5 @@
 name: Repository-wide Actions artifact cleanup
+# Trigger repository-wide retention cleanup after source archive removal.
 
 on:
   push:
