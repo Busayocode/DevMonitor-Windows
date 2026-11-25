@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - devmonitor-5.0-integration-work
-      - devmonitor-four-app-v354-preserved-work
     paths:
       - 'app/**'
       - 'gateway-app/**'
