@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           grep -q 'versionCode = 363' app/build.gradle.kts
-          grep -q '5.0.0-FULL-ADMIN-MENU-V363' app/build.gradle.kts
+          grep -q '5.0.0-FULL-ADMIN-MENU-V364' app/build.gradle.kts
 
       - name: Test Full DevMonitor and shared Hybrid module
         run: |
@@ -115,7 +115,7 @@ jobs:
       - name: Preserve signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Android-v363-Admin-Queue-Fix
+          name: DevMonitor-Full-Android-v364-Admin-Queue-Fix
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
@@ -131,9 +131,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk "release-assets/DevMonitor-Full-v363-build-${RUN_NUMBER}.apk"
-          TAG="devmonitor-full-admin-queue-v363-build-${RUN_NUMBER}"
-          TITLE="DevMonitor Full Android v363 — Admin Controls and Queue Expiry"
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/DevMonitor-Full-v364-build-${RUN_NUMBER}.apk"
+          TAG="devmonitor-full-admin-queue-v364-build-${RUN_NUMBER}"
+          TITLE="DevMonitor Full Android v364 — Admin Controls and Queue Expiry"
           printf 'Full DevMonitor Android APK only.\n\nCommit: %s\nWorkflow run: https://github.com/%s/actions/runs/%s\n' "$COMMIT_SHA" "$GH_REPO" "$RUN_ID" > release-notes.md
           gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
           gh release upload "$TAG" release-assets/*.apk
