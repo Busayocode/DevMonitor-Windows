@@ -165,7 +165,7 @@ class Gateway3030InboxProcessor(
                     checkedAt = checkedAt.toString(),
                     receivedAt = receivedAt.toString(),
                     values = values,
-                    parserVersion = "3030-v1"
+                    parserVersion = "3030-full-parity-v2"
                 )
                 inbox.markDecision(row.fingerprint, "SUBMITTED_TO_CONTROLLER", "Controller accepted result for attempt $attemptId")
                 submitted++
