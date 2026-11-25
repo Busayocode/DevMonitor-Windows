@@ -260,7 +260,7 @@ class SqliteSmsChannelStateStore(context: Context) : SmsChannelStateStore {
         if (!has(key) || isNull(key)) null else optString(key).takeIf(String::isNotBlank)
 
 
-    /** Returns in-flight or uncertain dispatches. A controller-confirmed SEND_FAILED is terminal and retryable, not unresolved. */
+    /** Build 363: only in-flight or uncertain dispatches block recovery; a controller-confirmed SEND_FAILED is terminal and retryable. */
     @Synchronized
     fun loadUnresolvedDispatches(): List<GatewayUnresolvedDispatch> {
         val db = helper.readableDatabase
