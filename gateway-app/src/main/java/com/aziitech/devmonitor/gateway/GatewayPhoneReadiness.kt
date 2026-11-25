@@ -32,7 +32,7 @@ object GatewayPhoneReadiness {
         if (!phoneStateGranted) {
             return GatewayPhoneReadinessState(
                 smsReady, inboxReadReady, false, null,
-                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; phone-state permission missing; no SIM is validated"
+                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; phone-state permission missing; no SIM is validated"
             )
         }
 
@@ -43,7 +43,7 @@ object GatewayPhoneReadiness {
             if (selectedId == null) {
                 return GatewayPhoneReadinessState(
                     smsReady, inboxReadReady, false, null,
-                    "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; no SIM selected"
+                    "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; no SIM selected"
                 )
             }
             val subscriptions = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
@@ -52,7 +52,7 @@ object GatewayPhoneReadiness {
             if (selected == null) {
                 return GatewayPhoneReadinessState(
                     smsReady, inboxReadReady, false, selectedId,
-                    "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; selected SIM is not active"
+                    "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; selected SIM is not active"
                 )
             }
             val manager = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
@@ -65,17 +65,17 @@ object GatewayPhoneReadiness {
             val ready = simState == TelephonyManager.SIM_STATE_READY
             GatewayPhoneReadinessState(
                 smsReady, inboxReadReady, ready, selectedId,
-                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; selected SIM ${if (ready) "ready" else "not ready"}"
+                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; selected SIM ${if (ready) "ready" else "not ready"}"
             )
         } catch (_: SecurityException) {
             GatewayPhoneReadinessState(
                 smsReady, inboxReadReady, false, null,
-                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; Android denied SIM status access"
+                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; Android denied SIM status access"
             )
         } catch (_: RuntimeException) {
             GatewayPhoneReadinessState(
                 smsReady, inboxReadReady, false, null,
-                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; inbox recovery ${if (inboxReadReady) "ready" else "unavailable"}; SIM status unavailable"
+                "SMS send/receive ${if (smsReady) "ready" else "incomplete"}; SIM status unavailable"
             )
         }
     }
