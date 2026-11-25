@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
+import com.aziitech.devmonitor.gateway.worker.GatewaySystemSmsInboxRecovery
 import com.aziitech.devmonitor.gateway.worker.AndroidGatewayCredentialStore
 import com.aziitech.devmonitor.gateway.worker.AndroidGatewayLeaseTokenStore
 import com.aziitech.devmonitor.gateway.worker.GatewayAttemptState
@@ -250,6 +251,15 @@ class GatewayForegroundService : Service() {
             )
             return when (recovery.status) {
                 GatewayRecoveryStatus.RESUME_WAITING_FOR_REPLY -> {
+                    // System-inbox recovery supplements the live SMS_RECEIVED receiver. It is
+                    // limited to 3030 messages received after the exact active attempt began.
+                    val awaiting = ledger.loadUnresolvedDispatches()
+                        .singleOrNull { it.attempt.state == GatewayAttemptState.AWAITING_REPLY }
+                    val attemptStart = awaiting?.attempt?.sentAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                        ?: awaiting?.attempt?.sendStartedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                    val recoveredFromSystemInbox = if (attemptStart != null) {
+                        GatewaySystemSmsInboxRecovery.importActiveAttemptReplies(applicationContext, inbox, attemptStart)
+                    } else 0
                     val processor = Gateway3030InboxProcessor(inbox, gate)
                     val intake = processor.processUnassigned()
                     val submitted = processor.submitAcceptedPending(
@@ -261,6 +271,7 @@ class GatewayForegroundService : Service() {
                         submitted > 0 -> recovery.cooldownUntil?.let { cooldownStatusText(it) + " Submitted " + submitted + " verified 3030 result(s); original replies remain correlated." } ?: "Submitted " + submitted + " verified 3030 result(s)."
                         intake.acceptedPendingController > 0 -> "Verified 3030 reply durably staged; guarded controller submission is pending."
                         intake.unassigned > 0 || intake.duplicates > 0 -> "3030 inbox reviewed: " + intake.unassigned + " unassigned, " + intake.duplicates + " duplicate."
+                        recoveredFromSystemInbox > 0 -> "Recovered $recoveredFromSystemInbox missed 3030 inbox message(s); existing attempt gate and controller checks still apply. No resend."
                         else -> recovery.cooldownUntil?.let { cooldownStatusText(it) + " Original reply intake remains active." } ?: "Recovered the exact active attempt and resumed 3030 reply intake. No resend."
                     }
                 }
