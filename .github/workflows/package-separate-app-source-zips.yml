@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -42,9 +42,18 @@ jobs:
           package_app Gateway-Worker-App gateway-app gateway-auth-android gateway-worker-core
           package_app Gateway-Edition-App gateway-edition-app hybrid-core
           ls -lh out/*.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Separate-App-Source-ZIPs-v354
-          path: out/*.zip
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish ZIP files on the working branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source-zips
+          cp out/*.zip source-zips/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source-zips/*.zip
+          if git diff --cached --quiet; then
+            echo "Source ZIPs are already current."
+          else
+            git commit -m "Publish separate app source ZIPs v354"
+            git push origin HEAD:fix/gateway-hybrid-one-step-v354
+          fi
