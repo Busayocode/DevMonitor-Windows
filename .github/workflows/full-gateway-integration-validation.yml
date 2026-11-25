@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devmonitor-four-app-v354-preserved-work
+      - devmonitor-admin-console-2026-11-25
     paths:
       - 'app/**'
       - 'gateway-app/**'
