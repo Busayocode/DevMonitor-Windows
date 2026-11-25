@@ -39,35 +39,17 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         try {
             controller.markSending(work.jobId, work.attemptId, ledger, leaseTokens)
         } catch (failure: Exception) {
-            // If the parent batch was cancelled before the SENDING transition,
-            // release the lease as a clean pre-send cancellation, not ambiguity.
             val latest = runCatching { controller.fetchActiveAttempt(leaseTokens) }.getOrNull()
-            if (latest?.batchCancellationRequested == true &&
+            val parentCancelled = latest?.batchCancellationRequested == true &&
                 latest.jobId == work.jobId && latest.attemptId == work.attemptId
-            ) {
-                safelyRecordConfirmedPreSubmission(
-                    work, "Parent Hybrid batch cancellation arrived before Android SMS submission",
-                    controller, ledger, leaseTokens, gate
-                )
-                return GatewayCoordinatedDispatch.NotSent(
-                    "Parent batch cancellation stopped dispatch before Android SMS submission."
-                )
-            }
-            // No Android SMS call has occurred. Record a definitive pre-submission
-            // failure; only the controller may release the lease for retry/cancellation.
-            safelyRecordConfirmedPreSubmission(
-                work, "SENDING acceptance could not be confirmed; no SMS was submitted",
-                controller, ledger, leaseTokens, gate
-            )
+            val reason = if (parentCancelled)
+                "Parent Hybrid batch cancellation arrived before Android SMS submission"
+            else
+                "SENDING acceptance could not be confirmed; no Android SMS was submitted"
+            safelyRecordConfirmedPreSubmission(work, reason, controller, ledger, leaseTokens, gate)
             return GatewayCoordinatedDispatch.NotSent(
-                "Controller SENDING acceptance could not be confirmed; no SMS was sent. Reconcile this lease before further work."
-            )
-            }
-            // No Android SMS call has occurred. Ask the controller to cancel the
-            // accepted-or-uncertain lease as a confirmed pre-send cancellation.
-            safelyRecordConfirmedPreSubmission(work, "SENDING acceptance could not be confirmed; no SMS was submitted", controller, ledger, leaseTokens, gate)
-            return GatewayCoordinatedDispatch.NotSent(
-                "Controller SENDING acceptance could not be confirmed; no SMS was sent. Reconcile this lease before further work."
+                if (parentCancelled) "Parent batch cancellation stopped dispatch before Android SMS submission."
+                else "Controller SENDING acceptance could not be confirmed; no SMS was submitted. Reconcile this lease before further work."
             )
         }
 
