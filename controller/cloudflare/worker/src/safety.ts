@@ -1,6 +1,13 @@
 export type AttemptState = "LEASED" | "SENDING" | "AWAITING_REPLY" | "AMBIGUOUS" | "COMPLETED" | "REJECTED";
 export type CancellationOutcome = "CANCELLED_BEFORE_SEND" | "CANCEL_REQUESTED_IN_FLIGHT" | "BLOCKED_QUARANTINED";
 
+/** Unclaimed queue work expires after six hours; sent/uncertain attempts are never covered by this TTL. */
+export const QUEUED_JOB_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+export function queueExpiryCutoff(nowMs: number): string {
+  return new Date(nowMs - QUEUED_JOB_MAX_AGE_MS).toISOString();
+}
+
 export function replyTimeoutSeconds(profile: string): number {
   return /partner/i.test(profile) ? 180 : 120;
 }
