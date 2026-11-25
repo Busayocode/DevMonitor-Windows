@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devmonitor-5.0-integration-work
+      - devmonitor-four-app-v354-preserved-work
     paths:
       - 'app/**'
       - 'gateway-app/**'
@@ -15,7 +16,6 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
-      - '.github/workflows/full-gateway-integration-validation.yml'
   workflow_dispatch:
     inputs:
       run_gateway_emulator:
