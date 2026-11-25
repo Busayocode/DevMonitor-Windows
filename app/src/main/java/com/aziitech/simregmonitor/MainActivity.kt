@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Checkbox
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -945,6 +946,7 @@ class MainActivity : ComponentActivity() {
         var adminBusy by remember { mutableStateOf(false) }
         var adminMessage by remember { mutableStateOf("") }
         var adminOverview by remember { mutableStateOf<JSONObject?>(null) }
+        var selectedAdminBatchIds by remember { mutableStateOf<Set<String>>(emptySet()) }
         var showTasks by remember { mutableStateOf(false) }
         var showNotes by remember { mutableStateOf(false) }
         var showTimeline by remember { mutableStateOf(false) }
@@ -5305,40 +5307,116 @@ class MainActivity : ComponentActivity() {
             val batches = overview?.optJSONArray("batches")
             val gateways = overview?.optJSONArray("gateways")
             val ambiguous = overview?.optJSONArray("ambiguous_attempts")
-            AlertDialog(
-                onDismissRequest = { showAdminControls = false },
-                title = { Text("Admin Controls") },
-                text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Controller operations • administrator access", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            val eligibleBatches = (0 until (batches?.length() ?: 0)).mapNotNull { index ->
+                batches?.optJSONObject(index)
+            }.filter { it.optInt("pending_jobs") > 0 &&
+                it.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED") }
+            val selectedCount = eligibleBatches.count { selectedAdminBatchIds.contains(it.optString("id")) }
+            fun requestBatchCancellation(batch: JSONObject, client: GatewayHybridApiClient) {
+                client.cancelCheckBatch(
+                    batch.optString("id"), batch.optString("tenant_id"),
+                    "Administrator cleared unsent queued work; submitted SMS attempts are preserved"
+                )
+            }
+            fun clearAdminBatches(targets: List<JSONObject>, successMessage: String) {
+                if (adminBusy || targets.isEmpty()) return
+                adminBusy = true
+                scope.launch {
+                    var succeeded = 0
+                    val failures = mutableListOf<String>()
+                    val client = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    targets.forEach { batch ->
+                        runCatching { requestBatchCancellation(batch, client) }
+                            .onSuccess { succeeded++ }
+                            .onFailure { failures += "${batch.optString("id").take(8)}: ${it.message ?: "failed"}" }
+                    }
+                    selectedAdminBatchIds = emptySet()
+                    adminMessage = if (failures.isEmpty()) {
+                        "$successMessage ($succeeded batch(es)). Refreshing queue."
+                    } else {
+                        "$successMessage: $succeeded succeeded, ${failures.size} failed. ${failures.take(2).joinToString("; ")}"
+                    }
+                    refreshAdminOverview()
+                }
+            }
+            Dialog(
+                onDismissRequest = { if (!adminBusy) showAdminControls = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.96f).padding(8.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Admin Controls", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text("Controller operations • administrator access", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            TextButton(onClick = { showAdminControls = false }, enabled = !adminBusy) { Text("Close") }
+                        }
                         if (adminBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (adminMessage.isNotBlank()) Text(adminMessage, color = MaterialTheme.colorScheme.error)
-                        if (overview != null) {
+                        if (adminMessage.isNotBlank()) Text(adminMessage, color = if (adminMessage.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { refreshAdminOverview() }, enabled = !adminBusy) { Text("Refresh") }
+                            OutlinedButton(onClick = { selectedAdminBatchIds = eligibleBatches.map { it.optString("id") }.toSet() }, enabled = !adminBusy && eligibleBatches.isNotEmpty()) { Text("Select All") }
+                            OutlinedButton(onClick = { selectedAdminBatchIds = emptySet() }, enabled = !adminBusy && selectedAdminBatchIds.isNotEmpty()) { Text("Deselect") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { clearAdminBatches(eligibleBatches.filter { selectedAdminBatchIds.contains(it.optString("id")) }, "Selected queue work cleared") },
+                                enabled = !adminBusy && selectedCount > 0
+                            ) { Text("Clear Selected ($selectedCount)") }
+                            Button(
+                                onClick = { clearAdminBatches(eligibleBatches, "All eligible queued work cleared") },
+                                enabled = !adminBusy && eligibleBatches.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            ) { Text("Clear All Unsent") }
+                        }
+                        Text(
+                            "Clear actions cancel queued work that has not sent an SMS. They do not delete history or recall a submitted SMS. In-flight and uncertain attempts are protected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider()
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Text("Queue batches", fontWeight = FontWeight.Bold)
+                            Text("${eligibleBatches.size} batch(es) with unsent work • ${selectedCount} selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (batches == null || batches.length() == 0) Text("No batches found.")
                             else for (i in 0 until batches.length()) {
                                 val batch = batches.optJSONObject(i) ?: continue
+                                val id = batch.optString("id")
                                 val pending = batch.optInt("pending_jobs")
                                 val active = batch.optInt("active_jobs")
-                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                    Text("${batch.optString("status")} • ${batch.optInt("total_jobs")} devices", fontWeight = FontWeight.SemiBold)
-                                    Text("Pending: $pending • In flight / uncertain: $active • Failed: ${batch.optInt("failed_jobs")} • Cancelled: ${batch.optInt("cancelled_jobs")}", style = MaterialTheme.typography.bodySmall)
-                                    Text("Batch: ${batch.optString("id")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (pending > 0 && batch.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED")) {
-                                        TextButton(enabled = !adminBusy, onClick = {
-                                            adminBusy = true
-                                            scope.launch {
-                                                runCatching {
-                                                    createGatewayHybridApiClient(hybridControllerUrl.trim()).cancelCheckBatch(
-                                                        batch.optString("id"), batch.optString("tenant_id"),
-                                                        "Administrator cancelled queued work; preserve submitted SMS attempts"
-                                                    )
-                                                }.onSuccess { adminMessage = "Unsent queued work cancellation requested. Refresh to verify counts." }
-                                                    .onFailure { adminMessage = it.message ?: "Batch cancellation failed." }
-                                                refreshAdminOverview()
-                                            }
-                                        }) { Text("Cancel unsent queued work") }
+                                val eligible = pending > 0 && batch.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED")
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    if (eligible) {
+                                        Checkbox(
+                                            checked = selectedAdminBatchIds.contains(id),
+                                            onCheckedChange = { checked ->
+                                                selectedAdminBatchIds = if (checked) selectedAdminBatchIds + id else selectedAdminBatchIds - id
+                                            },
+                                            enabled = !adminBusy
+                                        )
+                                    } else Spacer(Modifier.width(48.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${batch.optString("status")} • ${batch.optInt("total_jobs")} devices", fontWeight = FontWeight.SemiBold)
+                                        Text("Pending: $pending • In flight / uncertain: $active • Failed: ${batch.optInt("failed_jobs")} • Cancelled: ${batch.optInt("cancelled_jobs")}", style = MaterialTheme.typography.bodySmall)
+                                        Text("Batch: $id", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
+                                if (eligible) {
+                                    TextButton(enabled = !adminBusy, onClick = {
+                                        clearAdminBatches(listOf(batch), "Queued work for this batch cleared")
+                                    }) { Text("Clear this batch") }
                                 }
                                 HorizontalDivider()
                             }
@@ -5349,15 +5427,14 @@ class MainActivity : ComponentActivity() {
                                 Text("${gateway.optString("display_name")} • ${gateway.optString("health_state")}", fontWeight = FontWeight.SemiBold)
                                 Text("SMS: ${gateway.optBoolean("sms_permission_ready")} • Inbox: ${gateway.optBoolean("inbox_read_ready")} • Telephony: ${gateway.optBoolean("telephony_ready")} • Network: ${gateway.optBoolean("network_ready")}", style = MaterialTheme.typography.bodySmall)
                                 if (gateway.optString("quarantined_reason").isNotBlank()) Text("Quarantine: ${gateway.optString("quarantined_reason")}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                HorizontalDivider()
                             }
                             Text("Uncertain SMS attempts: ${ambiguous?.length() ?: 0}", fontWeight = FontWeight.Bold)
                             Text("These attempts are not automatically resent. Resolve only after checking the Gateway inbox and original 3030 reply state.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                },
-                confirmButton = { TextButton(onClick = { refreshAdminOverview() }, enabled = !adminBusy) { Text("Refresh") } },
-                dismissButton = { TextButton(onClick = { showAdminControls = false }) { Text("Close") } }
-            )
+                }
+            }
         }
 
         if (showNotificationInbox) {
