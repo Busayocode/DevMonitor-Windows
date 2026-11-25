@@ -3,6 +3,17 @@ from pathlib import Path
 p = Path("MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
+# v353 already opens the full-screen history page from the menu and device cards.
+# Avoid duplicating the remembered device-code state or rewriting already-correct routes.
+if all(marker in s for marker in (
+    "var smsHistoryDeviceCode",
+    "initialDeviceCode = smsHistoryDeviceCode",
+    "smsHistoryDeviceCode = code",
+    "smsHistoryDeviceCode = null; showSmsHistory = true",
+)):
+    print("SMS Checker history entry points are already integrated; skipping overlay.")
+    raise SystemExit(0)
+
 anchor = '        var showSmsHistory by remember { mutableStateOf(false) }'
 if anchor not in s:
     raise SystemExit("SMS history state anchor not found.")
