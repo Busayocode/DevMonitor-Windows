@@ -220,7 +220,7 @@ async function recover(db:D1Database,runMaintenance=false){
   else await db.batch([db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code='POSSIBLE_SEND_OR_REPLY_TIMEOUT' WHERE id=? AND state IN ('SENDING','AWAITING_REPLY')").bind(a.id),db.prepare("UPDATE dm_check_jobs SET state=CASE WHEN EXISTS(SELECT 1 FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome IN('CANCELLED_AFTER_SEND','BLOCKED_QUARANTINED')) OR EXISTS(SELECT 1 FROM dm_check_batches WHERE id=? AND cancellation_requested_at IS NOT NULL) THEN 'CANCELLED' ELSE 'AMBIGUOUS' END,updated_at=? WHERE id=? AND state IN ('SENDING','AWAITING_REPLY')").bind(a.id,a.batch_id,n,a.job_id),db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='Possible SMS transmission; operator review required',accept_pool_jobs=0,updated_at=? WHERE id=?").bind(n,a.gateway_id)]);if(a.gateway_health!=="QUARANTINED")await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at) VALUES(?,?,?,?)",a.gateway_id,a.gateway_health,"QUARANTINED",n);
   await refreshBatch(db,a.batch_id);
  }
- await advanceRequesterTurn(db);
+ if(expired.length>0||runMaintenance)await advanceRequesterTurn(db);
  if(runMaintenance){
   await rebalance(db);
   const minute=new Date(Math.floor(Date.parse(n)/300000)*300000).toISOString().slice(0,16)+":00.000Z";
