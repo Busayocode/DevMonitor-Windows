@@ -454,6 +454,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const dispatch=await dispatchSnapshot(db);
    return response({gateway_id:g.id,active_attempt:active||null,waiting_jobs:waiting,waiting_count:waiting.length,dispatch_state:dispatch,worker_health:g.health_state,heartbeat_at:g.heartbeat_at,note:"Only this Gateway's current attempt and globally eligible jobs are shown. Owner jobs are prioritised. Lease tokens are never exposed."},200,origin);
   }
+  // Claim failures are tagged by stage so D1/runtime faults can be isolated from phone readiness.
   if(m==="POST"&&p==="/v1/gateway/jobs/claim"){
    const g=await authGateway(req,env);
    let stage="claim_start";
