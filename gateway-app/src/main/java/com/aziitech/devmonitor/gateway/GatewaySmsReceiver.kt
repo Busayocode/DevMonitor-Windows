@@ -36,8 +36,9 @@ class GatewaySmsReceiver : BroadcastReceiver() {
                 val ordered = parts.sortedBy { it.timestampMillis }
                 val body = ordered.joinToString(separator = "") { it.messageBody.orEmpty() }
                 if (body.isBlank()) return@forEach
-                val receivedAt = ordered.maxOfOrNull { it.timestampMillis }
-                    ?: System.currentTimeMillis()
+                // Carrier timestamps can be skewed or arrive out of order. Correlation
+                // uses the handset receipt time; the carrier timestamp is not authoritative.
+                val receivedAt = System.currentTimeMillis()
                 runCatching {
                     store.record3030(sender, receivedAt, subscriptionId, body)
                 }
