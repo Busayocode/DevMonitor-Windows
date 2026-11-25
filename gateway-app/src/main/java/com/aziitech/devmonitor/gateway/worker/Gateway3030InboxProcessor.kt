@@ -58,18 +58,26 @@ class Gateway3030InboxProcessor(
                         row.fingerprint, receivedAt, parsed.value.toCanonicalPayload()
                     )) {
                         is InboundSmsDecision.Accepted -> {
-                            val staged = inbox.stageAccepted(
-                                fingerprint = row.fingerprint,
-                                jobId = decision.transaction.jobId,
-                                attemptId = decision.transaction.attemptId,
-                                normalizedPayload = decision.normalizedPayload
-                            )
-                            if (staged) {
-                                accepted++
-                            } else {
-                                gate.quarantine("3030 reply was correlated but could not be durably staged")
-                                inbox.markDecision(row.fingerprint, "QUARANTINED", "Could not persist correlated attempt identity")
+                            val explicitCode = parsed.value.deviceCode
+                            val expectedCode = decision.transaction.canonicalDeviceId.trim().uppercase(Locale.ROOT)
+                            if (explicitCode != null && explicitCode.trim().uppercase(Locale.ROOT) != expectedCode) {
+                                gate.quarantine("3030 reply explicitly named $explicitCode but active attempt belongs to $expectedCode")
+                                inbox.markDecision(row.fingerprint, "QUARANTINED", "Explicit SMS device code did not match the active Gateway attempt")
                                 unassigned++
+                            } else {
+                                val staged = inbox.stageAccepted(
+                                    fingerprint = row.fingerprint,
+                                    jobId = decision.transaction.jobId,
+                                    attemptId = decision.transaction.attemptId,
+                                    normalizedPayload = decision.normalizedPayload
+                                )
+                                if (staged) {
+                                    accepted++
+                                } else {
+                                    gate.quarantine("3030 reply was correlated but could not be durably staged")
+                                    inbox.markDecision(row.fingerprint, "QUARANTINED", "Could not persist correlated attempt identity")
+                                    unassigned++
+                                }
                             }
                         }
                         is InboundSmsDecision.Unassigned -> {
