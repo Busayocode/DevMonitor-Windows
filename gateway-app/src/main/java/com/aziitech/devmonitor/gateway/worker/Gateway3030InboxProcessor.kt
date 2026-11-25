@@ -139,14 +139,14 @@ class Gateway3030InboxProcessor(
                 return@forEach
             }
             val result = parsed.value
-            val values = JSONObject()
-                .put("todaySimRegCount", result.todaySimRegCount)
-                .put("mtdSimRegCount", result.mtdSimRegCount)
-                .put("active", result.active)
-                .put("bar48", result.bar48)
-                .put("bar96", result.bar96)
-                .put("duplicates", result.duplicates)
-                .put("monthlyTarget", result.monthlyTarget)
+            val values = JSONObject().put("status", result.status.name)
+            result.todaySimRegCount?.let { values.put("todaySimRegCount", it) }
+            result.mtdSimRegCount?.let { values.put("mtdSimRegCount", it) }
+            result.active?.let { values.put("active", it) }
+            result.bar48?.let { values.put("bar48", it) }
+            result.bar96?.let { values.put("bar96", it) }
+            result.duplicates?.let { values.put("duplicates", it) }
+            result.monthlyTarget?.let { values.put("monthlyTarget", it) }
             if (!result.reportDateTime.isNullOrBlank()) values.put("reportDateTime", result.reportDateTime)
 
             val businessDate = parseBusinessDate(result.reportDateTime)
