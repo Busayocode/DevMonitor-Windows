@@ -68,7 +68,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         } catch (failure: Exception) {
             safelyRecordConfirmedPreSubmission(work, "Local SMS channel was not safe to begin: ${failure.javaClass.simpleName}",
                 controller, ledger, leaseTokens, gate)
-            return GatewayCoordinatedDispatch.NotSent("SMS channel is not idle; controller attempt was marked ambiguous.")
+            return GatewayCoordinatedDispatch.NotSent("SMS channel was not safe to begin; the controller was asked to record a confirmed pre-submission failure.")
         }
 
         try {
@@ -90,13 +90,12 @@ class GatewaySmsDispatchCoordinator(context: Context) {
         } catch (failure: Exception) {
             safelyRecordConfirmedPreSubmission(work, "Could not persist transaction before SMS submission",
                 controller, ledger, leaseTokens, gate)
-            return GatewayCoordinatedDispatch.NotSent("Durable transaction preparation failed; no SMS was sent.")
+            return GatewayCoordinatedDispatch.NotSent("Durable transaction preparation failed; the controller was asked to record a confirmed pre-submission failure.")
         }
 
         // Recheck the operator's opt-in at the last possible point. If it was
         // switched off after the controller entered SENDING, do not call Android.
-        // The state is conservatively marked ambiguous because the server cannot
-        // prove whether the irreversible send boundary was crossed.
+        // The controller records this as a confirmed pre-submission failure.
         val stillEnabled = appContext.getSharedPreferences(
             GatewayForegroundService.PREFERENCES,
             Context.MODE_PRIVATE
@@ -108,7 +107,7 @@ class GatewaySmsDispatchCoordinator(context: Context) {
                 controller, ledger, leaseTokens, gate
             )
             return GatewayCoordinatedDispatch.NotSent(
-                "Outbound SMS was switched OFF before Android submission. The attempt remains protected for operator reconciliation."
+                "Outbound SMS was switched OFF before Android submission. The controller recorded a pre-send block; no SMS was submitted."
             )
         }
 
