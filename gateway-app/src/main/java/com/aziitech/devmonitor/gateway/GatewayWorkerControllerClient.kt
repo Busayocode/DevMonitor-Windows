@@ -270,6 +270,47 @@ class GatewayWorkerControllerClient(
         }
     }
 
+
+    /**
+     * Records a definitive block before the Android SMS API was invoked.
+     * The controller decides whether to retry or cancel a parent-cancelled batch.
+     */
+    suspend fun markNotSentBeforeSubmission(
+        jobId: String,
+        attemptId: String,
+        reason: String,
+        ledger: SqliteSmsChannelStateStore,
+        leaseTokens: AndroidGatewayLeaseTokenStore
+    ) {
+        requireUuid(jobId)
+        requireUuid(attemptId)
+        require(reason.isNotBlank())
+        val token = requireLeaseToken(leaseTokens, attemptId)
+        val response = post(jobPath(jobId, "send-failed"), JSONObject()
+            .put("attempt_id", attemptId)
+            .put("lease_token", token)
+            .put("failure_code", "PRE_ANDROID_SUBMISSION_BLOCKED")
+            .put("failure_stage", "BEFORE_ANDROID_SUBMISSION")
+            .put("reason", reason.take(160)))
+        val nextJobState = GatewayJobState.valueOf(response.getString("state"))
+        val nextAttemptState = GatewayAttemptState.valueOf(response.getString("attempt_state"))
+        withContext(Dispatchers.IO) {
+            val (job, attempt) = requireLocalPair(ledger, jobId, attemptId)
+            val now = Instant.now().toString()
+            ledger.saveJobAndAttempt(
+                job.copy(state = nextJobState, updatedAt = now),
+                attempt.copy(
+                    state = nextAttemptState,
+                    completedAt = now,
+                    errorCode = "PRE_ANDROID_SUBMISSION_BLOCKED",
+                    errorMessage = reason.take(160),
+                    updatedAt = now
+                )
+            )
+            leaseTokens.remove(attemptId)
+        }
+    }
+
     suspend fun markAwaitingReply(
         jobId: String,
         attemptId: String,

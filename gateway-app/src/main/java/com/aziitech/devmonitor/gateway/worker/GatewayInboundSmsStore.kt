@@ -183,6 +183,14 @@ class GatewayInboundSmsStore(context: Context) {
         return rows
     }
 
+    /** True when a reply result may have been submitted already or is awaiting controller submission. */
+    @Synchronized
+    fun hasUnresolvedControllerSubmission(): Boolean =
+        helper.readableDatabase.rawQuery(
+            "SELECT 1 FROM inbound_3030 WHERE processing_state IN ('ACCEPTED_PENDING_CONTROLLER', 'SUBMISSION_IN_PROGRESS', 'SUBMISSION_UNCERTAIN') LIMIT 1",
+            null
+        ).use { it.moveToFirst() }
+
     fun close() = helper.close()
 
     private fun fingerprint(sender: String, receivedAt: Long, body: String): String {

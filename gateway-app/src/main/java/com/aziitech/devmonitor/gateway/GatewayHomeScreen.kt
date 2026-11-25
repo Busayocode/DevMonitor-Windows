@@ -57,6 +57,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import com.aziitech.devmonitor.gateway.ui.AuroraBlue
@@ -127,7 +129,8 @@ fun GatewayHomeScreen(
     onOutboundSmsEnabledChange: (Boolean) -> Unit,
     queueSnapshot: JSONObject?,
     queueLoading: Boolean,
-    onRefreshQueue: () -> Unit
+    onRefreshQueue: () -> Unit,
+    onResolveQuarantine: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
@@ -313,7 +316,7 @@ fun GatewayHomeScreen(
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode
                             )
-                            else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings)
+                            else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -624,13 +627,40 @@ private fun GatewayPhoneContent(
 @Composable
 private fun GatewaySettingsContent(
     batteryOptimizationIgnored: Boolean,
-    onOpenBatterySettings: () -> Unit
+    onOpenBatterySettings: () -> Unit,
+    onResolveQuarantine: () -> Unit
 ) {
+    var showQuarantineConfirmation by rememberSaveable { mutableStateOf(false) }
+    var inboxReviewed by rememberSaveable { mutableStateOf(false) }
+    if (showQuarantineConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showQuarantineConfirmation = false; inboxReviewed = false },
+            title = { Text("Resolve SMS channel quarantine?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("This action is only safe after checking the 3030 inbox and confirming that no reply from the previous request is still outstanding. The app will independently verify that the controller has no active attempt and that no local result is awaiting submission.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = inboxReviewed, onCheckedChange = { inboxReviewed = it })
+                        Text("I reviewed the 3030 inbox and confirmed it is drained.")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQuarantineConfirmation = false; onResolveQuarantine(); inboxReviewed = false }, enabled = inboxReviewed) { Text("Verify and resolve") }
+            },
+            dismissButton = { TextButton(onClick = { showQuarantineConfirmation = false; inboxReviewed = false }) { Text("Cancel") } }
+        )
+    }
     AuroraSectionHeader(
         "Gateway preferences",
         "Settings",
         "Optional device controls live here. They are not part of first-time Gateway setup."
     )
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+        Text("SMS channel recovery", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("If an uncertain 3030 transaction quarantines this phone, use this control only after reviewing the inbox. The app will refuse to clear quarantine while the controller or local database still shows an active or unsubmitted transaction.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DevMonitorOutlinedButton(onClick = { showQuarantineConfirmation = true }, modifier = Modifier.fillMaxWidth()) { Text("Review and resolve quarantine") }
+    }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
         Text("Background operation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Battery optimisation", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

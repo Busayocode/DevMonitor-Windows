@@ -13,7 +13,7 @@ import android.telephony.TelephonyManager
 
 sealed interface GatewaySmsDispatchResult {
     data object SubmittedToAndroid : GatewaySmsDispatchResult
-    data class Blocked(val reason: String) : GatewaySmsDispatchResult
+    data class Blocked(val reason: String, val submissionMayHaveOccurred: Boolean = false) : GatewaySmsDispatchResult
 }
 
 /**
@@ -116,7 +116,7 @@ class GatewaySmsSender(private val context: Context) {
             manager.sendTextMessage("3030", null, canonicalDeviceId, sentResultIntent, null)
             GatewaySmsDispatchResult.SubmittedToAndroid
         }.getOrElse {
-            GatewaySmsDispatchResult.Blocked("Android rejected the SMS submission: ${it.javaClass.simpleName}")
+            GatewaySmsDispatchResult.Blocked("Android rejected the SMS submission: ${it.javaClass.simpleName}", submissionMayHaveOccurred = true)
         }
     }
 }
