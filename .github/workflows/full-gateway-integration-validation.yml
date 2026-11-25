@@ -191,7 +191,7 @@ jobs:
           cp "$worker" "release-assets/DevMonitor-Gateway-Worker-v363-build-${RUN_NUMBER}.apk"
           cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${RUN_NUMBER}.apk"
           git archive --format=zip --prefix=DevMonitor-Gateway-Worker-v363-Source/ HEAD \
-            gateway-app gateway-worker-core gateway-auth-android gradle gradlew gradlew.bat \
+            gateway-app gateway-worker-core gateway-auth-android controller/cloudflare/worker gradle gradlew gradlew.bat \
             settings.gradle.kts build.gradle.kts gradle.properties > release-assets/DevMonitor-Gateway-Worker-v363-Source.zip
           ls -lh release-assets
 
