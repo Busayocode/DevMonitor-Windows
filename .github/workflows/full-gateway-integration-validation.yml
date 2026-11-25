@@ -16,6 +16,7 @@ on:
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
       - 'gradle.properties'
+      - '.github/workflows/full-gateway-integration-validation.yml'
   workflow_dispatch:
     inputs:
       run_gateway_emulator:
@@ -176,6 +177,17 @@ jobs:
           print("Gateway Edition contains no native SMS sender/receiver API or SMS permission strings.")
           PY
 
+      - name: Preserve all three signed APKs as workflow downloads
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Android-APKs-build-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/release/*.apk
+            gateway-app/build/outputs/apk/release/*.apk
+            gateway-edition-app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish signed APKs directly to a durable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,12 +219,27 @@ jobs:
             printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
             printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
           } > release-notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/*.apk --clobber
-          else
-            gh release create "$TAG" release-assets/*.apk \
-              --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
           fi
+
+          # Upload assets one at a time. A transient GitHub uploads API error
+          # must not prevent the remaining APKs from being published.
+          for apk in release-assets/*.apk; do
+            uploaded=false
+            for attempt in 1 2 3 4; do
+              echo "Uploading $(basename "$apk") (attempt $attempt/4)"
+              if gh release upload "$TAG" "$apk" --clobber; then
+                uploaded=true
+                break
+              fi
+              if [[ "$attempt" -lt 4 ]]; then sleep $((attempt * 10)); fi
+            done
+            if [[ "$uploaded" != true ]]; then
+              echo "::error::Could not upload $(basename "$apk") after four attempts. The signed APKs remain available in the workflow artifact."
+              exit 1
+            fi
+          done
 
           gh release list --limit 1000 --json tagName,createdAt,isDraft |
             jq -r --arg prefix "$PREFIX" '
@@ -301,7 +328,7 @@ jobs:
 
 
   cleanup-old-build-artifacts:
-    name: Report and retain the latest seven successful Full and Gateway builds
+    name: Report and retain the latest seven APK-bearing Full and Gateway builds
     runs-on: ubuntu-latest
     needs: [android-release, cloudflare-controller]
     if: always() && needs.android-release.result != 'cancelled'
@@ -309,7 +336,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Inventory, report and remove artifacts older than the latest seven successful builds
+      - name: Inventory, report and remove APK artifacts older than the latest seven APK-bearing runs
         uses: actions/github-script@v7
         with:
           script: |
@@ -322,17 +349,25 @@ jobs:
             const completed = runs
               .filter(run => run.status === "completed" && run.head_branch === branchName)
               .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const successful = completed.filter(run => run.conclusion === "success").slice(0, 7);
-            const keep = new Set(successful.map(run => run.id));
-            const candidates = [];
+            const runArtifacts = new Map();
             for (const run of completed) {
-              if (keep.has(run.id)) continue;
               const artifacts = await github.paginate(
                 github.rest.actions.listWorkflowRunArtifacts,
                 { owner, repo, run_id: run.id, per_page: 100 }
               );
-              for (const artifact of artifacts) {
-                if (!artifact.expired) candidates.push({run, artifact});
+              runArtifacts.set(run.id, artifacts.filter(a => !a.expired));
+            }
+            // Retain the newest seven runs that actually contain the APK bundle,
+            // including runs where Release publishing failed after APK creation.
+            const apkRuns = completed.filter(run =>
+              (runArtifacts.get(run.id) || []).some(a => a.name.startsWith("DevMonitor-Android-APKs-build-"))
+            ).slice(0, 7);
+            const keep = new Set(apkRuns.map(run => run.id));
+            const candidates = [];
+            for (const run of completed) {
+              if (keep.has(run.id)) continue;
+              for (const artifact of (runArtifacts.get(run.id) || [])) {
+                candidates.push({run, artifact});
               }
             }
             let deletedBytes = 0;
@@ -340,7 +375,7 @@ jobs:
               "# Full + Gateway artifact cleanup report",
               "",
               `Branch: ${branchName}`,
-              `Retained successful workflow runs: ${successful.map(r => "#" + r.run_number).join(", ") || "none"}`,
+              `Retained APK-bearing workflow runs: ${apkRuns.map(r => "#" + r.run_number).join(", ") || "none"}`,
               `Artifacts selected for deletion: ${candidates.length}`,
               "",
               "| Workflow run | Artifact | Size (MiB) | Artifact ID | Status |",
