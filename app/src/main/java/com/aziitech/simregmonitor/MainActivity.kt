@@ -942,7 +942,6 @@ class MainActivity : ComponentActivity() {
         var showFlags by remember { mutableStateOf(false) }
         var showNotificationInbox by remember { mutableStateOf(false) }
         var showAdminControls by remember { mutableStateOf(false) }
-        var adminAuthorized by remember { mutableStateOf(false) }
         var adminBusy by remember { mutableStateOf(false) }
         var adminMessage by remember { mutableStateOf("") }
         var adminOverview by remember { mutableStateOf<JSONObject?>(null) }
@@ -963,15 +962,15 @@ class MainActivity : ComponentActivity() {
         fun refreshAdminOverview() {
             val signedIn = FirebaseAuth.getInstance().currentUser
             if (signedIn == null) {
-                adminAuthorized = false
-                adminMessage = "Sign in with the authorised Google account to use Admin Controls."
+                adminOverview = null
+                adminMessage = "Sign in with the verified administrator Google account to use Admin Controls."
                 return
             }
             adminBusy = true
             scope.launch {
                 runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorOverview() }
-                    .onSuccess { adminOverview = it; adminAuthorized = it.optBoolean("is_operator"); adminMessage = "" }
-                    .onFailure { error -> adminOverview = null; adminAuthorized = false; adminMessage = error.message ?: "Admin access could not be verified." }
+                    .onSuccess { adminOverview = it; adminMessage = "" }
+                    .onFailure { error -> adminOverview = null; adminMessage = error.message ?: "Admin access could not be verified." }
                 adminBusy = false
             }
         }
@@ -1755,17 +1754,6 @@ class MainActivity : ComponentActivity() {
         var googleEmail by remember { mutableStateOf(initialGoogleAccount?.email ?: initialFirebaseUser?.email ?: store.getSetting(SETTING_GOOGLE_EMAIL)) }
         var googleName by remember { mutableStateOf(initialGoogleAccount?.displayName ?: initialFirebaseUser?.displayName ?: store.getSetting(SETTING_GOOGLE_NAME)) }
         var googlePhotoUrl by remember { mutableStateOf(initialGoogleAccount?.photoUrl?.toString() ?: initialFirebaseUser?.photoUrl?.toString() ?: store.getSetting(SETTING_GOOGLE_PHOTO)) }
-        // Key role lookup to the actual Firebase session, not the cached Google email.
-        // GoogleSignIn can restore its account before FirebaseAuth restores its user;
-        // in that case googleEmail may not change when Firebase becomes ready.
-        LaunchedEffect(firebaseAuthUid, hybridControllerUrl) {
-            adminAuthorized = false
-            if (!firebaseAuthUid.isNullOrBlank() && FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
-                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorStatus() }
-                    .onSuccess { adminAuthorized = it.optBoolean("is_operator") }
-                    .onFailure { adminAuthorized = false }
-            }
-        }
         var authAccount by remember { mutableStateOf(database.fieldPulseAccount()) }
         var cloudBusy by remember { mutableStateOf(false) }
         var cloudProgress by remember { mutableFloatStateOf(0f) }
@@ -5334,7 +5322,7 @@ class MainActivity : ComponentActivity() {
                                 val active = batch.optInt("active_jobs")
                                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                     Text("${batch.optString("status")} • ${batch.optInt("total_jobs")} devices", fontWeight = FontWeight.SemiBold)
-                                    Text("Pending: $pending • In flight / uncertain: $active • Cancelled: ${batch.optInt("cancelled_jobs")}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Pending: $pending • In flight / uncertain: $active • Failed: ${batch.optInt("failed_jobs")} • Cancelled: ${batch.optInt("cancelled_jobs")}", style = MaterialTheme.typography.bodySmall)
                                     Text("Batch: ${batch.optString("id")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (pending > 0 && batch.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED")) {
                                         TextButton(enabled = !adminBusy, onClick = {
@@ -5734,7 +5722,13 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            if (adminAuthorized && FirebaseAuth.getInstance().currentUser != null) {
+                            if (!firebaseAuthUid.isNullOrBlank() &&
+                                FirebaseAuth.getInstance().currentUser?.let { user ->
+                                    user.uid == firebaseAuthUid &&
+                                        user.isEmailVerified &&
+                                        user.email.equals("isaiahoyegun@gmail.com", ignoreCase = true)
+                                } == true
+                            ) {
                                 NavigationDrawerItem(
                                     label = { Text("Admin Controls", fontWeight = FontWeight.Bold) },
                                     selected = false,
