@@ -1,0 +1,140 @@
+name: DevMonitor Full Android Admin and Queue Fix
+
+on:
+  push:
+    branches:
+      - devmonitor-admin-console-2026-11-25
+    paths:
+      - 'app/**'
+      - 'hybrid-core/**'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/build-full-admin-queue-fix.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: devmonitor-full-admin-queue-fix-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-full-android:
+    name: Test and build signed Full DevMonitor APK only
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore the established release keystore
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::RELEASE_KEYSTORE_BASE64 is missing."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::RELEASE_STORE_PASSWORD is missing."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "::error::RELEASE_KEY_ALIAS is missing."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "::error::RELEASE_KEY_PASSWORD is missing."; exit 1; }
+          [ -n "$DRIVE_REPORT_API_KEY" ] || { echo "::error::DRIVE_REPORT_API_KEY is missing."; exit 1; }
+
+          KEYSTORE_PATH="$RUNNER_TEMP/fieldpulse-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
+          FILTERED_PROPERTIES="$(mktemp)"
+          sed -E '/^[[:space:]]*RELEASE_STORE_FILE[[:space:]]*=/d; /^[[:space:]]*RELEASE_STORE_PASSWORD[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_ALIAS[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_PASSWORD[[:space:]]*=/d; /^[[:space:]]*DRIVE_REPORT_API_KEY[[:space:]]*=/d' gradle.properties > "$FILTERED_PROPERTIES"
+          cat "$FILTERED_PROPERTIES" > gradle.properties
+          rm -f "$FILTERED_PROPERTIES"
+          {
+            printf 'RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
+            printf 'DRIVE_REPORT_API_KEY=%s\n' "$DRIVE_REPORT_API_KEY"
+          } >> gradle.properties
+
+      - name: Verify Full DevMonitor release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'versionCode = 362' app/build.gradle.kts
+          grep -q '5.0.0-FULL-ADMIN-QUEUE-EXPIRY-V362' app/build.gradle.kts
+
+      - name: Test Full DevMonitor and shared Hybrid module
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :hybrid-core:test :app:testDebugUnitTest
+
+      - name: Build the Full DevMonitor APK only
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify APK signature and package identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          python3 - "$APKSIGNER" "$APK" <<'PY'
+          import re
+          import subprocess
+          import sys
+
+          tool, apk = sys.argv[1:3]
+          result = subprocess.run([tool, "verify", "--verbose", "--print-certs", apk], text=True, capture_output=True)
+          output = (result.stdout or "") + "\n" + (result.stderr or "")
+          if result.returncode:
+              print(output)
+              raise SystemExit(result.returncode)
+          match = re.search(r"certificate\s+SHA-1\s+digest\s*:\s*([0-9a-fA-F:]+)", output, re.I)
+          expected = "8ac31b96527df89683d584a6d599100d885df536"
+          if not match or match.group(1).replace(":", "").lower() != expected:
+              print(output)
+              raise SystemExit("Full DevMonitor APK does not use the established FieldPulse release certificate.")
+          print("Full DevMonitor signing identity verified.")
+          PY
+
+      - name: Preserve signed Full DevMonitor APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Full-Android-v362-Admin-Queue-Fix
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish only the Full DevMonitor APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/app-release.apk "release-assets/DevMonitor-Full-v362-build-${RUN_NUMBER}.apk"
+          TAG="devmonitor-full-admin-queue-v362-build-${RUN_NUMBER}"
+          TITLE="DevMonitor Full Android v362 — Admin Controls and Queue Expiry"
+          printf 'Full DevMonitor Android APK only.\n\nCommit: %s\nWorkflow run: https://github.com/%s/actions/runs/%s\n' "$COMMIT_SHA" "$GH_REPO" "$RUN_ID" > release-notes.md
+          gh release create "$TAG" --title "$TITLE" --notes-file release-notes.md --prerelease --target "$COMMIT_SHA"
+          gh release upload "$TAG" release-assets/*.apk
+          echo "Published the Full DevMonitor APK. No Gateway Worker, Gateway Edition, or Windows APK was built or uploaded."
