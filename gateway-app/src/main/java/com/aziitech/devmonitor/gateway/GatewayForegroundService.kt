@@ -204,9 +204,10 @@ class GatewayForegroundService : Service() {
                 )
             }
             val pendingResults = inbox.loadPendingController()
-            if (serverAttempt != null || blockingLocal.isNotEmpty() || pendingResults.isNotEmpty()) {
+            val unresolvedReplySubmission = inbox.hasUnresolvedControllerSubmission()
+            if (serverAttempt != null || blockingLocal.isNotEmpty() || pendingResults.isNotEmpty() || unresolvedReplySubmission) {
                 updateNotification(
-                    "Quarantine retained: controller active attempt, local in-flight work, or an unsubmitted 3030 result still exists. No state was cleared."
+                    "Quarantine retained: controller active attempt, local in-flight work, or an unsubmitted/uncertain 3030 result still exists. No state was cleared."
                 )
                 return
             }
