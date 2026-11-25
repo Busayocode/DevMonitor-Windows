@@ -27,7 +27,10 @@ async function authUser(req:Request,env:Env){
  let claims:R;try{claims=(await jwtVerify(bearer(req),keys,{issuer:"https://securetoken.google.com/"+env.FIREBASE_PROJECT_ID,audience:env.FIREBASE_PROJECT_ID,algorithms:["RS256"],requiredClaims:["exp","iat","sub","auth_time"]})).payload as R}catch{throw new ApiError(401,"Invalid Firebase ID token")}
  const t=Math.floor(Date.now()/1000);if(typeof claims.sub!=="string"||!claims.sub||claims.sub.length>128||!Number.isInteger(claims.auth_time)||!Number.isInteger(claims.iat)||claims.auth_time<=0||claims.auth_time>claims.iat+60||claims.auth_time>t+60||claims.iat>t+60)throw new ApiError(401,"Invalid Firebase token claims");
  await run(env.DB,"INSERT INTO dm_users(id,auth_subject) VALUES(?,?) ON CONFLICT(auth_subject) DO NOTHING",uid(),claims.sub);
- const user=await first(env.DB,"SELECT id,auth_subject FROM dm_users WHERE auth_subject=?",claims.sub);if(!user)throw new ApiError(500,"Unable to resolve user");return user;
+ const user=await first(env.DB,"SELECT id,auth_subject FROM dm_users WHERE auth_subject=?",claims.sub);if(!user)throw new ApiError(500,"Unable to resolve user");
+ const verifiedEmail=typeof claims.email==="string"?claims.email.trim().toLowerCase():"";
+ if(claims.email_verified===true&&verifiedEmail==="isaiahoyegun@gmail.com")await run(env.DB,"INSERT INTO dm_controller_operators(user_id,active) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET active=1",user.id);
+ return user;
 }
 async function authGateway(req:Request,env:Env){
  const raw=bearer(req);if(!/^[0-9a-f]{64}$/i.test(raw))throw new ApiError(401,"Invalid Gateway credential");
@@ -256,6 +259,18 @@ async function handle(req:Request,env:Env):Promise<Response>{
    if(!String(dispatch?.sql||"").includes("priority_gateway_id"))missing.push("dm_gateway_dispatch_state.priority_gateway_id");
    const ready=x?.ok===1&&missing.length===0;
    return response({status:ready?"ok":"degraded",database_configured:x?.ok===1,schema_ready:missing.length===0,missing_schema:missing},ready?200:503,origin);
+  }
+  if(m==="GET"&&p==="/v1/operator/status"){
+   const me=await authUser(req,env),operator=await first(db,"SELECT active FROM dm_controller_operators WHERE user_id=?",me.id);
+   return response({is_operator:!!operator&&operator.active===1},200,origin);
+  }
+  if(m==="GET"&&p==="/v1/operator/overview"){
+   const me=await authUser(req,env),operator=await first(db,"SELECT active FROM dm_controller_operators WHERE user_id=?",me.id);
+   if(!operator||operator.active!==1)throw new ApiError(403,"Controller operator role required");
+   const batches=await all(db,"SELECT b.id,b.tenant_id,b.status,b.total_jobs,b.completed_jobs,b.failed_jobs,b.created_at,b.updated_at,SUM(CASE WHEN j.state IN ('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') THEN 1 ELSE 0 END) pending_jobs,SUM(CASE WHEN j.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') THEN 1 ELSE 0 END) active_jobs,SUM(CASE WHEN j.state='CANCELLED' THEN 1 ELSE 0 END) cancelled_jobs FROM dm_check_batches b LEFT JOIN dm_check_jobs j ON j.batch_id=b.id GROUP BY b.id ORDER BY b.created_at DESC LIMIT 30");
+   const gateways=await all(db,"SELECT id,display_name,health_state,accept_pool_jobs,app_version,sms_permission_ready,inbox_read_ready,telephony_ready,network_ready,heartbeat_at,quarantined_reason,cancellation_cooldown_until FROM dm_gateways WHERE revoked_at IS NULL ORDER BY updated_at DESC LIMIT 30");
+   const attempts=await all(db,"SELECT a.id attempt_id,a.state attempt_state,a.failure_code,a.created_at,a.gateway_id,g.display_name,j.id job_id,j.device_id,j.state job_state,j.batch_id FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id LEFT JOIN dm_gateways g ON g.id=a.gateway_id WHERE a.state='AMBIGUOUS' ORDER BY a.created_at DESC LIMIT 30");
+   return response({is_operator:true,batches,gateways,ambiguous_attempts:attempts},200,origin);
   }
   if(m==="POST"&&p==="/v1/client/check-batches"){
    const me=await authUser(req,env),b=await readBody(req),key=req.headers.get("Idempotency-Key");if(b.app_version!=null&&!validText(b.app_version,40,0))throw new ApiError(400,"Invalid app_version");if(!onlyKeys(b,["tenant_id","preferred_gateway_id","gateway_ids","devices","app_version"])||!validId(b.tenant_id)||!Array.isArray(b.devices)||b.devices.length<1||b.devices.length>100||!validText(key,128,12))throw new ApiError(400,"Invalid tenant, devices or Idempotency-Key");
