@@ -2846,7 +2846,7 @@ class MainActivity : ComponentActivity() {
                                             if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS,
                                             values.toString()
                                         )
-                                    if (selectedTab != 6) store.recordObservation(result)
+                                    if (selectedTab != 6 && result.status == AttemptStatus.SUCCESS) store.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
                                         1, 1, AttemptStatus.SUCCESS, result,
