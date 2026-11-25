@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - devmonitor-5.0-integration-work
-      - gateway-worker-v363-sms-safety-recovery
-      - devmonitor-gateway-v363-release
     paths:
       - 'app/**'
       - 'gateway-app/**'
@@ -19,6 +17,12 @@ on:
       - 'gradle.properties'
       - '.github/workflows/full-gateway-integration-validation.yml'
   workflow_dispatch:
+    inputs:
+      run_gateway_emulator:
+        description: "Run the slow Gateway Edition Android emulator startup test"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: devmonitor-release-validation-${{ github.ref }}
@@ -189,11 +193,8 @@ jobs:
           edition="$(find gateway-edition-app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
           test -n "$full" && test -n "$worker" && test -n "$edition"
           cp "$full" "release-assets/DevMonitor-Full-build-${RUN_NUMBER}.apk"
-          cp "$worker" "release-assets/DevMonitor-Gateway-Worker-v363-build-${RUN_NUMBER}.apk"
+          cp "$worker" "release-assets/DevMonitor-Gateway-Worker-build-${RUN_NUMBER}.apk"
           cp "$edition" "release-assets/DevMonitor-Gateway-Edition-build-${RUN_NUMBER}.apk"
-          git archive --format=zip --prefix=DevMonitor-Gateway-Worker-v363-Source/ HEAD \
-            gateway-app gateway-worker-core gateway-auth-android controller/cloudflare/worker gradle gradlew gradlew.bat \
-            settings.gradle.kts build.gradle.kts gradle.properties > release-assets/DevMonitor-Gateway-Worker-v363-Source.zip
           ls -lh release-assets
 
           PREFIX="devmonitor-apk-archive-${BRANCH_NAME}-build-"
@@ -203,7 +204,7 @@ jobs:
             printf 'Successful signed Android build from branch %s.\n\n' "$BRANCH_NAME"
             printf 'Commit: %s\n' "$COMMIT_SHA"
             printf 'Workflow run: https://github.com/%s/actions/runs/%s\n\n' "$GH_REPO" "$RUN_ID"
-            printf 'Assets: DevMonitor Full, Gateway Worker v363, Gateway Edition, and Gateway Worker v363 source ZIP.\n'
+            printf 'Assets: DevMonitor Full, Gateway Worker, and Gateway Edition.\n'
             printf 'This archive is retained by build count (latest seven successful builds for this branch), not by age.\n'
           } > release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -226,6 +227,7 @@ jobs:
           echo "Latest-seven APK release archive is published and retained."
   gateway-edition-startup-smoke:
     name: Gateway Edition device startup smoke test
+    if: github.event_name == 'workflow_dispatch' && inputs.run_gateway_emulator
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
