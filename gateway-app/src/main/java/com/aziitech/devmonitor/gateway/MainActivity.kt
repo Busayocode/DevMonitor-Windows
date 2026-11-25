@@ -49,7 +49,6 @@ class MainActivity : ComponentActivity() {
     private var workerMessage by mutableStateOf("No operator action has been requested.")
     private var batteryOptimizationIgnored by mutableStateOf(false)
     private var smsPermissionsGranted by mutableStateOf(false)
-    private var smsRecoveryPermissionGranted by mutableStateOf(false)
     private var phoneStatePermissionGranted by mutableStateOf(false)
     private var activeSimCount by mutableStateOf(0)
     private var readySimCount by mutableStateOf(0)
@@ -65,16 +64,10 @@ class MainActivity : ComponentActivity() {
         launchGatewayWorkerService()
     }
 
-    private val smsRecoveryPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        refreshSmsReadiness()
-        status = if (granted) "SMS inbox recovery enabled. Gateway will scan only 3030 replies associated with its active request; it will not read or forward personal messages."
-            else "SMS inbox recovery was not enabled. Live SMS reception and Gateway processing remain available; replies missed while Android was not delivering broadcasts cannot be recovered."
-    }
-
     private val smsPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         refreshSmsReadiness()
         if (results.values.any { !it }) {
-            status = "Android permissions were not fully granted. Gateway has not started; tap Save & Start Gateway again after allowing SMS and phone access."
+            status = "Android permissions were not fully granted. Gateway has not started; tap Start Gateway again after allowing SMS and phone access."
         } else {
             completeGatewaySetup()
         }
@@ -191,7 +184,6 @@ class MainActivity : ComponentActivity() {
                     batteryOptimizationIgnored = batteryOptimizationIgnored,
                     smsPermissionsGranted = smsPermissionsGranted,
                     phoneStatePermissionGranted = phoneStatePermissionGranted,
-                    smsRecoveryPermissionGranted = smsRecoveryPermissionGranted,
                     activeSimCount = activeSimCount,
                     readySimCount = readySimCount,
                     availableGatewaySims = availableGatewaySims,
@@ -199,7 +191,6 @@ class MainActivity : ComponentActivity() {
                     onSelectGatewaySim = { subscriptionId -> selectGatewaySim(subscriptionId) },
                     onAutoSelectGlo = { enableAutomaticGloSelection() },
                     onRequestSmsReadiness = { requestSmsReadiness() },
-                    onRequestSmsRecoveryPermission = { requestSmsRecoveryPermission() },
                     onOpenBatterySettings = { openBatteryOptimizationSettings() },
                     onStartWorker = { requestGatewayWorkerStart() },
                     onSaveAndStartGateway = { saveAndStartGateway() },
@@ -289,6 +280,7 @@ class MainActivity : ComponentActivity() {
         val permissions = arrayOf(
             android.Manifest.permission.SEND_SMS,
             android.Manifest.permission.RECEIVE_SMS,
+            android.Manifest.permission.READ_SMS,
             android.Manifest.permission.READ_PHONE_STATE
         )
         val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -302,7 +294,9 @@ class MainActivity : ComponentActivity() {
 
     private fun completeGatewaySetup() {
         refreshSmsReadiness()
-        if (!smsPermissionsGranted || !phoneStatePermissionGranted) {
+        if (!smsPermissionsGranted ||
+            checkSelfPermission(android.Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED ||
+            !phoneStatePermissionGranted) {
             status = "SMS and phone permissions are required before this Gateway can process requests."
             return
         }
@@ -321,9 +315,9 @@ class MainActivity : ComponentActivity() {
         }
         if (selectedSimSubscriptionId == null) {
             status = if (readySimCount == 0) {
-                "No READY SIM was detected. Insert or enable a SIM, then tap Save & Start Gateway again."
+                "No READY SIM was detected. Insert or enable a SIM, then tap Start Gateway again."
             } else {
-                "More than one suitable SIM is active. Choose the intended SIM once in Phone setup, then tap Save & Start Gateway."
+                "More than one suitable SIM is active. Choose the intended SIM once in Phone setup, then tap Start Gateway."
             }
             return
         }
@@ -414,18 +408,7 @@ class MainActivity : ComponentActivity() {
             .containsMatchIn(info.carrierName?.toString().orEmpty())
     }
 
-    private fun requestSmsRecoveryPermission() {
-        if (checkSelfPermission(android.Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
-            smsRecoveryPermissionGranted = true
-            status = "SMS inbox recovery is already enabled."
-        } else {
-            status = "Optional permission: allow SMS inbox access so Gateway can recover a 3030 reply if Android missed the live SMS broadcast. Gateway filters to 3030 and only considers the current active attempt; it does not read or upload personal SMS."
-            smsRecoveryPermissionLauncher.launch(android.Manifest.permission.READ_SMS)
-        }
-    }
-
     private fun refreshSmsReadiness() {
-        smsRecoveryPermissionGranted = checkSelfPermission(android.Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         val sendGranted = checkSelfPermission(android.Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
         val receiveGranted = checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         phoneStatePermissionGranted = checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
