@@ -113,6 +113,7 @@ fun GatewayHomeScreen(
     batteryOptimizationIgnored: Boolean,
     smsPermissionsGranted: Boolean,
     phoneStatePermissionGranted: Boolean,
+    smsRecoveryPermissionGranted: Boolean,
     activeSimCount: Int,
     readySimCount: Int,
     availableGatewaySims: List<GatewaySimOption>,
@@ -120,6 +121,7 @@ fun GatewayHomeScreen(
     onSelectGatewaySim: (Int) -> Unit,
     onAutoSelectGlo: () -> Unit,
     onRequestSmsReadiness: () -> Unit,
+    onRequestSmsRecoveryPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onStartWorker: () -> Unit,
     onSaveAndStartGateway: () -> Unit,
@@ -316,7 +318,7 @@ fun GatewayHomeScreen(
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode
                             )
-                            else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
+                            else -> GatewaySettingsContent(batteryOptimizationIgnored, smsRecoveryPermissionGranted, onRequestSmsRecoveryPermission, onOpenBatterySettings, onResolveQuarantine)
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -627,6 +629,8 @@ private fun GatewayPhoneContent(
 @Composable
 private fun GatewaySettingsContent(
     batteryOptimizationIgnored: Boolean,
+    smsRecoveryPermissionGranted: Boolean,
+    onRequestSmsRecoveryPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onResolveQuarantine: () -> Unit
 ) {
@@ -650,6 +654,12 @@ private fun GatewaySettingsContent(
             },
             dismissButton = { TextButton(onClick = { showQuarantineConfirmation = false; inboxReviewed = false }) { Text("Cancel") } }
         )
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+        Text("Missed 3030 reply recovery", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        AuroraStatusPill(if (smsRecoveryPermissionGranted) "ENABLED" else "OPTIONAL • NOT ENABLED", if (smsRecoveryPermissionGranted) AuroraEmerald else AuroraCyan)
+        Text("When Android misses a live SMS broadcast, this optional permission lets Gateway check the device inbox for a 3030 reply received after its current active query. Only matching 3030 messages are imported into the private Gateway inbox. Personal messages are not processed or uploaded. Android may restrict this permission on some installations.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DevMonitorOutlinedButton(onClick = onRequestSmsRecoveryPermission, modifier = Modifier.fillMaxWidth(), enabled = !smsRecoveryPermissionGranted) { Text(if (smsRecoveryPermissionGranted) "SMS inbox recovery enabled" else "Enable missed-reply recovery") }
     }
     AuroraSectionHeader(
         "Gateway preferences",
