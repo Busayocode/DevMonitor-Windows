@@ -28,7 +28,7 @@ class Gateway3030ResponseParserTest {
 
     @Test fun acceptsFullAppSuccessWithOnlyRequiredHeadingsAndNoInventedMetrics() {
         val parsed = Gateway3030ResponseParser.parse(
-            "Todays SIMReg Count:\\nMTD SIMReg Count:"
+            "Todays SIMReg Count:\nMTD SIMReg Count:"
         )
         assertTrue(parsed is Gateway3030ParseResult.Valid)
         val value = (parsed as Gateway3030ParseResult.Valid).value
@@ -48,7 +48,7 @@ class Gateway3030ResponseParserTest {
 
     @Test fun retainsOptionalMetricsIndependently() {
         val parsed = Gateway3030ResponseParser.parse(
-            "Todays SIMReg Count: 12\\nMTD SIMReg Count: 145\\nActive: 89"
+            "Todays SIMReg Count: 12\nMTD SIMReg Count: 145\nActive: 89"
         ) as Gateway3030ParseResult.Valid
         assertEquals("89", parsed.value.active?.toPlainString())
         assertNull(parsed.value.bar48)
@@ -56,7 +56,7 @@ class Gateway3030ResponseParserTest {
     }
 
     @Test fun rejectsMessagesWithoutBothIdentifyingHeadings() {
-        assertTrue(Gateway3030ResponseParser.parse("Today's SIMReg Count: 12\\nActive: 4") is Gateway3030ParseResult.Invalid)
+        assertTrue(Gateway3030ResponseParser.parse("Today's SIMReg Count: 12\nActive: 4") is Gateway3030ParseResult.Invalid)
     }
 
     @Test fun rejectsEmptyMessages() {
