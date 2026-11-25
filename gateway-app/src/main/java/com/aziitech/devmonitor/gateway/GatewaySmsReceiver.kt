@@ -34,7 +34,7 @@ class GatewaySmsReceiver : BroadcastReceiver() {
             groups.forEach { (sender, parts) ->
                 if (!SmsSenderPolicy.is3030(sender)) return@forEach
                 val ordered = parts.sortedBy { it.timestampMillis }
-                val body = ordered.joinToString(separator = "") { it.messageBody.orEmpty() }
+                val body = ordered.joinToString(separator = "\n") { it.messageBody.orEmpty() }
                 if (body.isBlank()) return@forEach
                 // Carrier timestamps can be skewed or arrive out of order. Correlation
                 // uses the handset receipt time; the carrier timestamp is not authoritative.
