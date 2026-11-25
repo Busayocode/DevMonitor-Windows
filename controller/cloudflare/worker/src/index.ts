@@ -148,18 +148,24 @@ async function resolveExpiredReplyWindows(db:D1Database){
  }
  return expired.length;
 }
-async function claim(db:D1Database,gid:string){
+async function claim(db:D1Database,gid:string,onStage:(stage:string)=>void=()=>{}){
+ onStage("expire_reply_windows");
  await resolveExpiredReplyWindows(db);
+ onStage("gateway_readiness");
  const g=await first(db,"SELECT * FROM dm_gateways WHERE id=? AND revoked_at IS NULL",gid);
  if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.telephony_ready||!g.network_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
+ onStage("quality_readiness");
  if(!await gatewayQualityReady(db,gid))return null;
+ onStage("dispatch_state_initialize");
  // A claimed Gateway signals owner priority as soon as the owner has queued work.
  await run(db,"INSERT OR IGNORE INTO dm_gateway_dispatch_state(singleton_id,updated_at) VALUES(1,?)",now());
+ onStage("owner_priority_reconcile");
  const existingPriority=await first(db,"SELECT priority_user_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  if(existingPriority?.priority_user_id){
   const stillQueued=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",existingPriority.priority_user_id);
   if(!stillQueued)await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1 AND priority_user_id=?",now(),existingPriority.priority_user_id);
  }
+ onStage("owner_pending_check");
  const ownerPending=await first(db,"SELECT 1 ok FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.requested_by_user_id=? AND j.state IN('QUEUED','RETRY_PENDING') AND b.cancellation_requested_at IS NULL LIMIT 1",g.owner_user_id);
  if(ownerPending){
   // First owner request wins; simultaneous claimed Gateways cannot overwrite one another's turn.
@@ -167,6 +173,7 @@ async function claim(db:D1Database,gid:string){
  }
  // Do not dispatch more community work once owner priority is raised. An unsent lease is safe to return;
  // a sent/uncertain SMS is never cancelled and must settle before the owner turn can begin.
+ onStage("active_attempt_check");
  const priorityState=await first(db,"SELECT priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const activeAttempt=await first(db,"SELECT a.id,a.job_id,a.state,a.send_started_at,a.sms_sent_at,j.batch_id,j.requested_by_user_id FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",gid);
  if(activeAttempt){
@@ -179,23 +186,30 @@ async function claim(db:D1Database,gid:string){
    await refreshBatch(db,activeAttempt.batch_id);
   }else return null;
  }
+ onStage("requester_turn_advance");
  const turn=await advanceRequesterTurn(db);
  if(turn.state!=="ACTIVE"||!turn.active_user_id)return null;
  if(turn.priority_user_id&&turn.active_user_id===turn.priority_user_id&&turn.priority_gateway_id!==gid)return null;
  const activeUser=turn.active_user_id;
  if(turn.priority_user_id===g.owner_user_id&&turn.priority_gateway_id===gid){
+  onStage("owner_priority_yield");
   // Return every unfinished community batch assigned to this Gateway; original creation/enqueue
   // timestamps are retained so the community queue can resume in its prior FIFO position.
   await run(db,"UPDATE dm_check_batches SET assigned_gateway_id=NULL,assignment_updated_at=?,updated_at=? WHERE assigned_gateway_id=? AND requested_by_user_id<>? AND cancellation_requested_at IS NULL AND EXISTS(SELECT 1 FROM dm_check_jobs j WHERE j.batch_id=dm_check_batches.id AND j.state IN('QUEUED','RETRY_PENDING')) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE j.batch_id=dm_check_batches.id AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))",now(),now(),gid,g.owner_user_id);
  }
+ onStage("job_selection");
  const job=await first(db,"SELECT j.id FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id JOIN dm_gateways g ON g.id=? WHERE b.cancellation_requested_at IS NULL AND j.state IN ('QUEUED','RETRY_PENDING') AND (j.last_failed_gateway_id IS NULL OR j.last_failed_gateway_id<>?) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts failed WHERE failed.job_id=j.id AND failed.gateway_id=? AND failed.failure_code='UNUSABLE_RESULT') AND NOT EXISTS(SELECT 1 FROM dm_batch_gateway_exclusions ex WHERE ex.batch_id=j.batch_id AND ex.gateway_id=?) AND 1=1 AND (j.preferred_gateway_id IS NULL OR j.preferred_gateway_id=? OR NOT EXISTS(SELECT 1 FROM dm_gateways pg WHERE pg.id=j.preferred_gateway_id AND pg.revoked_at IS NULL AND pg.health_state='READY' AND pg.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND NOT EXISTS(SELECT 1 FROM dm_gateway_quality_state pq WHERE pq.gateway_id=pg.id AND pq.quality_state='SUSPENDED' AND (pq.suspended_until IS NULL OR pq.suspended_until>strftime('%Y-%m-%dT%H:%M:%fZ','now'))) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts pa WHERE pa.gateway_id=pg.id AND pa.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')) AND COALESCE((SELECT AVG((julianday(ca.reply_received_at)-julianday(ca.sms_sent_at))*86400.0) FROM (SELECT reply_received_at,sms_sent_at FROM dm_job_attempts WHERE gateway_id=g.id AND state='COMPLETED' AND reply_received_at IS NOT NULL AND sms_sent_at IS NOT NULL ORDER BY reply_received_at DESC LIMIT 10) ca),999999)>=COALESCE((SELECT AVG((julianday(pa.reply_received_at)-julianday(pa.sms_sent_at))*86400.0) FROM (SELECT reply_received_at,sms_sent_at FROM dm_job_attempts WHERE gateway_id=pg.id AND state='COMPLETED' AND reply_received_at IS NOT NULL AND sms_sent_at IS NOT NULL ORDER BY reply_received_at DESC LIMIT 10) pa),999999))) AND EXISTS(SELECT 1 FROM dm_tenant_device_access da WHERE da.tenant_id=j.tenant_id AND da.canonical_device_id=j.canonical_device_id AND da.access_state='ACTIVE') ORDER BY CASE WHEN j.requested_by_user_id=g.owner_user_id THEN 0 ELSE 1 END,CASE WHEN j.preferred_gateway_id=? THEN 0 ELSE 1 END,COALESCE((SELECT last_served_at FROM dm_requester_dispatch_state d WHERE d.tenant_id=j.tenant_id AND d.requested_by_user_id=j.requested_by_user_id),''),b.created_at,j.enqueued_at LIMIT 1",gid,gid,gid,gid,gid);if(!job)return null;
+ onStage("lease_create");
  const aid=uid(),secret=token(),secretHash=await digest(secret),n=now(),expiry=new Date(Date.now()+120000).toISOString();
  await db.batch([
   db.prepare("UPDATE dm_check_jobs SET state='LEASED',attempt_count=attempt_count+1,active_attempt_id=?,updated_at=? WHERE id=? AND state IN ('QUEUED','RETRY_PENDING') AND (last_failed_gateway_id IS NULL OR last_failed_gateway_id<>?) AND NOT EXISTS(SELECT 1 FROM dm_job_attempts failed WHERE failed.job_id=dm_check_jobs.id AND failed.gateway_id=? AND failed.failure_code='UNUSABLE_RESULT') AND NOT EXISTS(SELECT 1 FROM dm_job_attempts WHERE gateway_id=? AND state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')) AND EXISTS(SELECT 1 FROM dm_gateways g WHERE g.id=? AND g.health_state='READY' AND g.sms_permission_ready=1 AND g.telephony_ready=1 AND g.network_ready=1 AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND 1=1) AND NOT EXISTS(SELECT 1 FROM dm_batch_gateway_exclusions ex WHERE ex.batch_id=dm_check_jobs.batch_id AND ex.gateway_id=?) AND EXISTS(SELECT 1 FROM dm_tenant_device_access da WHERE da.tenant_id=dm_check_jobs.tenant_id AND da.canonical_device_id=dm_check_jobs.canonical_device_id AND da.access_state='ACTIVE')").bind(aid,n,job.id,gid,gid,gid,gid,gid),
   db.prepare("INSERT INTO dm_job_attempts(id,job_id,gateway_id,attempt_number,lease_token_hash,state,leased_at,lease_expires_at,created_at) SELECT ?,id,?,attempt_count,?,'LEASED',?,?,? FROM dm_check_jobs WHERE id=? AND active_attempt_id=? AND state='LEASED'").bind(aid,gid,secretHash,n,expiry,n,job.id,aid)
  ]);
+ onStage("lease_verify");
  const a=await first(db,"SELECT a.id attempt_id,a.job_id,a.attempt_number,a.lease_expires_at,j.canonical_device_id,j.query_profile FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.id=? AND a.lease_token_hash=? AND a.state='LEASED'",aid,secretHash);if(!a)return null;
+ onStage("batch_mark_running");
  await run(db,"UPDATE dm_check_batches SET status='RUNNING',processing_started_at=COALESCE(processing_started_at,?),updated_at=? WHERE id=(SELECT batch_id FROM dm_check_jobs WHERE id=?)",n,n,a.job_id);
+ onStage("requester_fairness_update");
  const owner=await first(db,"SELECT tenant_id,requested_by_user_id FROM dm_check_jobs WHERE id=?",a.job_id);
  if(owner)await run(db,"INSERT INTO dm_requester_dispatch_state(tenant_id,requested_by_user_id,last_served_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(tenant_id,requested_by_user_id) DO UPDATE SET last_served_at=excluded.last_served_at,updated_at=excluded.updated_at",owner.tenant_id,owner.requested_by_user_id,n,n);
  return {...a,lease_token:secret};
@@ -440,7 +454,19 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const dispatch=await dispatchSnapshot(db);
    return response({gateway_id:g.id,active_attempt:active||null,waiting_jobs:waiting,waiting_count:waiting.length,dispatch_state:dispatch,worker_health:g.health_state,heartbeat_at:g.heartbeat_at,note:"Only this Gateway's current attempt and globally eligible jobs are shown. Owner jobs are prioritised. Lease tokens are never exposed."},200,origin);
   }
-  if(m==="POST"&&p==="/v1/gateway/jobs/claim"){const g=await authGateway(req,env),j=await claim(db,g.id),dispatch=await dispatchSnapshot(db);return response({job:j,dispatch_state:dispatch},200,origin)}
+  if(m==="POST"&&p==="/v1/gateway/jobs/claim"){
+   const g=await authGateway(req,env);
+   let stage="claim_start";
+   try{
+    const j=await claim(db,g.id,s=>{stage=s});
+    stage="dispatch_snapshot";
+    const dispatch=await dispatchSnapshot(db);
+    return response({job:j,dispatch_state:dispatch},200,origin);
+   }catch(error){
+    console.error("Gateway claim endpoint failed",{stage,gateway_id:g.id,error:error instanceof Error?{name:error.name,message:error.message,stack:error.stack}:String(error)});
+    return response({detail:"Internal controller error",diagnostic_stage:stage},500,origin);
+   }
+  }
   const jr=p.match(/^\/v1\/gateway\/jobs\/([0-9a-f-]+)\/(sending|awaiting-reply|result|cancel|ambiguous|send-failed)$/i);
   if(jr){const g=await authGateway(req,env),b=await readBody(req),jid=jr[1],action=jr[2];if(!validId(b.attempt_id))throw new ApiError(400,"attempt_id required");const allowed=action==="ambiguous"?["attempt_id","reason"]:action==="sending"?["attempt_id","lease_token"]:action==="awaiting-reply"?["attempt_id","lease_token","sms_sent_at"]:action==="result"?["attempt_id","lease_token","business_date","checked_at","received_at","values","parser_version"]:action==="cancel"?["attempt_id","lease_token","reason"]:["attempt_id","lease_token","failure_code"];if(!onlyKeys(b,allowed))throw new ApiError(400,"Unexpected field in Gateway request");const th=validText(b.lease_token,128,32)?await digest(b.lease_token):"";if(action!=="ambiguous"&&!th)throw new ApiError(400,"lease_token required");const a=await first(db,"SELECT a.*,j.state job_state,j.batch_id,j.tenant_id,j.query_profile FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id WHERE a.id=? AND j.id=? AND a.gateway_id=? AND (?='' OR a.lease_token_hash=?)",b.attempt_id,jid,g.id,th,th);if(!a)throw new ApiError(409,"Attempt or lease is no longer valid");const n=now();
    if(action==="sending"){if(a.state==="SENDING"&&a.job_state==="SENDING"&&a.send_started_at)return response({job_id:jid,state:"SENDING"},200,origin);const x=await db.batch([db.prepare("UPDATE dm_job_attempts SET state='SENDING',send_started_at=? WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state='LEASED' AND send_started_at IS NULL AND lease_expires_at>? AND EXISTS(SELECT 1 FROM dm_check_jobs j JOIN dm_check_batches b ON b.id=j.batch_id WHERE j.id=dm_job_attempts.job_id AND b.cancellation_requested_at IS NULL)").bind(n,b.attempt_id,g.id,th,n),db.prepare("UPDATE dm_check_jobs SET state='SENDING',updated_at=? WHERE id=? AND active_attempt_id=? AND state='LEASED' AND EXISTS(SELECT 1 FROM dm_check_batches b WHERE b.id=dm_check_jobs.batch_id AND b.cancellation_requested_at IS NULL) AND EXISTS(SELECT 1 FROM dm_job_attempts WHERE id=? AND gateway_id=? AND lease_token_hash=? AND state='SENDING')").bind(n,jid,b.attempt_id,b.attempt_id,g.id,th)]);if(!x[0].meta.changes||!x[1].meta.changes)throw new ApiError(409,"Attempt transition rejected");return response({job_id:jid,state:"SENDING"},200,origin)}
