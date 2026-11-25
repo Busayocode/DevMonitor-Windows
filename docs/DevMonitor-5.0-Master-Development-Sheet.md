@@ -287,3 +287,19 @@ These are approved requirements, not completed implementation. Do not mark compl
 - **Full DevMonitor Android/Windows:** production Full remains untouched. Its local-only SMS behaviour is preserved. Gateway-connected Full/Hybrid integration, worker registration and combined operation UI remain outstanding.
 - **Live SMS:** Android Gateway worker SMS transmission/receiving is still disabled pending controlled physical-device tests of 3030 reply timing and ambiguity handling.
 - **Release boundary:** no Worker deployment, D1 migration, production app modification, SMS transmission, paid infrastructure or release promotion has occurred.
+
+
+## 15. Gateway Worker SMS safety and recovery — build 363 (25 November 2026)
+
+- Gateway Worker Android version is now **versionCode 363**, versionName `5.0.0-GATEWAY-WORKER-V363`. The version-labelled source archive is `DevMonitor-Gateway-Worker-v363-Source.zip`.
+- Confirmed pre-Android-submission failures now use the controller's `send-failed` transition. The controller releases the job for retry or respects parent-batch cancellation only when the attempt is still SENDING, no Android SMS-sent timestamp exists, and the client explicitly identifies the failure as before Android submission.
+- The local transaction gate is released only after the controller confirms that pre-submission transition. Any failure at the Android `sendTextMessage` boundary, missing callback, or uncertain send remains ambiguous/quarantined.
+- Settings now contains an operator-confirmed quarantine recovery control. It refuses to clear quarantine while the controller has an active attempt, the local store has in-flight work, or the 3030 inbox has a pending/uncertain controller-result submission.
+- Incoming 3030 correlation now uses handset receipt time rather than carrier-provided SMS timestamps.
+- Active foreground service requests use `START_STICKY` for Android process-death recovery. An explicit operator pause remains non-sticky and is preserved.
+- Cloudflare controller type-check, tests and dry-run build passed in workflow run #331. This was a validation-only job; it did not deploy the controller.
+- Full/Gateway Android module tests, signed APK build and Gateway Edition emulator smoke test are still running in workflow run #331. Do not mark the Android build successful until the workflow completes.
+- The matching Cloudflare `send-failed` route change is in the v363 source line but is **not yet deployed to production**. The v363 worker must not be treated as ready for live queue processing until the matching controller change is deployed and verified.
+- No physical-SIM 3030 test has been performed by this source change. The existing one-at-a-time dispatch, selected-SIM checks, four-minute cancellation safety interval and no-duplicate-send safeguards remain required.
+
+**Scope boundary:** This is the dedicated Gateway Worker v363 release line. The production Full DevMonitor app and its local SMS flow were not changed. No production Cloudflare deployment or D1 migration was performed by this work.
