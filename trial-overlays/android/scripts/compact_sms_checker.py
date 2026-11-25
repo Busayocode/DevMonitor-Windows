@@ -3,6 +3,17 @@ from pathlib import Path
 p = Path("MainActivity.kt")
 s = p.read_text(encoding="utf-8")
 
+# v353 already contains the compact action rows. Do not fail or reapply
+# the old layout transformation when the selected source ZIP has that UI.
+compact_markers = (
+    'Text("Add list", fontSize = 13.sp, maxLines = 1, softWrap = false)',
+    'Text("Replace", fontSize = 13.sp, maxLines = 1, softWrap = false)',
+    'Text("History", fontSize = 12.sp, maxLines = 1, softWrap = false)',
+)
+if all(marker in s for marker in compact_markers):
+    print("Compact SMS Checker controls are already present; skipping overlay.")
+    raise SystemExit(0)
+
 old = '''                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         DevMonitorButton(
                                             onClick = {
