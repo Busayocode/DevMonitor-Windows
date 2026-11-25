@@ -975,14 +975,6 @@ class MainActivity : ComponentActivity() {
                 adminBusy = false
             }
         }
-        LaunchedEffect(googleEmail, hybridControllerUrl) {
-            adminAuthorized = false
-            if (FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
-                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorStatus() }
-                    .onSuccess { adminAuthorized = it.optBoolean("is_operator") }
-                    .onFailure { adminAuthorized = false }
-            }
-        }
         LaunchedEffect(activeProfileId) {
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
         }
@@ -1762,6 +1754,14 @@ class MainActivity : ComponentActivity() {
         var googleEmail by remember { mutableStateOf(initialGoogleAccount?.email ?: initialFirebaseUser?.email ?: store.getSetting(SETTING_GOOGLE_EMAIL)) }
         var googleName by remember { mutableStateOf(initialGoogleAccount?.displayName ?: initialFirebaseUser?.displayName ?: store.getSetting(SETTING_GOOGLE_NAME)) }
         var googlePhotoUrl by remember { mutableStateOf(initialGoogleAccount?.photoUrl?.toString() ?: initialFirebaseUser?.photoUrl?.toString() ?: store.getSetting(SETTING_GOOGLE_PHOTO)) }
+        LaunchedEffect(googleEmail, hybridControllerUrl) {
+            adminAuthorized = false
+            if (FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
+                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getOperatorStatus() }
+                    .onSuccess { adminAuthorized = it.optBoolean("is_operator") }
+                    .onFailure { adminAuthorized = false }
+            }
+        }
         var authAccount by remember { mutableStateOf(database.fieldPulseAccount()) }
         var cloudBusy by remember { mutableStateOf(false) }
         var cloudProgress by remember { mutableFloatStateOf(0f) }
