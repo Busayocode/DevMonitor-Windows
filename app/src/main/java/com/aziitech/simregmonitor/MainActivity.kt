@@ -5311,7 +5311,7 @@ class MainActivity : ComponentActivity() {
             }.filter { it.optInt("pending_jobs") > 0 &&
                 it.optString("status") !in listOf("CANCELLED", "COMPLETED", "FAILED") }
             val selectedCount = eligibleBatches.count { selectedAdminBatchIds.contains(it.optString("id")) }
-            fun requestBatchCancellation(batch: JSONObject, client: GatewayHybridApiClient) {
+            suspend fun requestBatchCancellation(batch: JSONObject, client: GatewayHybridApiClient) {
                 client.cancelCheckBatch(
                     batch.optString("id"), batch.optString("tenant_id"),
                     "Administrator cleared unsent queued work; submitted SMS attempts are preserved"
