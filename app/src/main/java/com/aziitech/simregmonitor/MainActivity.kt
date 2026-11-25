@@ -2561,6 +2561,7 @@ class MainActivity : ComponentActivity() {
                                             if (values == null || batchStart == null || resultTime == null ||
                                                 resultTime < batchStart || !cacheBelongsToThisJob
                                             ) continue
+                                             val resultStatus = if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
                                             val result = SimRegResult(
                                                 code = code,
                                                 type = QueryType.from(code),
@@ -2572,7 +2573,7 @@ class MainActivity : ComponentActivity() {
                                                 bar96 = values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
                                                 duplicates = values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
                                                 monthlyTarget = values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
-                                                status = AttemptStatus.SUCCESS,
+                                                status = resultStatus,
                                                 raw = values.toString()
                                             )
                                             updateRecord(
@@ -2583,7 +2584,7 @@ class MainActivity : ComponentActivity() {
                                                     attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
                                                     repetitionsSent = 1,
                                                     responseCount = 1,
-                                                    status = AttemptStatus.SUCCESS,
+                                                    status = resultStatus,
                                                     result = result,
                                                     firstAttemptStatus = records[code]?.firstAttemptStatus
                                                 )
@@ -2592,7 +2593,7 @@ class MainActivity : ComponentActivity() {
                                             val provenance = "$gatewayId • $checkedAt"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
                                             store.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                            if (selectedTab != 6) store.recordObservation(result)
+                                            if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS) store.recordObservation(result)
                                             merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
@@ -2958,6 +2959,7 @@ class MainActivity : ComponentActivity() {
                                     resultTime >= batchStart && cacheBelongsToThisJob
                                 ) {
                                     val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
+                                     val resultStatus = if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
                                     val result = SimRegResult(
                                         code, QueryType.from(code), receivedAt,
                                         values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
@@ -2967,12 +2969,12 @@ class MainActivity : ComponentActivity() {
                                         values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
                                         values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
                                         values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
-                                        AttemptStatus.SUCCESS, values.toString()
+                                        resultStatus, values.toString()
                                     )
-                                    if (selectedTab != 6) store.recordObservation(result)
+                                    if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS) store.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
-                                        1, 1, AttemptStatus.SUCCESS, result,
+                                        1, 1, resultStatus, result,
                                         firstAttemptStatus = records[code]?.firstAttemptStatus
                                     ))
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
