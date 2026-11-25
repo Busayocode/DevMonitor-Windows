@@ -23,8 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.flow.collectLatest
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -38,7 +37,7 @@ private data class SmsDailyRow(val code: String, val byDate: Map<String, SmsChec
 private data class SmsHistoryColumn(val key: String, val label: String, val width: Dp)
 
 @Composable
-fun SmsCheckerHistoryDialog(
+fun SmsCheckerHistoryScreen(
     store: SmsCheckerDailyHistoryStore,
     title: String,
     initialDeviceCode: String? = null,
@@ -296,8 +295,8 @@ fun SmsCheckerHistoryDialog(
         )
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    BackHandler(enabled = true, onBack = onDismiss)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
@@ -456,7 +455,6 @@ fun SmsCheckerHistoryDialog(
                     }
                 }
             }
-        }
     }
 }
 
