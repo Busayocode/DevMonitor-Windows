@@ -739,5 +739,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-// Release validation trigger: build the integrated v363 Gateway and Full APKs.
