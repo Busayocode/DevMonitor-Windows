@@ -544,7 +544,7 @@ export default {
  async scheduled(event:ScheduledController,env:Env,ctx:ExecutionContext){
   // Every minute: bounded lease expiry and requester-turn safety.
   // Every five minutes: broad maintenance scans, batch rebalance and queue snapshots.
-  const runMaintenance=new Date(event.scheduledTime).getUTCMinutes()%5===0;
+  const runMaintenance=new Date(event.scheduledTime*1000).getUTCMinutes()%5===0;
   const recovery=recover(env.DB,runMaintenance).catch(e=>console.error("Scheduled recovery failed",e));
   if(event.cron==="17 0 * * *")ctx.waitUntil(Promise.all([recovery,pruneExpiredHistory(env.DB).catch(e=>console.error("Daily history cleanup failed",e))]));
   else ctx.waitUntil(recovery);
