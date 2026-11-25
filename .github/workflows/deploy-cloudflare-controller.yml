@@ -3,10 +3,8 @@ name: DevMonitor Cloudflare Controller Deploy
 on:
   push:
     branches:
-      - main
       - devmonitor-four-app-v354-preserved-work
     paths:
-      - '.github/workflows/deploy-cloudflare-controller.yml'
       - 'controller/cloudflare/worker/**'
 
 concurrency:
@@ -25,10 +23,8 @@ jobs:
       run:
         working-directory: controller/cloudflare/worker
     steps:
-      - name: Check out the authorized integration branch
+      - name: Check out the commit that triggered this workflow
         uses: actions/checkout@v4
-        with:
-          ref: devmonitor-four-app-v354-preserved-work
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
