@@ -82,7 +82,13 @@ class GatewayForegroundService : Service() {
             }
             ACTION_RESOLVE_QUARANTINE -> {
                 enterForeground()
-                serviceScope.launch { resolveQuarantinedChannel(intent?.getBooleanExtra(EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED, false) == true) }
+                serviceScope.launch {
+                    val resumeHeartbeat = heartbeatJob?.isActive == true
+                    heartbeatJob?.cancelAndJoin()
+                    heartbeatJob = null
+                    resolveQuarantinedChannel(intent?.getBooleanExtra(EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED, false) == true)
+                    if (resumeHeartbeat) startHeartbeatLoop()
+                }
             }
             else -> {
                 enterForeground()
@@ -169,11 +175,6 @@ class GatewayForegroundService : Service() {
     }
 
 
-    /**
-     * Restore controller/local attempt state before processing the durable inbox.
-     * This submits only a reply correlated to an existing AWAITING_REPLY attempt.
-     * It never claims work, sends SMS, retries, or advances the queue.
-     */
     /** Clears quarantine only after explicit operator confirmation and independent state checks. */
     private suspend fun resolveQuarantinedChannel(operatorConfirmedInboxDrained: Boolean) {
         if (!operatorConfirmedInboxDrained) {
@@ -226,6 +227,11 @@ class GatewayForegroundService : Service() {
         }
     }
 
+    /**
+     * Restore controller/local attempt state before processing the durable inbox.
+     * This submits only a reply correlated to an existing AWAITING_REPLY attempt.
+     * It never claims work, sends SMS, retries, or advances the queue.
+     */
     private suspend fun processDurableReplyInbox(
         controller: GatewayWorkerControllerClient
     ): String? {
