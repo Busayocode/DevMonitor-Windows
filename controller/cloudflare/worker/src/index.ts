@@ -1,4 +1,4 @@
-import { replyTimeoutSeconds } from "./safety";
+import { queueExpiryCutoff, replyTimeoutSeconds } from "./safety";
 import { INTER_USER_COOLDOWN_MS, CANCELLATION_SAFETY_COOLDOWN_MS, laterIsoDeadline, isPriorityGatewayAvailable, type PriorityGatewayStatus, initialWorkerPreferences, isUsefulGatewayResult, nextQualityState, qualityPolicyFromEnv, shouldSuspendGateway, type QualityPolicy, type QualityPolicyEnv } from "./adaptive";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 interface Env extends QualityPolicyEnv { DB: D1Database; FIREBASE_PROJECT_ID: string; CORS_ORIGIN?: string }
@@ -221,6 +221,21 @@ async function pruneExpiredHistory(db:D1Database){
  await run(db,"DELETE FROM dm_daily_sms_results WHERE business_date<date('now','-62 days')");
  await run(db,"DELETE FROM dm_tenant_queue_snapshots WHERE captured_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')");
 }
+async function expireUnclaimedQueueJobs(db:D1Database,n:string){
+ const cutoff=queueExpiryCutoff(Date.parse(n));
+ const staleBatches=await all(db,"SELECT b.id,b.tenant_id FROM dm_check_batches b WHERE b.cancellation_requested_at IS NULL AND EXISTS(SELECT 1 FROM dm_check_jobs j WHERE j.batch_id=b.id AND j.state IN('QUEUED','RETRY_PENDING') AND j.enqueued_at<=? AND NOT EXISTS(SELECT 1 FROM dm_job_attempts a WHERE a.job_id=j.id AND (a.sms_sent_at IS NOT NULL OR a.state IN('SENDING','AWAITING_REPLY','AMBIGUOUS')))) ORDER BY b.created_at LIMIT 20",cutoff);
+ let expiredJobs=0;
+ for(const batch of staleBatches){
+  const result=await run(db,"UPDATE dm_check_jobs SET state='FAILED',updated_at=? WHERE batch_id=? AND state IN('QUEUED','RETRY_PENDING') AND enqueued_at<=? AND NOT EXISTS(SELECT 1 FROM dm_job_attempts a WHERE a.job_id=dm_check_jobs.id AND (a.sms_sent_at IS NOT NULL OR a.state IN('SENDING','AWAITING_REPLY','AMBIGUOUS')))",n,batch.id,cutoff);
+  const count=result.meta.changes||0;
+  if(count>0){
+   expiredJobs+=count;
+   await run(db,"INSERT INTO dm_gateway_audit_events(tenant_id,event_type,details,created_at) VALUES(?,?,?,?)",batch.tenant_id,"QUEUE_BATCH_EXPIRED",JSON.stringify({batch_id:batch.id,expired_jobs:count,queue_age_limit_hours:6,reason:"UNCLAIMED_QUEUE_TTL"}),n);
+   await refreshBatch(db,batch.id);
+  }
+ }
+ return expiredJobs;
+}
 async function recover(db:D1Database,runMaintenance=false){
  const n=now();
  let revoked:R[]=[];
@@ -237,13 +252,14 @@ async function recover(db:D1Database,runMaintenance=false){
   else await db.batch([db.prepare("UPDATE dm_job_attempts SET state='AMBIGUOUS',failure_code='POSSIBLE_SEND_OR_REPLY_TIMEOUT' WHERE id=? AND state IN ('SENDING','AWAITING_REPLY')").bind(a.id),db.prepare("UPDATE dm_check_jobs SET state=CASE WHEN EXISTS(SELECT 1 FROM dm_gateway_attempt_cancellations WHERE attempt_id=? AND outcome IN('CANCELLED_AFTER_SEND','BLOCKED_QUARANTINED')) OR EXISTS(SELECT 1 FROM dm_check_batches WHERE id=? AND cancellation_requested_at IS NOT NULL) THEN 'CANCELLED' ELSE 'AMBIGUOUS' END,updated_at=? WHERE id=? AND state IN ('SENDING','AWAITING_REPLY')").bind(a.id,a.batch_id,n,a.job_id),db.prepare("UPDATE dm_gateways SET health_state='QUARANTINED',quarantined_reason='Possible SMS transmission; operator review required',accept_pool_jobs=0,updated_at=? WHERE id=?").bind(n,a.gateway_id)]);if(a.gateway_health!=="QUARANTINED")await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at) VALUES(?,?,?,?)",a.gateway_id,a.gateway_health,"QUARANTINED",n);
   await refreshBatch(db,a.batch_id);
  }
- if(expired.length>0||runMaintenance)await advanceRequesterTurn(db);
+ const expiredQueuedJobs=runMaintenance?await expireUnclaimedQueueJobs(db,n):0;
+  if(expired.length>0||runMaintenance||expiredQueuedJobs>0)await advanceRequesterTurn(db);
  if(runMaintenance){
   await rebalance(db);
   const minute=new Date(Math.floor(Date.parse(n)/300000)*300000).toISOString().slice(0,16)+":00.000Z";
   await run(db,"INSERT INTO dm_tenant_queue_snapshots(tenant_id,captured_at,snapshot_minute,pending_devices,waiting_devices,active_devices,waiting_requests,active_requests,ready_gateways,busy_gateways) SELECT t.id,?,?,(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING','LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING')),(SELECT count(*) FROM dm_check_jobs j WHERE j.tenant_id=t.id AND j.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(DISTINCT b.id) FROM dm_check_batches b JOIN dm_check_jobs j ON j.batch_id=b.id WHERE b.tenant_id=t.id AND j.state IN ('QUEUED','RETRY_PENDING')),(SELECT count(DISTINCT b.id) FROM dm_check_batches b JOIN dm_check_jobs j ON j.batch_id=b.id WHERE b.tenant_id=t.id AND j.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')),(SELECT count(*) FROM dm_gateways g WHERE g.health_state='READY' AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds')),(SELECT count(*) FROM dm_gateways g WHERE g.health_state='READY' AND EXISTS(SELECT 1 FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS'))) FROM dm_tenants t WHERE 1 ON CONFLICT(tenant_id,snapshot_minute) DO NOTHING",n,minute);
  }
- return {revoked_jobs:revoked.length,stale_gateways:stale.length,expired_attempts:expired.length,maintenance:runMaintenance};
+ return {revoked_jobs:revoked.length,stale_gateways:stale.length,expired_attempts:expired.length,expired_queued_jobs:expiredQueuedJobs,maintenance:runMaintenance};
 }
 async function handle(req:Request,env:Env):Promise<Response>{
  const origin=env.CORS_ORIGIN||"*",db=env.DB;if(req.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"Authorization,Content-Type,Idempotency-Key","Access-Control-Allow-Methods":"GET,POST,PATCH,DELETE,OPTIONS"}});
