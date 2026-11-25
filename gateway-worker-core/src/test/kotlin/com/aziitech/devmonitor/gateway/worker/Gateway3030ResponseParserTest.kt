@@ -38,6 +38,12 @@ class Gateway3030ResponseParserTest {
         assertEquals(Gateway3030Status.SUCCESS, value.status)
     }
 
+    @Test fun extractsExplicitDeviceCodesUsingFullAppPatterns() {
+        assertEquals("GLO-GD-ABC123", Gateway3030ResponseParser.extractCode("Reply for GLO-GD-ABC123"))
+        assertEquals("GLO-FD-XYZ9", Gateway3030ResponseParser.extractCode("Device Code: GLO-FD-XYZ9"))
+        assertNull(Gateway3030ResponseParser.extractCode("Today's SIMReg Count: 4"))
+    }
+
     @Test fun mapsFullAppAgentCodeNotFoundResponse() {
         val parsed = Gateway3030ResponseParser.parse("Agent code does not exist")
         assertTrue(parsed is Gateway3030ParseResult.Valid)
