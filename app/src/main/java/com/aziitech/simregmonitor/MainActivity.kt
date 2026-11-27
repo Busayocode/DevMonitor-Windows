@@ -7532,7 +7532,7 @@ class MainActivity : ComponentActivity() {
                             val flag = liveDashboard.flags.firstOrNull { it.code == code }
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
-                            val statusLabel = record?.status?.name ?: AttemptStatus.QUEUED.name
+                            val statusLabel = if (record?.qualityWarning != null) "QUESTIONABLE" else record?.status?.name ?: AttemptStatus.QUEUED.name
                             val cardAccent = if (flag != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
