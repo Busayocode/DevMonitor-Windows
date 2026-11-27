@@ -944,6 +944,7 @@ class MainActivity : ComponentActivity() {
         var showAdminControls by remember { mutableStateOf(false) }
         var adminBusy by remember { mutableStateOf(false) }
         var adminMessage by remember { mutableStateOf("") }
+        var adminConfirmAction by remember { mutableStateOf("") }
         var adminOverview by remember { mutableStateOf<JSONObject?>(null) }
         var selectedAdminBatchIds by remember { mutableStateOf<Set<String>>(emptySet()) }
         var showTasks by remember { mutableStateOf(false) }
@@ -977,6 +978,20 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(activeProfileId) {
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
+        }
+        LaunchedEffect(FirebaseAuth.getInstance().currentUser?.uid, hybridControllerUrl) {
+            if (FirebaseAuth.getInstance().currentUser != null && hybridControllerUrl.isNotBlank()) {
+                runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).getSenderNotifications() }.onSuccess { payload ->
+                    val remote = payload.optJSONArray("notifications")
+                    for (i in 0 until (remote?.length() ?: 0)) {
+                        val note = remote?.optJSONObject(i) ?: continue
+                        if (note.optString("read_at").isBlank()) {
+                            addNotification(note.optString("title", "Gateway update"), note.optString("message"), if (note.optInt("action_required") == 1) "warning" else "info")
+                            runCatching { createGatewayHybridApiClient(hybridControllerUrl.trim()).markSenderNotificationRead(note.optInt("id")) }
+                        }
+                    }
+                }
+            }
         }
         LaunchedEffect(dashboardSearchQuery, paymentDataRevision, activeProfileId) {
             val query = dashboardSearchQuery.trim()
@@ -5317,6 +5332,24 @@ class MainActivity : ComponentActivity() {
                     "Administrator cleared unsent queued work; submitted SMS attempts are preserved"
                 )
             }
+            fun runAdminOperation(action: String) {
+                if (adminBusy) return
+                adminBusy = true
+                scope.launch {
+                    val client = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    runCatching { when (action) { "queue" -> client.adminResetQueue(); "gateways" -> client.adminRemoveStaleGateways(); "factory" -> client.adminFactoryReset(); else -> error("Unknown admin operation") } }
+                        .onSuccess { result ->
+                            adminMessage = when (action) {
+                                "queue" -> "Queue reset complete. " + result.optInt("cancelled_unsent") + " unsent item(s) cancelled; " + result.optInt("protected_inflight_or_uncertain") + " submitted/uncertain item(s) preserved. Senders were notified.",
+                                "gateways" -> "Removed " + result.optInt("removed") + " stale gateway(s). Gateways with active or uncertain SMS attempts were protected.",
+                                else -> "Factory reset complete. Operational data cleared; administrator sign-in preserved. The system is now in a new state."
+                            }
+                            if (action == "factory") selectedAdminBatchIds = emptySet()
+                            refreshAdminOverview()
+                        }.onFailure { adminMessage = "Operation failed: " + (it.message ?: "unknown error") }
+                    adminBusy = false
+                }
+            }
             fun clearAdminBatches(targets: List<JSONObject>, successMessage: String) {
                 if (adminBusy || targets.isEmpty()) return
                 adminBusy = true
@@ -5361,6 +5394,20 @@ class MainActivity : ComponentActivity() {
                         }
                         if (adminBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (adminMessage.isNotBlank()) Text(adminMessage, color = if (adminMessage.contains("failed", true)) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        if (adminConfirmAction.isNotBlank()) {
+                            val action = adminConfirmAction
+                            AlertDialog(
+                                onDismissRequest = { if (!adminBusy) adminConfirmAction = "" },
+                                title = { Text(when (action) { "factory" -> "Factory reset database?"; "queue" -> "Clear the entire SMS queue?"; else -> "Remove stale gateways?" }) },
+                                text = { Text(when (action) {
+                                    "factory" -> "This permanently clears tenants, gateway registrations, device access, queue and attempt history, SMS results, operational logs and pairing data. Only your active administrator sign-in and role are preserved.",
+                                    "queue" -> "All unsent queued and retry work will be cancelled. Submitted or uncertain SMS attempts remain protected; senders will receive a status notice and next step.",
+                                    else -> "Gateways with no heartbeat for 24 hours, or marked offline, will be revoked if they have no active or uncertain SMS attempt. This is a soft removal; historical records remain."
+                                }) },
+                                confirmButton = { Button(enabled = !adminBusy, onClick = { val selected = adminConfirmAction; adminConfirmAction = ""; runAdminOperation(selected) }, colors = ButtonDefaults.buttonColors(containerColor = if (action == "factory") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) { Text("Confirm") } },
+                                dismissButton = { TextButton(enabled = !adminBusy, onClick = { adminConfirmAction = "" }) { Text("Cancel") } }
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { refreshAdminOverview() }, enabled = !adminBusy) { Text("Refresh") }
                             OutlinedButton(onClick = { selectedAdminBatchIds = eligibleBatches.map { it.optString("id") }.toSet() }, enabled = !adminBusy && eligibleBatches.isNotEmpty()) { Text("Select All") }
@@ -5419,6 +5466,14 @@ class MainActivity : ComponentActivity() {
                                 }
                                 HorizontalDivider()
                             }
+                            Text("System-wide operations", fontWeight = FontWeight.Bold)
+                            Text("These actions affect every tenant and sender on this controller.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(enabled = !adminBusy, onClick = { adminConfirmAction = "gateways" }) { Text("Remove stale gateways") }
+                                OutlinedButton(enabled = !adminBusy, onClick = { adminConfirmAction = "queue" }) { Text("Clear entire queue") }
+                            }
+                            Button(enabled = !adminBusy, onClick = { adminConfirmAction = "factory" }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Factory reset database") }
+                            HorizontalDivider()
                             Text("Gateways", fontWeight = FontWeight.Bold)
                             if (gateways == null || gateways.length() == 0) Text("No registered Gateways.")
                             else for (i in 0 until gateways.length()) {
