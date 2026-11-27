@@ -2309,7 +2309,9 @@ class MainActivity : ComponentActivity() {
         fun updateRecord(code: String, record: QueryRecord) {
             // Compare only against the last trusted result for this exact device/partner code.
             // A flagged value is retained verbatim for review but never becomes the next baseline.
-            val integrityWarning = if (record.status == AttemptStatus.SUCCESS && record.result?.active != null) {
+            val previousWarning = records[code]?.qualityWarning
+            val currentActive = record.result?.active
+            val integrityWarning = if (record.status == AttemptStatus.SUCCESS && currentActive != null) {
                 val dailyHistory = activeSmsHistoryStore.recordsForCode(code)
                 val runHistory = checkerStore.loadHistoryForCode(code, 200).map { saved ->
                     SmsCheckerHistoryEvent(
@@ -2319,8 +2321,8 @@ class MainActivity : ComponentActivity() {
                         saved.record
                     )
                 }
-                ActiveCountAnomalyDetector.evaluate(code, record.result.active, dailyHistory + runHistory)
-            } else null
+                ActiveCountAnomalyDetector.evaluate(code, currentActive, dailyHistory + runHistory)
+            } else previousWarning
             val savedRecord = record.copy(qualityWarning = integrityWarning)
             records = records.toMutableMap().apply { put(code, savedRecord) }
             persist()
