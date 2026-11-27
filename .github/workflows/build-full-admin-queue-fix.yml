@@ -1,4 +1,4 @@
-name: DevMonitor Full Android Active Count Integrity
+name: DevMonitor Full Android MTD Result Integrity
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - devmonitor-admin-console-2026-11-25
       - devmonitor-admin-ops-reset-2026-11-27
       - devmonitor-active-count-integrity-v366
+      - devmonitor-mtd-result-integrity-v367
     paths:
       - 'app/**'
       - 'hybrid-core/**'
@@ -24,7 +25,7 @@ permissions:
 
 jobs:
   build-full-android:
-    name: Test and build signed Full DevMonitor APK only
+    name: Test and build signed Full DevMonitor v367 MTD integrity APK only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -76,8 +77,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 366' app/build.gradle.kts
-          grep -q '5.0.0-FULL-DATA-INTEGRITY-V366' app/build.gradle.kts
+          grep -q 'versionCode = 367' app/build.gradle.kts
+          grep -q '5.0.0-FULL-MTD-RESULT-INTEGRITY-V367' app/build.gradle.kts
 
       - name: Test Full DevMonitor and shared Hybrid module
         run: |
@@ -117,7 +118,7 @@ jobs:
       - name: Preserve signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Android-v366-Data-Integrity
+          name: DevMonitor-Full-Android-v367-MTD-Result-Integrity
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
