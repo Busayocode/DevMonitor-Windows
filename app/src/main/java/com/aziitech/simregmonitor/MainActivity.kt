@@ -1044,7 +1044,7 @@ class MainActivity : ComponentActivity() {
             val canonical = canonicalDeviceCode(code)
             records[canonical]?.qualityWarning?.let { warning ->
                 paymentGateMessageCode = canonical
-                paymentGateMessage = "Payment progression is paused because the latest 3030 Active result is highly questionable. $warning Recheck this device and use a trusted result before opening Earning Progress."
+                paymentGateMessage = "Payment progression is paused because the latest 3030 MTD result is highly questionable. $warning Recheck this device and use a trusted result before opening Earning Progress."
                 return
             }
             paymentGateScope.launch {
@@ -2313,13 +2313,14 @@ class MainActivity : ComponentActivity() {
         }
 
         fun updateRecord(code: String, record: QueryRecord) {
-            // Compare only against the last trusted result for this exact device/partner code.
-            // A flagged value is retained verbatim for review but never becomes the next baseline.
+            // MTD is the integrity source. Active/Bar48/Bar96 movements are not anomaly inputs.
+            // Suspicious results are preserved but excluded from later baselines and peer means.
             val previousWarning = records[code]?.qualityWarning
-            val currentActive = record.result?.active
-            val integrityWarning = if (record.status == AttemptStatus.SUCCESS && currentActive != null) {
-                val dailyHistory = activeSmsHistoryStore.recordsForCode(code)
-                val runHistory = checkerStore.loadHistoryForCode(code, 200).map { saved ->
+            val currentMtd = record.result?.mtd
+            val integrityWarning = if (record.status == AttemptStatus.SUCCESS && currentMtd != null) {
+                val completedDate = java.time.Instant.ofEpochMilli(record.completedAt)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                val ownHistory = activeSmsHistoryStore.recordsForCode(code) + checkerStore.loadHistoryForCode(code, 200).map { saved ->
                     SmsCheckerHistoryEvent(
                         java.time.Instant.ofEpochMilli(saved.completedAt)
                             .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),
@@ -2327,7 +2328,12 @@ class MainActivity : ComponentActivity() {
                         saved.record
                     )
                 }
-                ActiveCountAnomalyDetector.evaluate(code, currentActive, dailyHistory + runHistory)
+                if (record.type == QueryType.PARTNER || QueryType.from(code) == QueryType.PARTNER) {
+                    val partnerHistory = partnerSmsHistoryStore.allDailySnapshots() + deviceSmsHistoryStore.allDailySnapshots() + ownHistory
+                    MtdResultAnomalyDetector.evaluatePartner(code, currentMtd, partnerHistory, completedDate)
+                } else {
+                    MtdResultAnomalyDetector.evaluateDevice(code, currentMtd, ownHistory, completedDate)
+                }
             } else previousWarning
             val savedRecord = record.copy(qualityWarning = integrityWarning)
             records = records.toMutableMap().apply { put(code, savedRecord) }
@@ -4586,8 +4592,12 @@ class MainActivity : ComponentActivity() {
                             saved.record
                         )
                     }
-                partnerSummaryWarning = if (matched?.status == AttemptStatus.SUCCESS && matched.active != null) {
-                    ActiveCountAnomalyDetector.evaluate(cleanTradeCode, matched.active, summaryHistory)
+                partnerSummaryWarning = if (matched?.status == AttemptStatus.SUCCESS && matched.mtd != null) {
+                    val completedDate = java.time.Instant.ofEpochMilli(System.currentTimeMillis())
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    val partnerPeerHistory = partnerSmsHistoryStore.allDailySnapshots() +
+                        deviceSmsHistoryStore.allDailySnapshots() + summaryHistory
+                    MtdResultAnomalyDetector.evaluatePartner(cleanTradeCode, matched.mtd, partnerPeerHistory, completedDate)
                 } else null
                 partnerSummaryResult = matched
                 partnerSummaryLoading = false
