@@ -106,15 +106,17 @@ fun SmsCheckerHistoryScreen(
     fun latestInScope(row: SmsDailyRow): SmsCheckerHistoryEvent? =
         row.byDate.filterKeys { it in visibleDates }.values.maxByOrNull { it.completedAt }
     fun todayTotal(row: SmsDailyRow): Int =
-        row.byDate.filterKeys { it in visibleDates }.values.sumOf { it.record.result?.today ?: 0 }
+        row.byDate.filterKeys { it in visibleDates }.values
+            .filter { it.record.qualityWarning == null }
+            .sumOf { it.record.result?.today ?: 0 }
 
     val filteredRows = remember(rows, visibleDates, query, statusFilter, rowView) {
         rows.mapNotNull { row ->
             val scoped = row.byDate.filterKeys { it in visibleDates }.values
             val latest = scoped.maxByOrNull { it.completedAt } ?: return@mapNotNull null
-            val total = scoped.sumOf { it.record.result?.today ?: 0 }
+            val total = scoped.filter { it.record.qualityWarning == null }.sumOf { it.record.result?.today ?: 0 }
             val searchable = listOf(row.code, latest.record.status.name, latest.record.type.name,
-                latest.record.error.orEmpty(), latest.record.result?.raw.orEmpty()).any { it.contains(query.trim(), ignoreCase = true) } ||
+                latest.record.error.orEmpty(), latest.record.qualityWarning.orEmpty(), latest.record.result?.raw.orEmpty()).any { it.contains(query.trim(), ignoreCase = true) } ||
                 row.byDate.values.any { it.record.code.contains(query.trim(), ignoreCase = true) }
             val statusOk = when (statusFilter) {
                 "Success" -> latest.record.status == AttemptStatus.SUCCESS
@@ -136,12 +138,13 @@ fun SmsCheckerHistoryScreen(
             .collectLatest { if (it != null) tableHeaderIndex = it }
     }
     val renderedRows = filteredRows.take((100 + additionalRowsToShow).coerceAtMost(filteredRows.size))
-    val successes = filteredRows.count { latestInScope(it)?.record?.status == AttemptStatus.SUCCESS }
+    val successes = filteredRows.count { latestInScope(it)?.record?.let { record -> record.status == AttemptStatus.SUCCESS && record.qualityWarning == null } == true }
+    val questionable = filteredRows.count { latestInScope(it)?.record?.qualityWarning != null }
     val notFound = filteredRows.count { latestInScope(it)?.record?.status == AttemptStatus.NOT_FOUND }
     val failed = filteredRows.count { latestInScope(it)?.record?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED) }
     val totalToday = filteredRows.sumOf(::todayTotal)
-    val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.result?.mtd ?: 0 }
-    val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.result?.active ?: 0 }
+    val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.mtd ?: 0 }
+    val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.active ?: 0 }
 
     val tableGesture = Modifier.pointerInput(Unit) {
         awaitEachGesture {
@@ -213,7 +216,8 @@ fun SmsCheckerHistoryScreen(
             text = {
                 Column(Modifier.heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Scope: $dateScope • ${filteredRows.size} device(s)", fontWeight = FontWeight.Bold)
-                    Text("Success: $successes")
+                    Text("Trusted success: $successes")
+                    Text("Highly questionable: $questionable")
                     Text("Not found: $notFound")
                     Text("Failed / timed out: $failed")
                     Divider()
@@ -384,7 +388,11 @@ fun SmsCheckerHistoryScreen(
                                 Row(Modifier.weight(1f).horizontalScroll(tableScroll).clickable { selectedCode = row.code }) {
                                     visibleFixed.filterNot { it.key == "DEVICE" }.forEach { column ->
                                         val value = when (column.key) {
-                                            "STATUS" -> latest?.record?.status?.name?.replace('_', ' ') ?: "—"
+                                            "STATUS" -> when {
+                                                latest == null -> "—"
+                                                latest.record.qualityWarning != null -> "QUESTIONABLE"
+                                                else -> latest.record.status.name.replace('_', ' ')
+                                            }
                                             "TYPE" -> latest?.record?.type?.name ?: "—"
                                             "LAST_CHECK" -> latest?.let { SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(Date(it.completedAt)) } ?: "—"
                                             else -> "—"
@@ -403,14 +411,15 @@ fun SmsCheckerHistoryScreen(
                                     visibleSummary.forEach { column ->
                                         val result = latest?.record?.result
                                         val value = when (column.key) {
-                                            "TODAY_TOTAL" -> dailyEvents.sumOf { it.record.result?.today ?: 0 }.toString()
+                                            "TODAY_TOTAL" -> dailyEvents.filter { it.record.qualityWarning == null }.sumOf { it.record.result?.today ?: 0 }.toString()
                                             "MTD" -> result?.mtd?.toString() ?: "—"
                                             "ACTIVE" -> result?.active?.toString() ?: "—"
                                             "BAR48" -> result?.bar48?.toString() ?: "—"
                                             "BAR96" -> result?.bar96?.toString() ?: "—"
                                             "ATTEMPT" -> latest?.record?.attempt?.toString() ?: "—"
                                             "RESPONSES" -> latest?.record?.responseCount?.toString() ?: "—"
-                                            "ERROR" -> latest?.record?.error?.takeIf { it.isNotBlank() } ?: "—"
+                                            "ERROR" -> latest?.record?.qualityWarning?.takeIf { it.isNotBlank() }
+                                                ?: latest?.record?.error?.takeIf { it.isNotBlank() } ?: "—"
                                             else -> "—"
                                         }
                                         SmsHistoryTableCell(value, column.width, focused, tableZoom)
@@ -437,7 +446,9 @@ fun SmsCheckerHistoryScreen(
                                     }
                                     visibleDaily.forEach { column ->
                                         val date = column.key.removePrefix("DATE:")
-                                        val total = filteredRows.sumOf { it.byDate[date]?.record?.result?.today ?: 0 }
+                                        val total = filteredRows.sumOf { row ->
+                                            row.byDate[date]?.takeIf { it.record.qualityWarning == null }?.record?.result?.today ?: 0
+                                        }
                                         val month = runCatching { LocalDate.parse(date).monthValue }.getOrDefault(1)
                                         SmsHistoryTableCell(total.toString(), column.width, false, tableZoom, bold = true, footer = true,
                                             tint = smsHistoryMonthTint(month, isSystemInDarkTheme()))
