@@ -7456,8 +7456,9 @@ class MainActivity : ComponentActivity() {
                                             if (selectedTab != 6) {
                                                 DevMonitorOutlinedButton(
                                                     onClick = { openDeviceMonitorPaymentCard(code) },
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) { Text("Open Payment Estimate") }
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    enabled = record?.qualityWarning == null
+                                                ) { Text(if (record?.qualityWarning == null) "Open Payment Estimate" else "RESULT NEEDS REVIEW") }
                                             }
                                             TextButton(onClick = {
                                                 recheckPriorityCodes.clear()
