@@ -6,6 +6,7 @@ on:
       - main
       - devmonitor-four-app-v354-preserved-work
       - devmonitor-admin-console-2026-11-25
+      - devmonitor-admin-ops-reset-2026-11-27
     paths:
       - '.github/workflows/deploy-cloudflare-controller.yml'
       - 'controller/cloudflare/worker/**'
@@ -20,7 +21,7 @@ permissions:
 jobs:
   deploy:
     name: Validate, migrate and deploy Cloudflare controller
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' || github.ref == 'refs/heads/devmonitor-admin-console-2026-11-25')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' || github.ref == 'refs/heads/devmonitor-admin-console-2026-11-25' || github.ref == 'refs/heads/devmonitor-admin-ops-reset-2026-11-27')
     runs-on: ubuntu-latest
     defaults:
       run:
