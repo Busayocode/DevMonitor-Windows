@@ -1507,6 +1507,7 @@ class MainActivity : ComponentActivity() {
         var partnerLookupQuery by remember { mutableStateOf("") }
         var partnerLookupError by remember { mutableStateOf<String?>(null) }
         var partnerSummaryResult by remember { mutableStateOf<SimRegResult?>(null) }
+        var partnerSummaryWarning by remember { mutableStateOf<String?>(null) }
         var onlineReportLoading by remember { mutableStateOf(false) }
         var onlineReportSelectedName by remember { mutableStateOf<String?>(null) }
         var importedSimRegReport by remember { mutableStateOf<SimRegReport?>(null) }
@@ -4540,6 +4541,7 @@ class MainActivity : ComponentActivity() {
             partnerSummaryLoading = true
             partnerSummaryCode = cleanTradeCode
             partnerSummaryResult = null
+            partnerSummaryWarning = null
             showPartnerSourceMenu = false
             showMyDevicesActionMenu = false
             scope.launch {
@@ -4570,8 +4572,28 @@ class MainActivity : ComponentActivity() {
                     }
                     if (matched == null) delay(750)
                 }
+                val summaryHistory = partnerSmsHistoryStore.recordsForCode(cleanTradeCode) +
+                    smsChecker2Store.loadHistoryForCode(cleanTradeCode, 200).map { saved ->
+                        SmsCheckerHistoryEvent(
+                            java.time.Instant.ofEpochMilli(saved.completedAt)
+                                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),
+                            saved.completedAt,
+                            saved.record
+                        )
+                    }
+                partnerSummaryWarning = if (matched?.status == AttemptStatus.SUCCESS && matched.active != null) {
+                    ActiveCountAnomalyDetector.evaluate(cleanTradeCode, matched.active, summaryHistory)
+                } else null
                 partnerSummaryResult = matched
                 partnerSummaryLoading = false
+                if (matched != null) {
+                    partnerSmsHistoryStore.recordCompleted(
+                        QueryRecord(
+                            cleanTradeCode, QueryType.PARTNER, 1, 1, 1, matched.status, matched,
+                            qualityWarning = partnerSummaryWarning
+                        )
+                    )
+                }
                 message = when (matched?.status) {
                     AttemptStatus.SUCCESS -> "Partner summary received for $cleanTradeCode."
                     AttemptStatus.NOT_FOUND -> "30-30 reported that partner code $cleanTradeCode was not found."
@@ -4776,6 +4798,14 @@ class MainActivity : ComponentActivity() {
                 text = {
                     Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (result.status == AttemptStatus.SUCCESS) "30-30 summary received" else result.status.name)
+                        partnerSummaryWarning?.let { warning ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("⚠ HIGHLY QUESTIONABLE RESULT", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text(warning, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         Text("Today: ${result.today ?: "-"}")
                         Text("MTD: ${result.mtd ?: "-"}")
                         Text("Active: ${result.active ?: "-"}")
