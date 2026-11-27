@@ -1042,6 +1042,11 @@ class MainActivity : ComponentActivity() {
 
         fun openDeviceMonitorPaymentCard(code: String) {
             val canonical = canonicalDeviceCode(code)
+            records[canonical]?.qualityWarning?.let { warning ->
+                paymentGateMessageCode = canonical
+                paymentGateMessage = "Payment progression is paused because the latest 3030 Active result is highly questionable. $warning Recheck this device and use a trusted result before opening Earning Progress."
+                return
+            }
             paymentGateScope.launch {
                 val liveDate = PaymentRules.currentAwareDate()
                 val gateResult = withContext(Dispatchers.IO) {
