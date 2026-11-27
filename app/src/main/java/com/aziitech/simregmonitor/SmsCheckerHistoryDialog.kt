@@ -116,10 +116,12 @@ fun SmsCheckerHistoryScreen(
             val latest = scoped.maxByOrNull { it.completedAt } ?: return@mapNotNull null
             val total = scoped.filter { it.record.qualityWarning == null }.sumOf { it.record.result?.today ?: 0 }
             val searchable = listOf(row.code, latest.record.status.name, latest.record.type.name,
+                if (latest.record.qualityWarning != null) "QUESTIONABLE" else "",
                 latest.record.error.orEmpty(), latest.record.qualityWarning.orEmpty(), latest.record.result?.raw.orEmpty()).any { it.contains(query.trim(), ignoreCase = true) } ||
                 row.byDate.values.any { it.record.code.contains(query.trim(), ignoreCase = true) }
             val statusOk = when (statusFilter) {
-                "Success" -> latest.record.status == AttemptStatus.SUCCESS
+                "Success" -> latest.record.status == AttemptStatus.SUCCESS && latest.record.qualityWarning == null
+                "Questionable" -> latest.record.qualityWarning != null
                 "Not found" -> latest.record.status == AttemptStatus.NOT_FOUND
                 "Failed" -> latest.record.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)
                 else -> true
@@ -323,7 +325,7 @@ fun SmsCheckerHistoryScreen(
                     TextButton(onClick = { refreshNonce++ }) { Text("Refresh") }
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("All", "Success", "Not found", "Failed").forEach { option ->
+                    listOf("All", "Success", "Questionable", "Not found", "Failed").forEach { option ->
                         FilterChip(statusFilter == option, { statusFilter = option; additionalRowsToShow = 0 }, label = { Text(option, style = MaterialTheme.typography.labelSmall) })
                     }
                     Box {
@@ -339,7 +341,7 @@ fun SmsCheckerHistoryScreen(
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("${filteredRows.size} devices", fontWeight = FontWeight.Bold)
-                            Text("Success $successes • Not found $notFound • Failed $failed", style = MaterialTheme.typography.labelSmall)
+                            Text("Success $successes • Questionable $questionable • Not found $notFound • Failed $failed", style = MaterialTheme.typography.labelSmall)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Today $totalToday", fontWeight = FontWeight.Bold)
