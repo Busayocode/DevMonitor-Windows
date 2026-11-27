@@ -13,7 +13,7 @@ object SmsConversionMetrics {
         val wanted = deviceCodes.map(::canonicalDeviceCode).filter { it.isNotBlank() }.distinctBy { it.uppercase(Locale.US) }
         val latestByCode = events.asSequence()
             .filter { it.activityDate.startsWith(month.toString()) }
-            .filter { it.record.status == AttemptStatus.SUCCESS }
+            .filter { it.record.status == AttemptStatus.SUCCESS && it.record.qualityWarning == null }
             .mapNotNull { event ->
                 val result = event.record.result ?: return@mapNotNull null
                 val mtd = result.mtd ?: return@mapNotNull null
