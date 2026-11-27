@@ -2310,7 +2310,16 @@ class MainActivity : ComponentActivity() {
             // Compare only against the last trusted result for this exact device/partner code.
             // A flagged value is retained verbatim for review but never becomes the next baseline.
             val integrityWarning = if (record.status == AttemptStatus.SUCCESS && record.result?.active != null) {
-                ActiveCountAnomalyDetector.evaluate(code, record.result.active, activeSmsHistoryStore.recordsForCode(code))
+                val dailyHistory = activeSmsHistoryStore.recordsForCode(code)
+                val runHistory = checkerStore.loadHistoryForCode(code, 200).map { saved ->
+                    SmsCheckerHistoryEvent(
+                        java.time.Instant.ofEpochMilli(saved.completedAt)
+                            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),
+                        saved.completedAt,
+                        saved.record
+                    )
+                }
+                ActiveCountAnomalyDetector.evaluate(code, record.result.active, dailyHistory + runHistory)
             } else null
             val savedRecord = record.copy(qualityWarning = integrityWarning)
             records = records.toMutableMap().apply { put(code, savedRecord) }
