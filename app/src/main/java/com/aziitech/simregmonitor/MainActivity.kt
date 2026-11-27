@@ -7539,7 +7539,7 @@ class MainActivity : ComponentActivity() {
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
                             val statusLabel = if (record?.qualityWarning != null) "QUESTIONABLE" else record?.status?.name ?: AttemptStatus.QUEUED.name
-                            val cardAccent = if (flag != null) {
+                            val cardAccent = if (flag != null || record?.qualityWarning != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 when (index % 3) {
