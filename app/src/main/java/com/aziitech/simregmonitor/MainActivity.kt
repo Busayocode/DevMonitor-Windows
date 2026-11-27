@@ -3047,12 +3047,12 @@ class MainActivity : ComponentActivity() {
                                             values.toString()
                                         )
                                     val resultStatus = result.status
-                                    if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS) store.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
                                         1, 1, resultStatus, result,
                                         firstAttemptStatus = records[code]?.firstAttemptStatus
                                     ))
+                                    if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) store.recordObservation(result)
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
                                     store.setSetting("gateway_hybrid_result_source:$code", source)
@@ -3183,7 +3183,7 @@ class MainActivity : ComponentActivity() {
             records[it]?.status == AttemptStatus.TIMEOUT ||
                 records[it]?.status == AttemptStatus.SEND_FAILED
         }
-        val successful = records.values.count { it.status == AttemptStatus.SUCCESS }
+        val successful = records.values.count { it.status == AttemptStatus.SUCCESS && it.qualityWarning == null }
         val notFound = records.values.count { it.status == AttemptStatus.NOT_FOUND }
         val timeouts = records.values.count { it.status == AttemptStatus.TIMEOUT }
         val sendFailed = records.values.count { it.status == AttemptStatus.SEND_FAILED }
@@ -7401,6 +7401,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Text("${record?.status ?: AttemptStatus.QUEUED} • Sent ${record?.repetitionsSent ?: 0}×")
                                         record?.result?.let { result -> Text("Today ${result.today ?: "-"}  •  MTD ${result.mtd ?: "-"}  •  B48 ${result.bar48 ?: "-"}  •  B96 ${result.bar96 ?: "-"}") }
+                                        record?.qualityWarning?.let {
+                                            Text("⚠ HIGHLY QUESTIONABLE RESULT", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold)
+                                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        }
                                         record?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                                         if (!running && record?.result != null) {
                                             if (selectedTab != 6) {
