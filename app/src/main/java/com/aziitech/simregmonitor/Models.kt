@@ -65,7 +65,7 @@ data class QueryRecord(
     val error: String? = null,
     val firstAttemptStatus: AttemptStatus? = null,
     val completedAt: Long = System.currentTimeMillis(),
-    /** Historical active-count integrity warning; raw result remains preserved. */
+    /** MTD result integrity warning; raw result remains preserved. */
     val qualityWarning: String? = null
 )
 
