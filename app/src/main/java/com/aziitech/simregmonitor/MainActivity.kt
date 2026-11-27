@@ -7422,7 +7422,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                         Text("HIGHLY QUESTIONABLE RESULTS • ${questionable.size}", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onErrorContainer)
-                                        Text("These 3030 Active counts conflict with the saved history. They are preserved for review but excluded from trusted Device Monitor totals.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        Text("These 3030 MTD results conflict with the saved monthly history or partner mean. They are preserved for review but excluded from trusted Device Monitor totals.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                                         questionable.take(5).forEach { (code, warning) ->
                                             Text("$code — $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                                         }
