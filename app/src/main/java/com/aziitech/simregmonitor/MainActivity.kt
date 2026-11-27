@@ -2307,13 +2307,18 @@ class MainActivity : ComponentActivity() {
         }
 
         fun updateRecord(code: String, record: QueryRecord) {
-            records = records.toMutableMap().apply { put(code, record) }
+            // Compare only against the last trusted result for this exact device/partner code.
+            // A flagged value is retained verbatim for review but never becomes the next baseline.
+            val integrityWarning = if (record.status == AttemptStatus.SUCCESS && record.result?.active != null) {
+                ActiveCountAnomalyDetector.evaluate(code, record.result.active, activeSmsHistoryStore.recordsForCode(code))
+            } else null
+            val savedRecord = record.copy(qualityWarning = integrityWarning)
+            records = records.toMutableMap().apply { put(code, savedRecord) }
             persist()
-            // Save every completed check (including timeout/send failure) immediately.
-            // Rechecks remain separate events; the daily report can still show the latest result per code.
-            if (record.status in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND, AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)) {
+            // Save every completed check (including suspicious successes and transport failures).
+            if (savedRecord.status in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND, AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)) {
                 runCatching {
-                    activeSmsHistoryStore.recordCompleted(record)
+                    activeSmsHistoryStore.recordCompleted(savedRecord)
                 }.onFailure { DevMonitorLogger.error("SMS_HISTORY", "Could not save completed SMS Checker result for $code: ${it.message}", it) }
             }
         }
@@ -2376,7 +2381,7 @@ class MainActivity : ComponentActivity() {
                         firstAttemptStatus = existing?.firstAttemptStatus,
                         completedAt = sms.receivedAt
                     ))
-                    if (selectedTab != 6) store.recordObservation(parsed)
+                    if (selectedTab != 6 && records[code]?.qualityWarning == null) store.recordObservation(parsed)
                     recovered++
                 }
                 checkerStore.pruneSmsQueryAttempts()
@@ -2658,7 +2663,7 @@ class MainActivity : ComponentActivity() {
                                             val provenance = "$gatewayId • $checkedAt"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
                                             store.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                            if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS) store.recordObservation(result)
+                                            if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) store.recordObservation(result)
                                             merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
@@ -2862,7 +2867,7 @@ class MainActivity : ComponentActivity() {
                                 firstAttemptStatus = previous?.firstAttemptStatus ?: existing?.status
                             )
                         )
-                        if (selectedTab != 6) store.recordObservation(matched)
+                        if (selectedTab != 6 && records[code]?.qualityWarning == null) store.recordObservation(matched)
                         message = "Completed: $code"
                         maybeShowInterstitialAfterQualifiedEvent()
                     } else {
@@ -7352,6 +7357,24 @@ class MainActivity : ComponentActivity() {
                                 MetricCard("Failed", sendFailed.toString(), Modifier.weight(1f))
                             }
                         }
+                        item {
+                            val questionable = codes.mapNotNull { code -> records[code]?.qualityWarning?.let { code to it } }
+                            if (questionable.isNotEmpty()) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("HIGHLY QUESTIONABLE RESULTS • ${questionable.size}", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        Text("These 3030 Active counts conflict with the saved history. They are preserved for review but excluded from trusted Device Monitor totals.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        questionable.take(5).forEach { (code, warning) ->
+                                            Text("$code — $warning", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        }
+                                        if (questionable.size > 5) Text("And ${questionable.size - 5} more…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    }
+                                }
+                            }
+                        }
                         if (oneOffCodes.isNotEmpty()) {
                             item {
                                 Text("One-off Enquiry", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -7653,6 +7676,10 @@ class MainActivity : ComponentActivity() {
                                     flag?.let {
                                         Text(it.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
+                                    record?.qualityWarning?.let {
+                                        Text("⚠ HIGHLY QUESTIONABLE RESULT", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold)
+                                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                    }
                                     record?.error?.let {
                                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                     }
@@ -7677,8 +7704,9 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                         openDeviceMonitorPaymentCard(code)
                                                     },
-                                                    modifier = Modifier.weight(1f)
-                                                ) { Text("EARNING PROGRESS") }
+                                                    modifier = Modifier.weight(1f),
+                                                    enabled = record?.qualityWarning == null
+                                                ) { Text(if (record?.qualityWarning == null) "EARNING PROGRESS" else "RESULT NEEDS REVIEW") }
                                                 DevMonitorOutlinedButton(
                                                     onClick = {
                                                     recheckPriorityCodes.clear()
