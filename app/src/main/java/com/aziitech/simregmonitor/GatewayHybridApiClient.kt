@@ -242,6 +242,28 @@ class GatewayHybridApiClient(
         )
     }
 
+
+    suspend fun adminResetQueue(): JSONObject =
+        request("POST", listOf("v1", "operator", "queue", "reset"),
+            body = JSONObject().put("confirmation", "CLEAR ALL QUEUE"))
+
+    suspend fun adminRemoveStaleGateways(): JSONObject =
+        request("POST", listOf("v1", "operator", "gateways", "prune-stale"),
+            body = JSONObject().put("confirmation", "REMOVE STALE GATEWAYS"))
+
+    suspend fun adminFactoryReset(): JSONObject =
+        request("POST", listOf("v1", "operator", "database", "factory-reset"),
+            body = JSONObject().put("confirmation", "FACTORY RESET DEVMONITOR"))
+
+    suspend fun getSenderNotifications(): JSONObject =
+        request("GET", listOf("v1", "client", "notifications"))
+
+    suspend fun markSenderNotificationRead(notificationId: Int): JSONObject {
+        require(notificationId > 0)
+        return request("POST", listOf("v1", "client", "notifications", "read"),
+            body = JSONObject().put("notification_id", notificationId))
+    }
+
     private suspend fun request(
         method: String,
         segments: List<String>,
