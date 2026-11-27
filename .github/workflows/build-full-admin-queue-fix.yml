@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devmonitor-admin-console-2026-11-25
+      - devmonitor-admin-ops-reset-2026-11-27
     paths:
       - 'app/**'
       - 'hybrid-core/**'
@@ -74,8 +75,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 364' app/build.gradle.kts
-          grep -q '5.0.0-FULL-ADMIN-MENU-V364' app/build.gradle.kts
+          grep -q 'versionCode = 365' app/build.gradle.kts
+          grep -q '5.0.0-FULL-ADMIN-OPS-V365' app/build.gradle.kts
 
       - name: Test Full DevMonitor and shared Hybrid module
         run: |
@@ -115,7 +116,7 @@ jobs:
       - name: Preserve signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Android-v364-Admin-Queue-Fix
+          name: DevMonitor-Full-Android-v365-Admin-Operations
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
