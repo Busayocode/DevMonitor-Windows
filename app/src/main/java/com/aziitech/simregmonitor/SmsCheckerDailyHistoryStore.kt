@@ -266,6 +266,7 @@ class SmsCheckerDailyHistoryStore(
         .put("error", record.error)
         .put("firstAttemptStatus", record.firstAttemptStatus?.name)
         .put("completedAt", record.completedAt)
+        .put("qualityWarning", record.qualityWarning)
         .put("result", record.result?.let(::resultToJson))
 
     private fun jsonToRecord(json: JSONObject) = QueryRecord(
@@ -280,7 +281,8 @@ class SmsCheckerDailyHistoryStore(
         json.optString("firstAttemptStatus").takeIf { it.isNotBlank() }?.let {
             runCatching { AttemptStatus.valueOf(it) }.getOrNull()
         },
-        json.optLong("completedAt", System.currentTimeMillis())
+        json.optLong("completedAt", System.currentTimeMillis()),
+        json.optString("qualityWarning").takeIf { it.isNotBlank() && it != "null" }
     )
 
     private fun optionalInt(json: JSONObject, key: String): Int? =
