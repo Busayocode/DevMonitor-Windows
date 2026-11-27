@@ -64,7 +64,9 @@ data class QueryRecord(
     val result: SimRegResult? = null,
     val error: String? = null,
     val firstAttemptStatus: AttemptStatus? = null,
-    val completedAt: Long = System.currentTimeMillis()
+    val completedAt: Long = System.currentTimeMillis(),
+    /** Historical active-count integrity warning; raw result remains preserved. */
+    val qualityWarning: String? = null
 )
 
 data class SavedQueryList(val name: String, val codes: List<String>)
