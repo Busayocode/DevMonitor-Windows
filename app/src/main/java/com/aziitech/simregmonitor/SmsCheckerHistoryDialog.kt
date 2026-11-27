@@ -282,6 +282,10 @@ fun SmsCheckerHistoryScreen(
                                             result.monthlyTarget?.let { "Target $it" }
                                         ).joinToString(" • "), style = MaterialTheme.typography.bodySmall)
                                     }
+                                    event.record.qualityWarning?.let {
+                                        Text("⚠ HIGHLY QUESTIONABLE RESULT", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error)
+                                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    }
                                     event.record.error?.takeIf { it.isNotBlank() }?.let {
                                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                                     }
