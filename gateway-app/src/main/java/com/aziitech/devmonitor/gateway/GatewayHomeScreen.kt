@@ -130,7 +130,14 @@ fun GatewayHomeScreen(
     queueSnapshot: JSONObject?,
     queueLoading: Boolean,
     onRefreshQueue: () -> Unit,
-    onResolveQuarantine: () -> Unit
+    onResolveQuarantine: () -> Unit,
+    operatorAdminAllowed: Boolean,
+    operatorAdminOverview: JSONObject?,
+    operatorAdminMessage: String,
+    operatorAdminBusy: Boolean,
+    onRefreshOperatorAdmin: () -> Unit,
+    onClearOperatorQueue: () -> Unit,
+    onPruneStaleGateways: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
@@ -140,7 +147,8 @@ fun GatewayHomeScreen(
             GatewayNavigationItem("Activity & queue", "devices", 1),
             GatewayNavigationItem("Phone setup & controls", "agents", 2),
             GatewayNavigationItem("Claim this Gateway", "settings", 3),
-            GatewayNavigationItem("Settings", "settings", 4)
+            GatewayNavigationItem("Settings", "settings", 4),
+            *if (operatorAdminAllowed) listOf(GatewayNavigationItem("Admin Controls", "settings", 5)) else emptyList()
         )
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -316,6 +324,11 @@ fun GatewayHomeScreen(
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway, onCreatePairingCode
                             )
+                            4 -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
+                            5 -> GatewayOperatorAdminContent(
+                                operatorAdminOverview, operatorAdminMessage, operatorAdminBusy,
+                                onRefreshOperatorAdmin, onClearOperatorQueue, onPruneStaleGateways
+                            )
                             else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
                         }
                         Spacer(Modifier.height(8.dp))
@@ -334,6 +347,69 @@ fun GatewayHomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun GatewayOperatorAdminContent(
+    overview: JSONObject?,
+    message: String,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onClearQueue: () -> Unit,
+    onPruneGateways: () -> Unit
+) {
+    var confirmAction by rememberSaveable { mutableStateOf("") }
+    val batches = overview?.optJSONArray("batches")
+    val gateways = overview?.optJSONArray("gateways")
+    val uncertain = overview?.optJSONArray("ambiguous_attempts")
+    if (confirmAction.isNotBlank()) {
+        val action = confirmAction
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmAction = "" },
+            title = { Text(if (action == "queue") "Clear all unsent queue work?" else "Remove stale gateways?") },
+            text = { Text(if (action == "queue")
+                "Unsent queued work will be cancelled and requesting senders notified. Submitted or uncertain SMS attempts remain protected and must be resolved safely."
+                else "Gateways offline or stale for 24 hours will be revoked only when they have no active or uncertain SMS attempt. Historical records remain.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    confirmAction = ""
+                    if (action == "queue") onClearQueue() else onPruneGateways()
+                }) { Text("Confirm") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirmAction = "" }) { Text("Cancel") } }
+        )
+    }
+    AuroraSectionHeader("Verified controller operator", "Admin Controls", "Administrative controls are shown only after the controller confirms the signed-in Firebase account has the operator role.")
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraViolet) {
+        AuroraStatusPill(if (overview != null) "OPERATOR VERIFIED" else "ACCESS NOT VERIFIED", if (overview != null) AuroraEmerald else AuroraCyan)
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DevMonitorOutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Refresh operator status and queue") }
+        DevMonitorButton(onClick = { confirmAction = "queue" }, modifier = Modifier.fillMaxWidth(), enabled = overview != null && !busy) { Text("Clear all unsent queue work") }
+        DevMonitorOutlinedButton(onClick = { confirmAction = "gateways" }, modifier = Modifier.fillMaxWidth(), enabled = overview != null && !busy) { Text("Remove stale / inactive gateways") }
+    }
+    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+        Text("Queue and controller overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Batches: ${batches?.length() ?: 0} • Gateways: ${gateways?.length() ?: 0} • Uncertain SMS attempts: ${uncertain?.length() ?: 0}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (batches != null) for (i in 0 until batches.length()) {
+            val batch = batches.optJSONObject(i) ?: continue
+            Text("${batch.optString("status")} • ${batch.optInt("total_jobs")} devices", fontWeight = FontWeight.SemiBold)
+            Text("Pending ${batch.optInt("pending_jobs")} • Active/uncertain ${batch.optInt("active_jobs")} • Failed ${batch.optInt("failed_jobs")} • Cancelled ${batch.optInt("cancelled_jobs")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Batch ${batch.optString("id")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            HorizontalDivider()
+        }
+        if (gateways != null) for (i in 0 until gateways.length()) {
+            val gateway = gateways.optJSONObject(i) ?: continue
+            Text("${gateway.optString("display_name")} • ${gateway.optString("health_state")}", fontWeight = FontWeight.SemiBold)
+            Text("SMS ${gateway.optBoolean("sms_permission_ready")} • Inbox ${gateway.optBoolean("inbox_read_ready")} • Telephony ${gateway.optBoolean("telephony_ready")} • Network ${gateway.optBoolean("network_ready")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (gateway.optString("quarantined_reason").isNotBlank()) Text(gateway.optString("quarantined_reason"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+        }
+        if (uncertain != null) for (i in 0 until uncertain.length()) {
+            val attempt = uncertain.optJSONObject(i) ?: continue
+            Text("Review required • ${attempt.optString("state")} • ${attempt.optString("id")}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
