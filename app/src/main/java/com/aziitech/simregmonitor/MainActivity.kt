@@ -302,9 +302,6 @@ class MainActivity : ComponentActivity() {
     private var paymentDataRevision by mutableLongStateOf(0L)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { StateStore(this) }
-    // Daily SMS Checker history is kept in two independent databases, separate from live working lists.
-    private val deviceSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_devices_history.db") }
-    private val partnerSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_partners_history.db") }
     private val database: DatabaseStore get() = store.database
     private val companyActivations by lazy { CompanyActivationStore(this) }
     private val companySkeleton by lazy { CompanySkeletonStore(this) }
@@ -332,6 +329,22 @@ class MainActivity : ComponentActivity() {
         val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
         return synchronized(checkerProfileStoreCache) {
             checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
+        }
+    }
+
+    private val checkerHistoryStoreCache = mutableMapOf<String, SmsCheckerDailyHistoryStore>()
+    private fun deviceSmsHistoryStoreForProfile(profileId: String?): SmsCheckerDailyHistoryStore =
+        historyStoreForProfile(profileId, "device")
+    private fun partnerSmsHistoryStoreForProfile(profileId: String?): SmsCheckerDailyHistoryStore =
+        historyStoreForProfile(profileId, "partner")
+    private fun historyStoreForProfile(profileId: String?, menu: String): SmsCheckerDailyHistoryStore {
+        val id = profileId?.takeIf(String::isNotBlank) ?: "default"
+        val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
+        val base = if (menu == "device") "sms_checker_devices_history" else "sms_checker_partners_history"
+        val databaseName = if (id == "default") "$base.db" else "$base_$safe.db"
+        val key = "$menu:$id"
+        return synchronized(checkerHistoryStoreCache) {
+            checkerHistoryStoreCache.getOrPut(key) { SmsCheckerDailyHistoryStore(this, databaseName) }
         }
     }
 
@@ -479,8 +492,7 @@ class MainActivity : ComponentActivity() {
         billingManager.close()
         runCatching { myDevicesDatabase.close() }
         synchronized(checkerProfileStoreCache) { checkerProfileStoreCache.values.distinct().forEach { runCatching { it.close() } }; checkerProfileStoreCache.clear() }
-        runCatching { deviceSmsHistoryStore.close() }
-        runCatching { partnerSmsHistoryStore.close() }
+        synchronized(checkerHistoryStoreCache) { checkerHistoryStoreCache.values.forEach { runCatching { it.close() } }; checkerHistoryStoreCache.clear() }
         runCatching { companyActivations.close() }
         runCatching { feedback.release() }
         super.onDestroy()
@@ -668,6 +680,8 @@ class MainActivity : ComponentActivity() {
 
         val deviceCheckerStore = remember(activeProfileId) { checkerStoreForProfile(activeProfileId) }
         val partnerCheckerStore = remember(activeProfileId) { partnerCheckerStoreForProfile(activeProfileId) }
+        val deviceSmsHistoryStore = remember(activeProfileId) { deviceSmsHistoryStoreForProfile(activeProfileId) }
+        val partnerSmsHistoryStore = remember(activeProfileId) { partnerSmsHistoryStoreForProfile(activeProfileId) }
         val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState.fromStore(deviceCheckerStore, "SMS Checker ready") }
         val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState.fromStore(partnerCheckerStore, "Partner Menu ready") }
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
@@ -722,9 +736,9 @@ class MainActivity : ComponentActivity() {
         var smsDeviceEditTarget by checkerSession.smsDeviceEditTarget
         var smsDeviceEditValue by checkerSession.smsDeviceEditValue
         var smsHistoryDeviceCode by checkerSession.smsHistoryDeviceCode
-        LaunchedEffect(Unit) {
+        LaunchedEffect(deviceSmsHistoryStore, partnerSmsHistoryStore, deviceCheckerStore, partnerCheckerStore) {
             withContext(Dispatchers.IO) {
-                runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(store.loadHistory(3000)) }
+                runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(deviceCheckerStore.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Device legacy history migration failed: ${it.message}", it) }
                 runCatching { partnerSmsHistoryStore.migrateLegacyHistoryOnce(partnerCheckerStore.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Partner legacy history migration failed: ${it.message}", it) }
