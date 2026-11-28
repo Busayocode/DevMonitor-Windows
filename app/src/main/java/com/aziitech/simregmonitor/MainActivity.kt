@@ -314,6 +314,29 @@ class MainActivity : ComponentActivity() {
     private val billingManager by lazy { DevMonitorBillingManager(this) }
     private val appVersionManager by lazy { AppVersionManager(this) }
     private val profileStore by lazy { ProfileStore(this) }
+    // Immutable per-profile checker stores. A running job keeps its original DB handle
+    // even after the user selects another profile in the main app.
+    private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
+    private fun checkerStoreForProfile(profileId: String?): StateStore {
+        val key = profileId?.takeIf(String::isNotBlank) ?: "__legacy__"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) {
+                val databaseName = profileId?.takeIf(String::isNotBlank)
+                    ?.let(ProfileDatabaseNames::deviceMonitor)
+                    ?: ProfileDatabaseNames.LEGACY_DATABASE
+                StateStore(this, databaseName)
+            }
+        }
+    }
+    private fun partnerCheckerStoreForProfile(profileId: String?): StateStore {
+        val id = profileId?.takeIf(String::isNotBlank) ?: "default"
+        val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
+        val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
+        val key = "partner:$id"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
+        }
+    }
     private val feedback by lazy { DevMonitorSound(this) }
 
     private suspend fun rebuildMyDevicesWorkingSet(codesToUse: List<String>) {
@@ -646,7 +669,7 @@ class MainActivity : ComponentActivity() {
         var profileSkeletonResults by remember { mutableStateOf<List<CompanySkeletonRecord>>(emptyList()) }
 
         val deviceCheckerStore = remember(activeProfileId) { checkerStoreForProfile(activeProfileId) }
-        val partnerCheckerStore = smsChecker2Store
+        val partnerCheckerStore = remember(activeProfileId) { partnerCheckerStoreForProfile(activeProfileId) }
         val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState(deviceCheckerStore, "SMS Checker ready") }
         val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState(partnerCheckerStore, "Partner Menu ready") }
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
@@ -707,7 +730,7 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.IO) {
                 runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(store.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Device legacy history migration failed: ${it.message}", it) }
-                runCatching { partnerSmsHistoryStore.migrateLegacyHistoryOnce(smsChecker2Store.loadHistory(3000)) }
+                runCatching { partnerSmsHistoryStore.migrateLegacyHistoryOnce(partnerCheckerStore.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Partner legacy history migration failed: ${it.message}", it) }
             }
         }
@@ -2484,6 +2507,13 @@ class MainActivity : ComponentActivity() {
             if (requestedCodes.isEmpty()) return
 
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
+            val runTab = selectedTab
+            val runProfileStore = checkerStoreForProfile(activeProfileId)
+            val runHybridMode = hybridMode
+            val runHybridControllerUrl = hybridControllerUrl
+            val runHybridTenantId = hybridTenantId
+            val runHybridFullHandover = hybridFullHandover
+            val runSelectedGatewayIds = hybridSelectedGatewayIds.toList()
             val activeOwner = SmsOperationCoordinator.activeOwner()
             if (running && activeOwner != null && activeOwner != operationOwner) {
                 message = "$activeOwner is already running. Wait for it to finish before starting $operationOwner."
@@ -2557,16 +2587,16 @@ class MainActivity : ComponentActivity() {
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
                 var remoteApi: GatewayHybridApiClient? = null
-                if (hybridMode) {
+                if (runHybridMode) {
                     try {
-                        if (hybridControllerUrl.isBlank() || hybridTenantId.isBlank()) {
+                        if (runHybridControllerUrl.isBlank() || runHybridTenantId.isBlank()) {
                             throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
                         }
-                        remoteApi = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                        remoteApi = createGatewayHybridApiClient(runHybridControllerUrl.trim())
                         // Finish the create request so cancellation can address the batch by its server ID.
                         val split = withContext(kotlinx.coroutines.NonCancellable) {
                             val created = HybridRemoteDispatcher(remoteApi!!).dispatch(
-                                tenantId = hybridTenantId,
+                                tenantId = runHybridTenantId,
                                 deviceIds = requestedCodes,
                                 queryProfile = { deviceId ->
                                     if (QueryType.from(deviceId) == QueryType.PARTNER) "PARTNER" else "STANDARD"
@@ -2580,7 +2610,7 @@ class MainActivity : ComponentActivity() {
                             hybridRemoteTotal = created.remoteDeviceIds.size
                             hybridRemoteCompleted = 0
                             hybridActiveBatchId = remoteBatch?.batchId
-                            store.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
+                            runProfileStore.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                             hybridRemoteSummary = when {
                                 remoteBatch != null && created.gatewayUnavailableReason != null ->
                                     "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
@@ -2699,8 +2729,8 @@ class MainActivity : ComponentActivity() {
                                             val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
                                             val provenance = "$gatewayId • $checkedAt"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
-                                            store.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                            if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) store.recordObservation(result)
+                                            runProfileStore.setSetting("gateway_hybrid_result_source:$code", provenance)
+                                            if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) runProfileStore.recordObservation(result)
                                             merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
@@ -2904,7 +2934,7 @@ class MainActivity : ComponentActivity() {
                                 firstAttemptStatus = previous?.firstAttemptStatus ?: existing?.status
                             )
                         )
-                        if (selectedTab != 6 && records[code]?.qualityWarning == null) store.recordObservation(matched)
+                        if (runTab != 6 && records[code]?.qualityWarning == null) runProfileStore.recordObservation(matched)
                         message = "Completed: $code"
                         maybeShowInterstitialAfterQualifiedEvent()
                     } else {
@@ -2933,7 +2963,7 @@ class MainActivity : ComponentActivity() {
                 remotePollJob?.join()
                 if (remoteBatch != null && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
-                    store.setSetting("gateway_hybrid_active_batch_id", "")
+                    runProfileStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
@@ -3005,7 +3035,7 @@ class MainActivity : ComponentActivity() {
         }
 
         fun openGatewayCache(deviceCode: String) {
-            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
+            if (runHybridTenantId.isBlank() || runHybridControllerUrl.isBlank()) return
             hybridCacheDeviceCode = canonicalDeviceCode(deviceCode)
             hybridCacheLatest = null
             hybridCacheHistory = emptyList()
@@ -3014,7 +3044,7 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 hybridCacheLoading = true
                 try {
-                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    val api = createGatewayHybridApiClient(runHybridControllerUrl.trim())
                     val today = java.time.LocalDate.now()
                     val from = today.minusDays(60).toString()
                     val to = today.toString()
@@ -3041,11 +3071,11 @@ class MainActivity : ComponentActivity() {
 
         fun recoverHybridBatch() {
             val batchId = hybridActiveBatchId ?: return
-            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
+            if (runHybridTenantId.isBlank() || runHybridControllerUrl.isBlank()) return
             scope.launch {
                 hybridWorkerActionBusy = true
                 try {
-                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+                    val api = createGatewayHybridApiClient(runHybridControllerUrl.trim())
                     val snapshot = api.getCheckBatch(batchId, hybridTenantId)
                     val jobs = snapshot.optJSONArray("jobs")
                         ?: throw IllegalStateException("The controller did not return the saved batch jobs.")
@@ -3091,10 +3121,10 @@ class MainActivity : ComponentActivity() {
                                         1, 1, resultStatus, result,
                                         firstAttemptStatus = records[code]?.firstAttemptStatus
                                     ))
-                                    if (selectedTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) store.recordObservation(result)
+                                    if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) runProfileStore.recordObservation(result)
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
-                                    store.setSetting("gateway_hybrid_result_source:$code", source)
+                                    runProfileStore.setSetting("gateway_hybrid_result_source:$code", source)
                                     completed++
                                 } else {
                                     freshnessMiss = true
@@ -3134,7 +3164,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (allTerminal && !ambiguous && !freshnessMiss) {
                         hybridActiveBatchId = null
-                        store.setSetting("gateway_hybrid_active_batch_id", "")
+                        runProfileStore.setSetting("gateway_hybrid_active_batch_id", "")
                     }
                 } catch (failure: Exception) {
                     hybridRemoteSummary = "Saved Gateway batch could not be recovered: " + (failure.message ?: "controller unavailable")
@@ -4600,7 +4630,7 @@ class MainActivity : ComponentActivity() {
                     if (matched == null) delay(750)
                 }
                 val summaryHistory = partnerSmsHistoryStore.recordsForCode(cleanTradeCode) +
-                    smsChecker2Store.loadHistoryForCode(cleanTradeCode, 200).map { saved ->
+                    partnerCheckerStore.loadHistoryForCode(cleanTradeCode, 200).map { saved ->
                         SmsCheckerHistoryEvent(
                             java.time.Instant.ofEpochMilli(saved.completedAt)
                                 .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),
