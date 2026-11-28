@@ -45,13 +45,13 @@ val verifyGatewayEditionSmsBoundary by tasks.registering {
             }
         }
         val main = file("src/gatewayEdition/MainActivity.kt").readText()
-        require(main.contains("remoteOnly = BuildConfig.GATEWAY_EDITION || hybridFullHandover")) {
+        require(main.contains("remoteOnly = BuildConfig.GATEWAY_EDITION || runHybridFullHandover")) {
             "Gateway Edition dispatch is not strict remote-only."
         }
-        require(main.contains("var hybridFullHandover by remember { mutableStateOf(true) }")) {
+        require(main.contains("var hybridFullHandover by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting(\"gateway_hybrid_full_handover\") == \"true\") }")) {
             "Gateway Edition must force full Gateway handover."
         }
-        require(main.contains("var hybridMode by remember { mutableStateOf(true) }")) {
+        require(main.contains("var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting(\"gateway_hybrid_enabled\") != \"false\") }")) {
             "Gateway Edition must never default to local-only."
         }
     }
