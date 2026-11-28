@@ -2485,6 +2485,13 @@ class MainActivity : ComponentActivity() {
             if (list.isEmpty()) return
             val requestedCodes = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (requestedCodes.isEmpty()) return
+
+            val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
+            val activeOwner = SmsOperationCoordinator.activeOwner()
+            if (running && activeOwner != null && activeOwner != operationOwner) {
+                message = "$activeOwner is already running. Wait for it to finish before starting $operationOwner."
+                return
+            }
             val remaining = (cooldownUntil - System.currentTimeMillis()).coerceAtLeast(0L)
             if (remaining > 0L) {
                 pendingCooldownCodes = requestedCodes
@@ -2539,6 +2546,13 @@ class MainActivity : ComponentActivity() {
             )
             activeHybridCancellation = hybridCancellation
 
+            val operationLease = SmsOperationCoordinator.tryAcquire(operationOwner)
+            if (operationLease == null) {
+                val active = SmsOperationCoordinator.activeOwner() ?: "another SMS operation"
+                message = "$active is already running. Wait for it to finish before starting $operationOwner."
+                running = false
+                return
+            }
             runJob = scope.launch {
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
@@ -2945,6 +2959,8 @@ class MainActivity : ComponentActivity() {
                     addNotification(if (retryOnly) "Retry pass completed" else "Monitoring completed", if (retryOnly) "The retry pass completed successfully. Review the refreshed results when ready." else "The monitoring pass completed successfully. Dashboard values were refreshed as the natural next step.", "success")
                 }
                 if (!retryOnly) refreshDashboard()
+            }.also { job ->
+                job.invokeOnCompletion { SmsOperationCoordinator.release(operationLease) }
             }
         }
 
