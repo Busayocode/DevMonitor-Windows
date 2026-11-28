@@ -697,6 +697,7 @@ class GatewayForegroundService : Service() {
         const val KEY_CONTROLLER_URL = "controller_base_url"
         const val KEY_WORKER_MESSAGE = "worker_message"
         const val KEY_OUTBOUND_SMS_ENABLED = "outbound_sms_enabled"
+        const val KEY_OUTBOUND_SMS_OPT_IN_CONFIRMED = "outbound_sms_opt_in_confirmed"
         private const val KEY_WORKER_STATE = "worker_state"
         private const val CHANNEL_ID = "gateway_worker_status"
         private const val NOTIFICATION_ID = 5300
