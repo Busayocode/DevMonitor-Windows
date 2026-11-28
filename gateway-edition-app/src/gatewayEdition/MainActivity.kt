@@ -2330,6 +2330,16 @@ class MainActivity : ComponentActivity() {
                 return
             }
 
+            // Acquire the physical-radio lease before changing this menu's visible
+            // run state or cancelling/replacing its Job. A competing menu/profile
+            // must be rejected without disturbing the currently running operation.
+            val operationLease = SmsOperationCoordinator.tryAcquire(operationOwner)
+            if (operationLease == null) {
+                val active = SmsOperationCoordinator.activeOwner() ?: "another SMS operation"
+                message = "$active is already running. Wait for it to finish before starting $operationOwner."
+                return
+            }
+
             val oneOff = oneOffRunRequested
             oneOffRunRequested = false
             if (oneOff) oneOffCodes = requestedCodes
@@ -2350,13 +2360,6 @@ class MainActivity : ComponentActivity() {
             }
             feedback.monitoringStarted()
 
-            val operationLease = SmsOperationCoordinator.tryAcquire(operationOwner)
-            if (operationLease == null) {
-                val active = SmsOperationCoordinator.activeOwner() ?: "another SMS operation"
-                message = "$active is already running. Wait for it to finish before starting $operationOwner."
-                running = false
-                return
-            }
             runJob = scope.launch {
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
