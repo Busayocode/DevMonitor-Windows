@@ -602,7 +602,7 @@ class MainActivity : ComponentActivity() {
         var records by checkerSession.records
         var smsListSearchQuery by checkerSession.smsListSearchQuery
         var partnerReportSearchQuery by remember { mutableStateOf("") }
-        var showSmsHistory by remember { mutableStateOf(false) }
+        var showSmsHistory by checkerSession.showSmsHistory
         var showHybridSetup by remember { mutableStateOf(false) }
         var hybridSetupBusy by remember { mutableStateOf(false) }
         var hybridSetupMessage by remember { mutableStateOf("") }
@@ -624,26 +624,26 @@ class MainActivity : ComponentActivity() {
         var hybridRemoteTotal by checkerSession.hybridRemoteTotal
         var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by checkerSession.hybridRemoteProvenance
-        var showHybridCacheDialog by remember { mutableStateOf(false) }
-        var hybridCacheDeviceCode by remember { mutableStateOf<String?>(null) }
-        var hybridCacheLatest by remember { mutableStateOf<JSONObject?>(null) }
-        var hybridCacheHistory by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-        var hybridCacheLoading by remember { mutableStateOf(false) }
-        var hybridCacheMessage by remember { mutableStateOf("") }
+        var showHybridCacheDialog by checkerSession.showHybridCacheDialog
+        var hybridCacheDeviceCode by checkerSession.hybridCacheDeviceCode
+        var hybridCacheLatest by checkerSession.hybridCacheLatest
+        var hybridCacheHistory by checkerSession.hybridCacheHistory
+        var hybridCacheLoading by checkerSession.hybridCacheLoading
+        var hybridCacheMessage by checkerSession.hybridCacheMessage
         LaunchedEffect(codes) {
             hybridRemoteProvenance = codes.mapNotNull { code ->
                 checkerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
             }.toMap()
         }
         var showHybridWorkerManager by remember { mutableStateOf(false) }
-        var hybridWorkerRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-        var hybridWorkerActionBusy by remember { mutableStateOf(false) }
-        var showSmsDeviceManager by remember { mutableStateOf(false) }
-        var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
-        val selectedSmsDeviceCodes = remember { mutableStateListOf<String>() }
-        var smsDeviceEditTarget by remember { mutableStateOf<String?>(null) }
-        var smsDeviceEditValue by remember { mutableStateOf("") }
-        var smsHistoryDeviceCode by remember { mutableStateOf<String?>(null) }
+        var hybridWorkerRows by checkerSession.hybridWorkerRows
+        var hybridWorkerActionBusy by checkerSession.hybridWorkerActionBusy
+        var showSmsDeviceManager by checkerSession.showSmsDeviceManager
+        var showSmsDeviceDeleteConfirm by checkerSession.showSmsDeviceDeleteConfirm
+        val selectedSmsDeviceCodes = checkerSession.selectedSmsDeviceCodes
+        var smsDeviceEditTarget by checkerSession.smsDeviceEditTarget
+        var smsDeviceEditValue by checkerSession.smsDeviceEditValue
+        var smsHistoryDeviceCode by checkerSession.smsHistoryDeviceCode
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
                 runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(store.loadHistory(3000)) }
