@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     private var readySimCount by mutableStateOf(0)
     private var availableGatewaySims by mutableStateOf<List<GatewaySimOption>>(emptyList())
     private var selectedSimSubscriptionId by mutableStateOf<Int?>(null)
-    private var outboundSmsEnabled by mutableStateOf(true)
+    private var outboundSmsEnabled by mutableStateOf(false)
     private var queueSnapshot by mutableStateOf<org.json.JSONObject?>(null)
     private var queueLoading by mutableStateOf(false)
     private val firebaseTokens by lazy { FirebaseAuthIdTokenProvider() }
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
             .apply()
         workerState = GatewayForegroundService.readState(this)
         val gatewayPrefs = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
-        outboundSmsEnabled = gatewayPrefs.getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
+        outboundSmsEnabled = gatewayPrefs.getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
         if (!gatewayPrefs.contains(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED)) {
             gatewayPrefs.edit().putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true).apply()
         }
@@ -577,8 +577,8 @@ class MainActivity : ComponentActivity() {
     private fun setOutboundSmsDispatchEnabled(enabled: Boolean) {
         if (enabled) {
             val readiness = GatewayPhoneReadiness.inspect(this)
-            if (!readiness.smsPermissionReady || !readiness.telephonyReady || readiness.selectedSubscriptionId == null) {
-                status = "Cannot enable dispatch: SMS permissions and one explicitly selected READY SIM are required."
+            if (!readiness.smsPermissionReady || !readiness.inboxReadReady || !readiness.telephonyReady || readiness.selectedSubscriptionId == null) {
+                status = "Cannot enable dispatch: SMS send/receive and inbox-read permissions plus one explicitly selected READY SIM are required."
                 outboundSmsEnabled = false
                 return
             }
