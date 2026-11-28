@@ -655,7 +655,7 @@ class MainActivity : ComponentActivity() {
         var hybridCacheMessage by remember { mutableStateOf("") }
         LaunchedEffect(codes) {
             hybridRemoteProvenance = codes.mapNotNull { code ->
-                deviceCheckerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
+                checkerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
             }.toMap()
         }
         var showHybridWorkerManager by remember { mutableStateOf(false) }
@@ -726,7 +726,7 @@ class MainActivity : ComponentActivity() {
                 partnerReportSearchQuery = ""
             }
         }
-        LaunchedEffect(selectedTab, codes, partnerDirectoryRows) {
+        LaunchedEffect(selectedTab, codes, partnerDirectoryRows, deviceCheckerStore) {
             if (selectedTab != 6 || codes.isEmpty() || partnerDirectoryRows.isEmpty()) {
                 fork3PartnerPerformance = emptyMap()
                 fork3PerformanceLoading = false
@@ -2458,7 +2458,7 @@ class MainActivity : ComponentActivity() {
                         hybridRemoteTotal = split.remoteDeviceIds.size
                         hybridRemoteCompleted = 0
                         hybridActiveBatchId = remoteBatch?.batchId
-                        runProfileStore.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
+                        checkerStore.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = when {
                             remoteBatch != null && split.gatewayUnavailableReason != null ->
                                 "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
@@ -2558,7 +2558,7 @@ class MainActivity : ComponentActivity() {
                                             val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
                                             val provenance = "$gatewayId • $checkedAt"
                                             hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
-                                            runProfileStore.setSetting("gateway_hybrid_result_source:$code", provenance)
+                                            checkerStore.setSetting("gateway_hybrid_result_source:$code", provenance)
                                             if (runTab != 6) runProfileStore.recordObservation(result)
                                             merged.add(code)
                                         }
@@ -2792,7 +2792,7 @@ class MainActivity : ComponentActivity() {
                 remotePollJob?.join()
                 if (remoteBatch != null && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
-                    runProfileStore.setSetting("gateway_hybrid_active_batch_id", "")
+                    checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
@@ -2822,7 +2822,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(checkerSession) {
             while (true) {
                 val remaining = (cooldownUntil - System.currentTimeMillis()).coerceAtLeast(0L)
                 if (cooldownUntil > 0L && remaining == 0L && pendingCooldownCodes.isNotEmpty() && !running) {
@@ -2946,7 +2946,7 @@ class MainActivity : ComponentActivity() {
                                     ))
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
-                                    deviceCheckerStore.setSetting("gateway_hybrid_result_source:$code", source)
+                                    checkerStore.setSetting("gateway_hybrid_result_source:$code", source)
                                     completed++
                                 } else {
                                     freshnessMiss = true
@@ -2986,7 +2986,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (allTerminal && !ambiguous && !freshnessMiss) {
                         hybridActiveBatchId = null
-                        deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                        checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
                     }
                 } catch (failure: Exception) {
                     hybridRemoteSummary = "Saved Gateway batch could not be recovered: " + (failure.message ?: "controller unavailable")
