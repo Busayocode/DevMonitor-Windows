@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -141,15 +142,15 @@ fun GatewayHomeScreen(
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
-    val drawerItems = remember {
-        listOf(
+    val drawerItems = remember(operatorAdminAllowed) {
+        val base = listOf(
             GatewayNavigationItem("Dashboard", "home", 0),
             GatewayNavigationItem("Activity & queue", "devices", 1),
             GatewayNavigationItem("Phone setup & controls", "agents", 2),
             GatewayNavigationItem("Claim this Gateway", "settings", 3),
-            GatewayNavigationItem("Settings", "settings", 4),
-            *if (operatorAdminAllowed) listOf(GatewayNavigationItem("Admin Controls", "settings", 5)) else emptyList()
+            GatewayNavigationItem("Settings", "settings", 4)
         )
+        if (operatorAdminAllowed) base + GatewayNavigationItem("Admin Controls", "settings", 5) else base
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
