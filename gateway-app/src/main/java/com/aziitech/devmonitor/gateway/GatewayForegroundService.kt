@@ -57,6 +57,11 @@ class GatewayForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         credentials = AndroidGatewayCredentialStore(applicationContext)
+        val dispatchPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+        if (!dispatchPreferences.getBoolean(KEY_OUTBOUND_SMS_OPT_IN_CONFIRMED, false)) {
+            // Fail closed even if Android recreates the foreground service before MainActivity opens.
+            dispatchPreferences.edit().putBoolean(KEY_OUTBOUND_SMS_ENABLED, false).apply()
+        }
         createNotificationChannel()
     }
 
