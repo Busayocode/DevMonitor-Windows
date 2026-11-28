@@ -1,4 +1,4 @@
-package com.aziitech.devmonitor.gatewayedition
+package com.aziitech.simregmonitor
 
 import java.util.UUID
 
