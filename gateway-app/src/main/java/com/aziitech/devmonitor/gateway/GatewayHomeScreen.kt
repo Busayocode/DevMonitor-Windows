@@ -328,7 +328,7 @@ fun GatewayHomeScreen(
                             4 -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
                             5 -> GatewayOperatorAdminContent(
                                 operatorAdminOverview, operatorAdminMessage, operatorAdminBusy,
-                                onRefreshOperatorAdmin, onClearOperatorQueue, onPruneStaleGateways
+                                onRefreshOperatorAdmin, onClearOperatorQueue, onPruneStaleGateways, onFactoryReset
                             )
                             else -> GatewaySettingsContent(batteryOptimizationIgnored, onOpenBatterySettings, onResolveQuarantine)
                         }
@@ -360,7 +360,8 @@ private fun GatewayOperatorAdminContent(
     busy: Boolean,
     onRefresh: () -> Unit,
     onClearQueue: () -> Unit,
-    onPruneGateways: () -> Unit
+    onPruneGateways: () -> Unit,
+    onFactoryReset: () -> Unit
 ) {
     var confirmAction by rememberSaveable { mutableStateOf("") }
     val batches = overview?.optJSONArray("batches")
@@ -370,14 +371,12 @@ private fun GatewayOperatorAdminContent(
         val action = confirmAction
         AlertDialog(
             onDismissRequest = { if (!busy) confirmAction = "" },
-            title = { Text(if (action == "queue") "Clear all unsent queue work?" else "Remove stale gateways?") },
-            text = { Text(if (action == "queue")
-                "Unsent queued work will be cancelled and requesting senders notified. Submitted or uncertain SMS attempts remain protected and must be resolved safely."
-                else "Gateways offline or stale for 24 hours will be revoked only when they have no active or uncertain SMS attempt. Historical records remain.") },
+            title = { Text(when (action) { "queue" -> "Clear all unsent queue work?"; "factory" -> "Factory reset DevMonitor database?"; else -> "Remove stale gateways?" }) },
+            text = { Text(when (action) { "queue" -> "Unsent queued work will be cancelled and requesting senders notified. Submitted or uncertain SMS attempts remain protected and must be resolved safely."; "factory" -> "This permanently clears controller operational data, gateway registrations, tenants, queue and SMS history. Only the active administrator account and role are preserved."; else -> "Gateways offline or stale for 24 hours will be revoked only when they have no active or uncertain SMS attempt. Historical records remain." }) },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = {
                     confirmAction = ""
-                    if (action == "queue") onClearQueue() else onPruneGateways()
+                    when (action) { "queue" -> onClearQueue(); "factory" -> onFactoryReset(); else -> onPruneGateways() }
                 }) { Text("Confirm") }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { confirmAction = "" }) { Text("Cancel") } }
@@ -390,6 +389,7 @@ private fun GatewayOperatorAdminContent(
         DevMonitorOutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Refresh operator status and queue") }
         DevMonitorButton(onClick = { confirmAction = "queue" }, modifier = Modifier.fillMaxWidth(), enabled = overview != null && !busy) { Text("Clear all unsent queue work") }
         DevMonitorOutlinedButton(onClick = { confirmAction = "gateways" }, modifier = Modifier.fillMaxWidth(), enabled = overview != null && !busy) { Text("Remove stale / inactive gateways") }
+        DevMonitorOutlinedButton(onClick = { confirmAction = "factory" }, modifier = Modifier.fillMaxWidth(), enabled = overview != null && !busy) { Text("Factory reset database") }
     }
     AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
         Text("Queue and controller overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
