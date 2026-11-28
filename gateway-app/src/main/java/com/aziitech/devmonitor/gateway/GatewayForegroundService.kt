@@ -313,12 +313,12 @@ class GatewayForegroundService : Service() {
         networkReady: Boolean
     ): String? {
         val prefs = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
-        val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, true)
+        val outboundSmsEnabled = prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)
         if (!GatewayDispatchPermissionPolicy.mayClaimFreshWork(outboundSmsEnabled)) {
             return "SMS processing is not enabled. Tap Save & Start Gateway to enable this phone to process authorised work."
         }
-        if (!readiness.smsPermissionReady || !readiness.telephonyReady || !networkReady) {
-            return "Dispatch is enabled, but SMS permissions, selected SIM readiness or validated network is not ready. No job was claimed."
+        if (!readiness.smsPermissionReady || !readiness.inboxReadReady || !readiness.telephonyReady || !networkReady) {
+            return "Dispatch is enabled, but SMS send/receive permission, inbox-read permission, selected SIM readiness or validated network is not ready. No job was claimed."
         }
         val selectedSubscriptionId = readiness.selectedSubscriptionId
             ?: return "Dispatch is enabled, but no explicit ready SIM is selected. No job was claimed."
@@ -380,7 +380,7 @@ class GatewayForegroundService : Service() {
             }
 
             // Recheck the opt-in immediately before the irreversible send path.
-            if (!prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, true)) {
+            if (!prefs.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)) {
                 return "Dispatch was switched OFF before SMS submission. The leased job remains protected for reconciliation."
             }
             return when (val result = GatewaySmsDispatchCoordinator(applicationContext).dispatch(
