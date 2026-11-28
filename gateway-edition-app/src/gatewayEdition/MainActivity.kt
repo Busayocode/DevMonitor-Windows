@@ -2492,7 +2492,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val hybridOperationId = remoteBatch?.batchId ?: UUID.randomUUID().toString()
-                val requestTimeoutMs = if (selectedTab == 6) PARTNER_TIMEOUT_MS else DEFAULT_TIMEOUT_MS
+                val requestTimeoutMs = if (runTab == 6) PARTNER_TIMEOUT_MS else DEFAULT_TIMEOUT_MS
                 val timeoutMinutes = requestTimeoutMs / 60_000L
                 val initialCodes = localRequestedCodes
                 var initialIndex = 0
@@ -2513,7 +2513,7 @@ class MainActivity : ComponentActivity() {
                             var gatewayAvailable = false
                             var waitingJobs = 0
                             try {
-                                val snapshot = api.getCheckBatch(batch.batchId, hybridTenantId, includeQueue = true)
+                                val snapshot = api.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
                                 val jobs = snapshot.optJSONArray("jobs")
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
                                 gatewayAvailable = snapshot.optBoolean("gateway_available", false)
@@ -2532,7 +2532,7 @@ class MainActivity : ComponentActivity() {
                                     val state = job.optString("state")
                                     when (state) {
                                         "COMPLETED" -> {
-                                            val cached = runCatching { api.latestDeviceResult(hybridTenantId, code) }.getOrNull()
+                                            val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
                                             val values = cached?.optJSONObject("values_json")
                                             val checkedAt = cached?.optString("checked_at").orEmpty()
                                             val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
