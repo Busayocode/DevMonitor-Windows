@@ -3,7 +3,7 @@ name: DevMonitor Cross-App Signed Release APKs (isolated branch)
 on:
   push:
     branches:
-      - devmonitor-cross-app-communication-hardening-v368
+      - devmonitor-menu-profile-isolation-admin-v369
     paths:
       - '.github/workflows/build-cross-app-release-apks.yml'
   workflow_dispatch:
