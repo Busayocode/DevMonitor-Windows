@@ -135,9 +135,9 @@ jobs:
           cp gateway-app/build/outputs/apk/release/gateway-app-release.apk "release-apks/DevMonitor-Gateway-Worker-v${worker%%|*}.apk"
           cp gateway-edition-app/build/outputs/apk/release/gateway-edition-app-release.apk "release-apks/DevMonitor-Gateway-Edition-v${edition%%|*}.apk"
           {
-            echo "full_version=$full"
-            echo "worker_version=$worker"
-            echo "edition_version=$edition"
+            echo "full_version=${full%%|*}"
+            echo "worker_version=${worker%%|*}"
+            echo "edition_version=${edition%%|*}"
           } >> "$GITHUB_OUTPUT"
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
