@@ -312,6 +312,29 @@ class MainActivity : ComponentActivity() {
     private val billingManager by lazy { DevMonitorBillingManager(this) }
     private val appVersionManager by lazy { AppVersionManager(this) }
     private val profileStore by lazy { ProfileStore(this) }
+    // A checker run owns a stable database handle for the profile/menu it started in.
+    // These handles are cached until Activity teardown so profile switching cannot
+    // redirect an in-flight write to the newly selected profile.
+    private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
+    private fun checkerStoreForProfile(profileId: String?): StateStore {
+        val id = profileId?.takeIf(String::isNotBlank)
+        val key = "device:${id ?: "legacy"}"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) {
+                StateStore(this, id?.let(ProfileDatabaseNames::deviceMonitor) ?: ProfileDatabaseNames.LEGACY_DATABASE)
+            }
+        }
+    }
+    private fun partnerCheckerStoreForProfile(profileId: String?): StateStore {
+        val id = profileId?.takeIf(String::isNotBlank) ?: "default"
+        val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
+        val key = "partner:$id"
+        val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
+        }
+    }
+
     // Immutable per-profile checker stores. A running job keeps its original DB handle
     // even after the user selects another profile in the main app.
     private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
