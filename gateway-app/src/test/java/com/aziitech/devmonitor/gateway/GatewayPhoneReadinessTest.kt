@@ -45,6 +45,20 @@ class GatewayPhoneReadinessTest {
     }
 
     @Test
+    fun readSmsPermissionIsReportedIndependentlyFromSendAndReceive() {
+        shadowOf(context as android.app.Application).grantPermissions(
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.READ_SMS,
+            Manifest.permission.READ_PHONE_STATE
+        )
+        val state = GatewayPhoneReadiness.inspect(context)
+        assertTrue(state.smsPermissionReady)
+        assertTrue(state.inboxReadReady)
+        assertFalse(state.telephonyReady)
+    }
+
+    @Test
     fun selectedButInactiveSimIsNotReportedReady() {
         shadowOf(context as android.app.Application).grantPermissions(
             Manifest.permission.SEND_SMS,
