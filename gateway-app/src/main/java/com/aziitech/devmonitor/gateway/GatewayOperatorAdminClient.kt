@@ -33,6 +33,7 @@ class GatewayOperatorAdminClient(
     suspend fun overview(): JSONObject = request("GET", "v1/operator/overview", null)
     suspend fun clearQueue(): JSONObject = request("POST", "v1/operator/queue/reset", JSONObject().put("confirmation", "CLEAR ALL QUEUE"))
     suspend fun pruneStaleGateways(): JSONObject = request("POST", "v1/operator/gateways/prune-stale", JSONObject().put("confirmation", "REMOVE STALE GATEWAYS"))
+    suspend fun factoryReset(): JSONObject = request("POST", "v1/operator/database/factory-reset", JSONObject().put("confirmation", "FACTORY RESET DEVMONITOR"))
 
     private suspend fun request(method: String, path: String, body: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
         val url = root.newBuilder().addPathSegments(path).build()
