@@ -301,8 +301,6 @@ class MainActivity : ComponentActivity() {
     private var paymentDataRevision by mutableLongStateOf(0L)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { StateStore(this) }
-    // My Partners uses a dedicated database file and never profile-switches into the primary store.
-    private val smsChecker2Store by lazy { StateStore(this, "sms_checker_2.db") }
     // Daily SMS Checker history is kept in two independent databases, separate from live working lists.
     private val deviceSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_devices_history.db") }
     private val partnerSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_partners_history.db") }
@@ -479,7 +477,7 @@ class MainActivity : ComponentActivity() {
         scope.cancel()
         billingManager.close()
         runCatching { myDevicesDatabase.close() }
-        runCatching { smsChecker2Store.close() }
+        synchronized(checkerProfileStoreCache) { checkerProfileStoreCache.values.distinct().forEach { runCatching { it.close() } }; checkerProfileStoreCache.clear() }
         runCatching { deviceSmsHistoryStore.close() }
         runCatching { partnerSmsHistoryStore.close() }
         runCatching { companyActivations.close() }
@@ -620,12 +618,12 @@ class MainActivity : ComponentActivity() {
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
-        var hybridActiveBatchId by remember { mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null }) }
-        var hybridRemoteSummary by remember { mutableStateOf("") }
-        var hybridRemoteCompleted by remember { mutableIntStateOf(0) }
-        var hybridRemoteTotal by remember { mutableIntStateOf(0) }
+        var hybridActiveBatchId by checkerSession.hybridActiveBatchId
+        var hybridRemoteSummary by checkerSession.hybridRemoteSummary
+        var hybridRemoteCompleted by checkerSession.hybridRemoteCompleted
+        var hybridRemoteTotal by checkerSession.hybridRemoteTotal
         var hybridDevicesGranted by remember { mutableStateOf(false) }
-        var hybridRemoteProvenance by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var hybridRemoteProvenance by checkerSession.hybridRemoteProvenance
         var showHybridCacheDialog by remember { mutableStateOf(false) }
         var hybridCacheDeviceCode by remember { mutableStateOf<String?>(null) }
         var hybridCacheLatest by remember { mutableStateOf<JSONObject?>(null) }
@@ -634,7 +632,7 @@ class MainActivity : ComponentActivity() {
         var hybridCacheMessage by remember { mutableStateOf("") }
         LaunchedEffect(codes) {
             hybridRemoteProvenance = codes.mapNotNull { code ->
-                store.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
+                deviceCheckerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
             }.toMap()
         }
         var showHybridWorkerManager by remember { mutableStateOf(false) }
@@ -714,7 +712,7 @@ class MainActivity : ComponentActivity() {
                 val partnerCodesSnapshot = codes.toList()
                 fork3PartnerPerformance = withContext(Dispatchers.IO) {
                     runCatching {
-                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, store.database)
+                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, deviceCheckerStore.database)
                     }.getOrDefault(emptyMap())
                 }
                 fork3PerformanceLoading = false
@@ -2217,7 +2215,7 @@ class MainActivity : ComponentActivity() {
                     .filter { SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.SUCCESS ||
                               SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.NOT_FOUND }
                     .sortedBy { it.receivedAt }
-                val attempts = store.smsQueryAttemptsForCodes(codes, todayStart)
+                val attempts = checkerStore.smsQueryAttemptsForCodes(codes, todayStart)
                 val matchedCodes = mutableMapOf<String, SmsInbox.ReceivedSms>()
                 var ambiguous = 0
                 for (sms in messages) {
