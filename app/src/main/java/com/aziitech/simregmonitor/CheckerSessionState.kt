@@ -46,6 +46,7 @@ class CheckerSessionState(
     val oneOffRunRequested = mutableStateOf(false)
     val oneOffCodes: MutableState<List<String>> = mutableStateOf(emptyList())
     val smsListSearchQuery: MutableState<String> = mutableStateOf("")
+    val partnerReportSearchQuery: MutableState<String> = mutableStateOf("")
     val showSmsHistory = mutableStateOf(false)
     val smsHistoryDeviceCode: MutableState<String?> = mutableStateOf(null)
     val showSmsDeviceManager = mutableStateOf(false)
