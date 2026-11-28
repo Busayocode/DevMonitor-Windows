@@ -129,8 +129,11 @@ class MainActivity : ComponentActivity() {
         workerState = GatewayForegroundService.readState(this)
         val gatewayPrefs = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
         outboundSmsEnabled = gatewayPrefs.getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false)
-        if (!gatewayPrefs.contains(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED)) {
-            gatewayPrefs.edit().putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true).apply()
+        if (!gatewayPrefs.getBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_OPT_IN_CONFIRMED, false)) {
+            // Older builds silently persisted the default ON state. Treat that legacy value as unconfirmed.
+            // The operator must explicitly press Start Gateway once after this upgrade.
+            outboundSmsEnabled = false
+            gatewayPrefs.edit().putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false).apply()
         }
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "No operator action has been requested.")
@@ -359,6 +362,7 @@ class MainActivity : ComponentActivity() {
                 outboundSmsEnabled = true
                 getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
                     .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, true)
+                    .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_OPT_IN_CONFIRMED, true)
                     .apply()
                 status = "Gateway setup saved. Starting the SMS worker…"
                 requestGatewayWorkerStart()
@@ -591,6 +595,7 @@ class MainActivity : ComponentActivity() {
         outboundSmsEnabled = enabled
         getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
             .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, enabled)
+            .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_OPT_IN_CONFIRMED, true)
             .apply()
         status = if (enabled) {
             "Outbound 3030 dispatch enabled by operator. The running Gateway service will process authorised work after its next recovery and readiness checks."
