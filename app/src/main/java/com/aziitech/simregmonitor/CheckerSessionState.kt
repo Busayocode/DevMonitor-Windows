@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Job
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Independent persistent-in-composition state for one SMS checker menu. */
 class CheckerSessionState(store: StateStore, readyMessage: String = "Ready") {
@@ -36,4 +37,10 @@ class CheckerSessionState(store: StateStore, readyMessage: String = "Ready") {
     val oneOffRunRequested = mutableStateOf(false)
     val oneOffCodes: MutableState<List<String>> = mutableStateOf(emptyList())
     val smsListSearchQuery: MutableState<String> = mutableStateOf("")
+    val hybridActiveBatchId: MutableState<String?> = mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null })
+    val hybridRemoteSummary: MutableState<String> = mutableStateOf("")
+    val hybridRemoteCompleted = mutableIntStateOf(0)
+    val hybridRemoteTotal = mutableIntStateOf(0)
+    val hybridRemoteProvenance: MutableState<Map<String, String>> = mutableStateOf(emptyMap())
+    val activeHybridCancellation: MutableState<Pair<AtomicBoolean, AtomicBoolean>?> = mutableStateOf(null)
 }
