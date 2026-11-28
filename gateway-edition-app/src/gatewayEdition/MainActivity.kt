@@ -592,8 +592,8 @@ class MainActivity : ComponentActivity() {
 
         val deviceCheckerStore = remember(activeProfileId) { checkerStoreForProfile(activeProfileId) }
         val partnerCheckerStore = remember(activeProfileId) { partnerCheckerStoreForProfile(activeProfileId) }
-        val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState(deviceCheckerStore, "SMS Checker ready") }
-        val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState(partnerCheckerStore, "Partner Menu ready") }
+        val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState.fromStore(deviceCheckerStore, "SMS Checker ready") }
+        val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState.fromStore(partnerCheckerStore, "Partner Menu ready") }
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
         val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
