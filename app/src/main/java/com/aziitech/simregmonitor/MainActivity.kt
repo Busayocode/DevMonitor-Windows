@@ -3277,14 +3277,24 @@ class MainActivity : ComponentActivity() {
             message = "Stopped — completed results were kept."
         }
 
-        OperationServiceCallbacks.onStopRequested = { stopRun() }
-        OperationServiceCallbacks.onPauseRequested = {
-            pauseAfterCurrent = true
-            message = "Pause requested — the current device check will finish first."
-        }
-        OperationServiceCallbacks.onResumeRequested = {
-            pauseAfterCurrent = false
-            message = "Resuming SMS Checker."
+        val selectedOperationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
+        val leasedOperationOwner = SmsOperationCoordinator.activeOwner()
+        if (running && leasedOperationOwner == selectedOperationOwner) {
+            // Navigation/profile changes must not replace callbacks belonging to the
+            // still-running session with callbacks for an idle checker session.
+            OperationServiceCallbacks.onStopRequested = { stopRun() }
+            OperationServiceCallbacks.onPauseRequested = {
+                pauseAfterCurrent = true
+                message = "Pause requested — the current device check will finish first."
+            }
+            OperationServiceCallbacks.onResumeRequested = {
+                pauseAfterCurrent = false
+                message = "Resuming SMS Checker."
+            }
+        } else if (leasedOperationOwner == null) {
+            OperationServiceCallbacks.onStopRequested = null
+            OperationServiceCallbacks.onPauseRequested = null
+            OperationServiceCallbacks.onResumeRequested = null
         }
 
         val retryCodes = codes.filter {
