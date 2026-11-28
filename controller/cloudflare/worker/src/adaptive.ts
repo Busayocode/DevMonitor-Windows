@@ -9,6 +9,7 @@ export interface PriorityGatewayStatus {
   health_state: string;
   heartbeat_at: string | null;
   sms_permission_ready: number | boolean;
+  inbox_read_ready: number | boolean;
   telephony_ready: number | boolean;
   network_ready: number | boolean;
 }
