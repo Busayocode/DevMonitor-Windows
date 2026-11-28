@@ -124,6 +124,7 @@ class HybridRemoteDispatcher(
         val suspendedUntil = row.optString("suspended_until")
         if (suspendedUntil.isNotBlank() && runCatching { Instant.parse(suspendedUntil).isAfter(Instant.now()) }.getOrDefault(false)) return false
         if (!row.optBoolean("sms_permission_ready") ||
+            !row.optBoolean("inbox_read_ready") ||
             !row.optBoolean("telephony_ready") ||
             !row.optBoolean("network_ready") ||
             row.has("revoked_at") && !row.isNull("revoked_at")
