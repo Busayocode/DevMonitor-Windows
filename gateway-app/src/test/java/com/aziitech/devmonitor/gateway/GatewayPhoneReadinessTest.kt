@@ -21,7 +21,7 @@ class GatewayPhoneReadinessTest {
     @Test
     fun missingPermissionsNeverReportsSmsOrTelephonyReady() {
         val state = GatewayPhoneReadiness.inspect(context)
-        assertFalse(state.smsPermissionReady)
+        assertFalse(state.smsPermissionReady)\n        assertFalse(state.inboxReadReady)
         assertFalse(state.telephonyReady)
         assertNull(state.selectedSubscriptionId)
         assertTrue(state.summary.contains("permission"))
