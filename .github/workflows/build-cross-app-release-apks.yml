@@ -1,0 +1,180 @@
+name: DevMonitor Cross-App Signed Release APKs
+
+on:
+  push:
+    branches:
+      - devmonitor-cross-app-communication-hardening-v368
+    paths:
+      - '.github/workflows/build-cross-app-release-apks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devmonitor-cross-app-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-signed-release-apks:
+    name: Build and verify all three signed Android release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout isolated communication-hardening branch
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-cross-app-communication-hardening-v368
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare and validate the existing release signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_PULSE_RELEASE_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::Release keystore secret is missing."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::RELEASE_STORE_PASSWORD is missing."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "::error::RELEASE_KEY_ALIAS is missing."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "::error::RELEASE_KEY_PASSWORD is missing."; exit 1; }
+
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > fieldpulse-release.jks
+          test -s fieldpulse-release.jks
+          keytool -list -keystore fieldpulse-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
+          # Each module resolves its signing file differently; place the same
+          # existing signing key at all three exact paths without committing it.
+          cp fieldpulse-release.jks app/fieldpulse-release.jks
+          cp fieldpulse-release.jks gateway-edition-app/fieldpulse-release.jks
+
+          {
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=fieldpulse-release.jks"
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Release keystore and alias validated; secret values remain masked."
+
+      - name: Run release boundary and regression tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :hybrid-core:test \
+            :gateway-worker-core:test \
+            :gateway-app:testDebugUnitTest \
+            :app:testDebugUnitTest \
+            :gateway-edition-app:verifyGatewayEditionSmsBoundary
+
+      - name: Build all three signed release APKs
+        env:
+          ORG_GRADLE_PROJECT_DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            :app:assembleRelease \
+            :gateway-app:assembleRelease \
+            :gateway-edition-app:assembleRelease
+
+      - name: Verify package IDs, signatures, and APK outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          EXPECTED='8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36'
+
+          verify_apk() {
+            local apk="$1"
+            local package="$2"
+            test -s "$apk" || { echo "::error::Missing release APK: $apk"; exit 1; }
+            "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk" | grep -Fx "$package"
+            local output
+            output="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
+            printf '%s\n' "$output" | grep -Eiq 'Verifies'
+            local actual
+            actual="$(printf '%s\n' "$output" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            local expected
+            expected="$(printf '%s' "$EXPECTED" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            [ -n "$actual" ] && [ "$actual" = "$expected" ] || {
+              echo "::error::Signing certificate mismatch for $apk"
+              printf '%s\n' "$output"
+              exit 1
+            }
+            echo "Verified: $apk ($package), expected release certificate."
+          }
+
+          verify_apk app/build/outputs/apk/release/app-release.apk com.aziitech.simregmonitor
+          verify_apk gateway-app/build/outputs/apk/release/gateway-app-release.apk com.aziitech.devmonitor.gateway
+          verify_apk gateway-edition-app/build/outputs/apk/release/gateway-edition-app-release.apk com.aziitech.devmonitor.gatewayedition
+
+      - name: Read app versions and prepare separately named APKs
+        id: versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          read_version() {
+            local file="$1"
+            local code name
+            code="$(grep -E 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' "$file" | head -n1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/')"
+            name="$(grep -E 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' "$file" | head -n1 | sed -E 's/.*=[[:space:]]*"([^"]+)".*/\1/')"
+            printf '%s|%s' "$code" "$name"
+          }
+          full="$(read_version app/build.gradle.kts)"
+          worker="$(read_version gateway-app/build.gradle.kts)"
+          edition="$(read_version gateway-edition-app/build.gradle.kts)"
+          mkdir -p release-apks
+          cp app/build/outputs/apk/release/app-release.apk "release-apks/DevMonitor-Full-v${full%%|*}.apk"
+          cp gateway-app/build/outputs/apk/release/gateway-app-release.apk "release-apks/DevMonitor-Gateway-Worker-v${worker%%|*}.apk"
+          cp gateway-edition-app/build/outputs/apk/release/gateway-edition-app-release.apk "release-apks/DevMonitor-Gateway-Edition-v${edition%%|*}.apk"
+          {
+            echo "full_version=$full"
+            echo "worker_version=$worker"
+            echo "edition_version=$edition"
+          } >> "$GITHUB_OUTPUT"
+          sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
+          ls -lh release-apks/
+
+      - name: Upload Full DevMonitor signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Full-Signed-Release-v${{ steps.versions.outputs.full_version }}
+          path: release-apks/DevMonitor-Full-*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Gateway Worker signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Worker-Signed-Release-v${{ steps.versions.outputs.worker_version }}
+          path: release-apks/DevMonitor-Gateway-Worker-*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Gateway Edition signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Edition-Signed-Release-v${{ steps.versions.outputs.edition_version }}
+          path: release-apks/DevMonitor-Gateway-Edition-*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload release checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Signed-Release-APK-SHA256
+          path: release-apks/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
