@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 data class GatewayHybridDeviceRequest(
     val deviceId: String,
@@ -34,7 +35,13 @@ data class GatewayHybridBatchCreated(
 class GatewayHybridApiClient(
     baseUrl: String,
     private val firebaseIdToken: suspend () -> String,
-    http: OkHttpClient = OkHttpClient()
+    http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
 ) {
     private val http = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
     private val root = requireNotNull(baseUrl.trim().toHttpUrlOrNull()) {
