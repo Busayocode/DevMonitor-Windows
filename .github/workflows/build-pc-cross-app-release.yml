@@ -1,0 +1,113 @@
+name: DevMonitor PC v4.7.0.359 Release Build
+
+on:
+  push:
+    branches:
+      - devmonitor-cross-app-communication-hardening-v368
+    paths:
+      - 'pc/dmpc/**'
+      - '.github/workflows/build-pc-cross-app-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devmonitor-pc-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows-release:
+    name: Build and package the current DevMonitor PC source
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the same isolated branch as the Android release
+        uses: actions/checkout@v4
+        with:
+          ref: devmonitor-cross-app-communication-hardening-v368
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read and validate PC version
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [xml]$project = Get-Content .\DevMonitor.Windows.csproj
+          $version = $project.Project.PropertyGroup |
+            Where-Object { $_.Version } |
+            Select-Object -First 1 -ExpandProperty Version
+          if (-not $version) { throw 'PC project version was not found.' }
+          "PC_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Building DevMonitor PC version $version"
+
+      - name: Restore dependencies
+        working-directory: pc/dmpc
+        run: dotnet restore .\DevMonitor.Windows.csproj
+
+      - name: Build Release configuration
+        working-directory: pc/dmpc
+        run: dotnet build .\DevMonitor.Windows.csproj -c Release --no-restore
+
+      - name: Publish self-contained Windows x64 application
+        working-directory: pc/dmpc
+        run: >-
+          dotnet publish .\DevMonitor.Windows.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o .\publish
+
+      - name: Verify portable executable
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $exe = Join-Path $PWD 'publish\DevMonitor.exe'
+          if (-not (Test-Path $exe)) { throw 'DevMonitor.exe was not produced.' }
+          if ((Get-Item $exe).Length -le 0) { throw 'DevMonitor.exe is empty.' }
+          Get-Item $exe | Format-List FullName,Length
+
+      - name: Build Windows installer
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --no-progress -y
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '.\DevMonitor-Setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $installer = Get-ChildItem .\installer\DevMonitor-Setup-*.exe -File |
+            Select-Object -First 1
+          if (-not $installer) { throw 'Windows installer EXE was not produced.' }
+          Get-Item $installer.FullName | Format-List FullName,Length
+
+      - name: Upload Windows installer executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-v${{ env.PC_VERSION }}-Windows-Installer
+          path: pc/dmpc/installer/DevMonitor-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload portable Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-v${{ env.PC_VERSION }}-Portable
+          path: pc/dmpc/publish/DevMonitor.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build summary
+        shell: pwsh
+        run: |
+          "## DevMonitor PC release build" >> $env:GITHUB_STEP_SUMMARY
+          "Version: $env:PC_VERSION" >> $env:GITHUB_STEP_SUMMARY
+          "Branch: $env:GITHUB_REF_NAME" >> $env:GITHUB_STEP_SUMMARY
+          "Commit: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Installer and portable executable uploaded as separate artifacts." >> $env:GITHUB_STEP_SUMMARY
