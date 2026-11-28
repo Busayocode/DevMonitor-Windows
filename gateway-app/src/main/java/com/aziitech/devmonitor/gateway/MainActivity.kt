@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
     private var outboundSmsEnabled by mutableStateOf(false)
     private var queueSnapshot by mutableStateOf<org.json.JSONObject?>(null)
     private var queueLoading by mutableStateOf(false)
+    private var operatorAdminAllowed by mutableStateOf(false)
+    private var operatorAdminOverview by mutableStateOf<org.json.JSONObject?>(null)
+    private var operatorAdminMessage by mutableStateOf("Administrator access has not been checked.")
+    private var operatorAdminBusy by mutableStateOf(false)
+
     private val firebaseTokens by lazy { FirebaseAuthIdTokenProvider() }
     private val credentialStore by lazy { AndroidGatewayCredentialStore(applicationContext) }
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
                     FirebaseAuth.getInstance().signInWithCredential(credential).await()
                     firebaseTokens.getIdToken(forceRefresh = true)
                     signedIn = FirebaseAuth.getInstance().currentUser != null
+                    refreshOperatorAdmin()
                     status = "Google sign-in successful. Firebase identity is ready; its token is not displayed or stored."
                 } catch (error: Exception) {
                     status = "Firebase sign-in failed: ${error.localizedMessage ?: "Unknown error"}"
@@ -158,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 status = "A saved Gateway credential could not be unlocked. Registration is paused to avoid creating a duplicate identity. ${error.localizedMessage ?: ""}"
             }
         }
+        if (signedIn) refreshOperatorAdmin()
         if (signedIn && status.startsWith("Sign in")) {
             status = "A Firebase account is already signed in. Verify the session or register this phone."
         }
@@ -205,6 +212,14 @@ class MainActivity : ComponentActivity() {
                     queueLoading = queueLoading,
                     onRefreshQueue = { refreshGatewayQueue() },
                     onResolveQuarantine = { requestGatewayQuarantineResolution() },
+                    operatorAdminAllowed = operatorAdminAllowed,
+                    operatorAdminOverview = operatorAdminOverview,
+                    operatorAdminMessage = operatorAdminMessage,
+                    operatorAdminBusy = operatorAdminBusy,
+                    onRefreshOperatorAdmin = { refreshOperatorAdmin() },
+                    onClearOperatorQueue = { performOperatorAdminAction("queue") },
+                    onPruneStaleGateways = { performOperatorAdminAction("gateways") },
+
                     onControllerUrlChange = {
                         controllerUrl = it
                         getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
@@ -255,9 +270,68 @@ class MainActivity : ComponentActivity() {
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, workerMessage).orEmpty()
         refreshBatteryOptimizationStatus()
+        if (signedIn) refreshOperatorAdmin()
         refreshSmsReadiness()
         if (gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true)) {
             refreshGatewayQueue()
+        }
+    }
+
+
+    private fun operatorAdminClient(): GatewayOperatorAdminClient =
+        GatewayOperatorAdminClient(controllerUrl, FirebaseBearerRequestSigner(firebaseTokens))
+
+    private fun refreshOperatorAdmin() {
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            operatorAdminAllowed = false
+            operatorAdminOverview = null
+            operatorAdminMessage = "Sign in with the verified administrator account to check operator access."
+            return
+        }
+        lifecycleScope.launch {
+            operatorAdminBusy = true
+            try {
+                val client = operatorAdminClient()
+                operatorAdminAllowed = client.status()
+                if (operatorAdminAllowed) {
+                    operatorAdminOverview = client.overview()
+                    operatorAdminMessage = "Verified controller operator access."
+                } else {
+                    operatorAdminOverview = null
+                    operatorAdminMessage = "This signed-in account does not have controller administrator privileges."
+                }
+            } catch (error: Exception) {
+                operatorAdminAllowed = false
+                operatorAdminOverview = null
+                operatorAdminMessage = error.localizedMessage ?: "Could not verify administrator access."
+            } finally {
+                operatorAdminBusy = false
+            }
+        }
+    }
+
+    private fun performOperatorAdminAction(action: String) {
+        if (!operatorAdminAllowed || operatorAdminBusy) return
+        lifecycleScope.launch {
+            operatorAdminBusy = true
+            try {
+                val client = operatorAdminClient()
+                val result = when (action) {
+                    "queue" -> client.clearQueue()
+                    "gateways" -> client.pruneStaleGateways()
+                    else -> throw IllegalArgumentException("Unknown administrator action")
+                }
+                operatorAdminMessage = if (action == "queue") {
+                    "Queue reset complete: ${result.optInt("cancelled_unsent")} unsent jobs cancelled; ${result.optInt("protected_inflight_or_uncertain")} submitted or uncertain jobs protected. Senders notified."
+                } else {
+                    "Stale gateway cleanup complete: ${result.optInt("removed")} gateway(s) removed."
+                }
+                operatorAdminOverview = client.overview()
+            } catch (error: Exception) {
+                operatorAdminMessage = "Administrator action failed: ${error.localizedMessage ?: "unknown error"}"
+            } finally {
+                operatorAdminBusy = false
+            }
         }
     }
 
