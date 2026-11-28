@@ -327,10 +327,30 @@ class MainActivity : ComponentActivity() {
         val key = "partner:$id"
         val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
         return synchronized(checkerProfileStoreCache) {
-            checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
+            checkerProfileStoreCache.getOrPut(key) {
+                if (id != "default") copyLegacyCheckerDatabaseOnce("sms_checker_2.db", databaseName, "partner_checker_profile_migrated")
+                StateStore(this, databaseName)
+            }
         }
     }
 
+    private fun copyLegacyCheckerDatabaseOnce(legacyName: String, targetName: String, migrationKey: String) {
+        val prefs = getSharedPreferences("fieldpulse_profiles", MODE_PRIVATE)
+        if (prefs.getBoolean(migrationKey, false)) return
+        val legacy = getDatabasePath(legacyName)
+        val target = getDatabasePath(targetName)
+        if (!target.exists() && legacy.isFile) {
+            runCatching {
+                target.parentFile?.mkdirs()
+                legacy.copyTo(target, overwrite = false)
+                listOf("-wal", "-shm").forEach { suffix ->
+                    val sidecar = java.io.File(legacy.path + suffix)
+                    if (sidecar.isFile) sidecar.copyTo(java.io.File(target.path + suffix), overwrite = false)
+                }
+            }
+        }
+        prefs.edit().putBoolean(migrationKey, true).apply()
+    }
     private val checkerHistoryStoreCache = mutableMapOf<String, SmsCheckerDailyHistoryStore>()
     private fun deviceSmsHistoryStoreForProfile(profileId: String?): SmsCheckerDailyHistoryStore =
         historyStoreForProfile(profileId, "device")
@@ -343,7 +363,10 @@ class MainActivity : ComponentActivity() {
         val databaseName = if (id == "default") "$base.db" else "${base}_$safe.db"
         val key = "$menu:$id"
         return synchronized(checkerHistoryStoreCache) {
-            checkerHistoryStoreCache.getOrPut(key) { SmsCheckerDailyHistoryStore(this, databaseName) }
+            checkerHistoryStoreCache.getOrPut(key) {
+                if (id != "default") copyLegacyCheckerDatabaseOnce("$base.db", databaseName, "${menu}_history_profile_migrated")
+                SmsCheckerDailyHistoryStore(this, databaseName)
+            }
         }
     }
 
