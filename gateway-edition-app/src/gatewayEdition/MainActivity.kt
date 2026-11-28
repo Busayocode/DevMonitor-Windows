@@ -646,23 +646,23 @@ class MainActivity : ComponentActivity() {
         var codes by checkerSession.codes
         var records by checkerSession.records
         var smsListSearchQuery by checkerSession.smsListSearchQuery
-        var partnerReportSearchQuery by remember { mutableStateOf("") }
+        var partnerReportSearchQuery by checkerSession.partnerReportSearchQuery
         var showSmsHistory by checkerSession.showSmsHistory
         var showHybridSetup by remember { mutableStateOf(false) }
         var hybridSetupBusy by remember { mutableStateOf(false) }
         var hybridSetupMessage by remember { mutableStateOf("") }
         var gatewayClaimCode by remember { mutableStateOf("") }
-        var hybridControllerUrl by remember { mutableStateOf(store.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
-        var hybridTenantId by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
-        var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
+        var hybridControllerUrl by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
+        var hybridTenantId by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
+        var hybridTenantName by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember { mutableStateOf(true) }
-        var hybridFullHandover by remember { mutableStateOf(true) }
+        var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_enabled") != "false") }
+        var hybridFullHandover by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting("gateway_hybrid_full_handover") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-        val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
+        val hybridSelectedGatewayIds = remember(activeProfileId) { mutableStateListOf<String>().apply { addAll(deviceCheckerStore.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by checkerSession.hybridActiveBatchId
         var hybridRemoteSummary by checkerSession.hybridRemoteSummary
         var hybridRemoteCompleted by checkerSession.hybridRemoteCompleted
@@ -8624,8 +8624,8 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 hybridTenantId = id
                                                 hybridTenantName = name
-                                                store.setSetting("gateway_hybrid_tenant_id", id)
-                                                store.setSetting("gateway_hybrid_tenant_name", name)
+                                                deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", id)
+                                                deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", name)
                                                 hybridDevicesGranted = false
                                                 hybridGatewayOptions = emptyList()
                                                 hybridSelectedGatewayIds.clear()
@@ -8642,8 +8642,8 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     hybridSetupBusy = true
                                     try {
-                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-                                        store.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
+                                        deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                        deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                         val tenants = api.listTenants().optJSONArray("tenants")
                                         hybridTenantOptions = buildList {
@@ -8660,14 +8660,14 @@ class MainActivity : ComponentActivity() {
                                             hybridTenantId = created.getString("tenant_id")
                                             hybridTenantName = created.optString("display_name", hybridTenantName)
                                             hybridTenantOptions = listOf(hybridTenantId to hybridTenantName)
-                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Workspace created. You are its owner. Next, explicitly grant the current device list."
                                         } else {
                                             hybridTenantId = existing.first
                                             hybridTenantName = existing.second
-                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Connected to your existing workspace."
                                         }
                                         val authorised = api.listAuthorizedDevices(hybridTenantId).optJSONArray("devices")
@@ -8700,7 +8700,7 @@ class MainActivity : ComponentActivity() {
                                         val grant = api.grantDevices(hybridTenantId, deviceIds)
                                         hybridDevicesGranted = grant.optInt("granted_devices") == deviceIds.size
                                         hybridSetupMessage = "Authorised ${deviceIds.size} device IDs for this workspace."
-                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                        deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
                                     } catch (failure: Exception) {
                                         hybridSetupMessage = "Device authorisation failed: " + (failure.message ?: "Unknown controller error")
                                     } finally {
@@ -8805,11 +8805,11 @@ class MainActivity : ComponentActivity() {
                     TextButton(
                         onClick = {
                             hybridMode = true
-                            store.setSetting("gateway_hybrid_enabled", "true")
-                            store.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())
-                            store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                            store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
+                            deviceCheckerStore.setSetting("gateway_hybrid_enabled", "true")
+                            deviceCheckerStore.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())
+                            deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                            deviceCheckerStore.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
                             showHybridSetup = false
                             message = if (hybridFullHandover) "Hybrid Mode enabled with full Gateway handover. All SMS Checker jobs will be queued or sent by Gateway workers; this phone will not use its local SIM for those jobs." else "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
                         },
@@ -8822,7 +8822,7 @@ class MainActivity : ComponentActivity() {
                         if (!BuildConfig.GATEWAY_EDITION) {
                             TextButton(onClick = {
                                 hybridMode = false
-                                store.setSetting("gateway_hybrid_enabled", "false")
+                                deviceCheckerStore.setSetting("gateway_hybrid_enabled", "false")
                                 showHybridSetup = false
                                 message = "Local-only mode selected. Existing direct-SMS behaviour is unchanged."
                             }) { Text("Use Local Only") }
