@@ -9,21 +9,30 @@ import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Job
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Independent persistent-in-composition state for one SMS checker menu. */
-class CheckerSessionState(store: StateStore, readyMessage: String = "Ready") {
-    private val snapshot = store.loadCurrent()
+/** Independent state for one SMS checker menu; runs retain this object across navigation. */
+class CheckerSessionState(
+    initialCodes: List<String> = emptyList(),
+    initialRecords: Map<String, QueryRecord> = emptyMap(),
+    initialLastCheckedCode: String? = null,
+    initialCooldownUntil: Long = 0L,
+    initialPendingCooldownCodes: List<String> = emptyList(),
+    initialPendingCooldownRetryOnly: Boolean = false,
+    initialPendingCooldownTab: Int = 1,
+    initialHybridBatchId: String? = null,
+    readyMessage: String = "Ready"
+) {
     val input: MutableState<String> = mutableStateOf("")
-    val codes: MutableState<List<String>> = mutableStateOf(snapshot.first)
-    val records: MutableState<Map<String, QueryRecord>> = mutableStateOf(snapshot.second)
+    val codes: MutableState<List<String>> = mutableStateOf(initialCodes.toList())
+    val records: MutableState<Map<String, QueryRecord>> = mutableStateOf(initialRecords.toMap())
     val currentIndex = mutableIntStateOf(-1)
-    val lastCheckedSmsCode: MutableState<String?> = mutableStateOf(store.getSetting("sms_checker_last_checked_code").orEmpty().ifBlank { null })
+    val lastCheckedSmsCode: MutableState<String?> = mutableStateOf(initialLastCheckedCode)
     val runTotal = mutableIntStateOf(0)
     val running = mutableStateOf(false)
-    val cooldownUntil = mutableLongStateOf(store.getSetting("sms_checker_cooldown_until")?.toLongOrNull() ?: 0L)
+    val cooldownUntil = mutableLongStateOf(initialCooldownUntil)
     val cooldownNow = mutableLongStateOf(System.currentTimeMillis())
-    val pendingCooldownCodes: MutableState<List<String>> = mutableStateOf(store.getSetting("sms_checker_pending_codes").orEmpty().split("\n").filter(String::isNotBlank))
-    val pendingCooldownRetryOnly = mutableStateOf(store.getSetting("sms_checker_pending_retry") == "true")
-    val pendingCooldownTab = mutableIntStateOf(store.getSetting("sms_checker_pending_tab")?.toIntOrNull() ?: 1)
+    val pendingCooldownCodes: MutableState<List<String>> = mutableStateOf(initialPendingCooldownCodes.toList())
+    val pendingCooldownRetryOnly = mutableStateOf(initialPendingCooldownRetryOnly)
+    val pendingCooldownTab = mutableIntStateOf(initialPendingCooldownTab)
     val pauseAfterCurrent = mutableStateOf(false)
     val pendingRecheckCodes = mutableStateListOf<String>()
     val queuedRecheckRetryModes = mutableStateMapOf<String, Boolean>()
@@ -31,7 +40,7 @@ class CheckerSessionState(store: StateStore, readyMessage: String = "Ready") {
     val recheckPriorityCodes = mutableStateListOf<String>()
     val waitingCode: MutableState<String?> = mutableStateOf(null)
     val secondsLeft = mutableLongStateOf(0L)
-    val message: MutableState<String> = mutableStateOf(if (snapshot.first.isNotEmpty()) "Restored previous progress" else readyMessage)
+    val message: MutableState<String> = mutableStateOf(if (initialCodes.isNotEmpty()) "Restored previous progress" else readyMessage)
     val repeatCount = mutableIntStateOf(1)
     val runJob: MutableState<Job?> = mutableStateOf(null)
     val oneOffRunRequested = mutableStateOf(false)
@@ -52,10 +61,27 @@ class CheckerSessionState(store: StateStore, readyMessage: String = "Ready") {
     val hybridCacheMessage: MutableState<String> = mutableStateOf("")
     val hybridWorkerRows: MutableState<List<org.json.JSONObject>> = mutableStateOf(emptyList())
     val hybridWorkerActionBusy = mutableStateOf(false)
-    val hybridActiveBatchId: MutableState<String?> = mutableStateOf(store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null })
+    val hybridActiveBatchId: MutableState<String?> = mutableStateOf(initialHybridBatchId)
     val hybridRemoteSummary: MutableState<String> = mutableStateOf("")
     val hybridRemoteCompleted = mutableIntStateOf(0)
     val hybridRemoteTotal = mutableIntStateOf(0)
     val hybridRemoteProvenance: MutableState<Map<String, String>> = mutableStateOf(emptyMap())
     val activeHybridCancellation: MutableState<Pair<AtomicBoolean, AtomicBoolean>?> = mutableStateOf(null)
+
+    companion object {
+        fun fromStore(store: StateStore, readyMessage: String): CheckerSessionState {
+            val snapshot = store.loadCurrent()
+            return CheckerSessionState(
+                initialCodes = snapshot.first,
+                initialRecords = snapshot.second,
+                initialLastCheckedCode = store.getSetting("sms_checker_last_checked_code").orEmpty().ifBlank { null },
+                initialCooldownUntil = store.getSetting("sms_checker_cooldown_until")?.toLongOrNull() ?: 0L,
+                initialPendingCooldownCodes = store.getSetting("sms_checker_pending_codes").orEmpty().split("\n").filter(String::isNotBlank),
+                initialPendingCooldownRetryOnly = store.getSetting("sms_checker_pending_retry") == "true",
+                initialPendingCooldownTab = store.getSetting("sms_checker_pending_tab")?.toIntOrNull() ?: 1,
+                initialHybridBatchId = store.getSetting("gateway_hybrid_active_batch_id").orEmpty().ifBlank { null },
+                readyMessage = readyMessage
+            )
+        }
+    }
 }
