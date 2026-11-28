@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - devmonitor-menu-profile-isolation-admin-v369
-    paths:
-      - '.github/workflows/build-cross-app-release-apks.yml'
   workflow_dispatch:
 
 permissions:
