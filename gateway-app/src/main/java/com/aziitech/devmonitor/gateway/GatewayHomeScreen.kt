@@ -138,7 +138,8 @@ fun GatewayHomeScreen(
     operatorAdminBusy: Boolean,
     onRefreshOperatorAdmin: () -> Unit,
     onClearOperatorQueue: () -> Unit,
-    onPruneStaleGateways: () -> Unit
+    onPruneStaleGateways: () -> Unit,
+    onFactoryReset: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
