@@ -557,7 +557,6 @@ class MainActivity : ComponentActivity() {
         var myPartnersEligibleProfileIds by remember {
             mutableStateOf(profiles.filter { it.userType.trim().equals("STAFF", ignoreCase = true) || it.userType.trim().equals("PARTNER", ignoreCase = true) }.map { it.id }.toSet())
         }
-        val loaded = remember { store.loadCurrent() }
         var activeProfileId by remember { mutableStateOf(profileStore.activeId() ?: profiles.firstOrNull()?.id) }
         val showMyPartnersCard = activeProfileId != null &&
             activeProfileId in myPartnersEligibleProfileIds &&
@@ -570,13 +569,17 @@ class MainActivity : ComponentActivity() {
         var profileSkeletonQuery by remember { mutableStateOf("") }
         var profileSkeletonResults by remember { mutableStateOf<List<CompanySkeletonRecord>>(emptyList()) }
 
-        var input by remember { mutableStateOf("") }
-        var codes by remember { mutableStateOf(loaded.first) }
-        var records by remember { mutableStateOf(loaded.second) }
-        val checkerStore = if (selectedTab == 6) smsChecker2Store else store
-        // Capture the active menu's history destination with this checker composition/run.
+        val deviceCheckerStore = remember(activeProfileId) { checkerStoreForProfile(activeProfileId) }
+        val partnerCheckerStore = smsChecker2Store
+        val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState(deviceCheckerStore, "SMS Checker ready") }
+        val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState(partnerCheckerStore, "Partner Menu ready") }
+        val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
+        val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
-        var smsListSearchQuery by remember { mutableStateOf("") }
+        var input by checkerSession.input
+        var codes by checkerSession.codes
+        var records by checkerSession.records
+        var smsListSearchQuery by checkerSession.smsListSearchQuery
         var partnerReportSearchQuery by remember { mutableStateOf("") }
         var showSmsHistory by remember { mutableStateOf(false) }
         var showHybridSetup by remember { mutableStateOf(false) }
@@ -638,46 +641,40 @@ class MainActivity : ComponentActivity() {
         val showZeroDevicesButton = smsCheckerUserType != "AGENT"
         var zeroDevicesLoading by remember { mutableStateOf(false) }
         var zeroDeviceTargetCodes by remember { mutableStateOf<List<String>>(emptyList()) }
-        var currentIndex by remember { mutableIntStateOf(-1) }
-        var lastCheckedSmsCode by remember { mutableStateOf(store.getSetting("sms_checker_last_checked_code").orEmpty().ifBlank { null }) }
-        var runTotal by remember { mutableIntStateOf(0) }
-        var running by remember { mutableStateOf(false) }
+        var currentIndex by checkerSession.currentIndex
+        var lastCheckedSmsCode by checkerSession.lastCheckedSmsCode
+        var runTotal by checkerSession.runTotal
+        var running by checkerSession.running
         // Cancellation-based SMS Checker cooldown: only Stop/Cancel starts the
         // four-minute window. A later Start is queued and auto-resumes at expiry.
-        var cooldownUntil by remember { mutableLongStateOf(store.getSetting("sms_checker_cooldown_until")?.toLongOrNull() ?: 0L) }
-        var cooldownNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
-        var pendingCooldownCodes by remember { mutableStateOf(store.getSetting("sms_checker_pending_codes").orEmpty().split("\n").filter { it.isNotBlank() }) }
-        var pendingCooldownRetryOnly by remember { mutableStateOf(store.getSetting("sms_checker_pending_retry") == "true") }
-        var pendingCooldownTab by remember { mutableIntStateOf(store.getSetting("sms_checker_pending_tab")?.toIntOrNull() ?: 1) }
+        var cooldownUntil by checkerSession.cooldownUntil
+        var cooldownNow by checkerSession.cooldownNow
+        var pendingCooldownCodes by checkerSession.pendingCooldownCodes
+        var pendingCooldownRetryOnly by checkerSession.pendingCooldownRetryOnly
+        var pendingCooldownTab by checkerSession.pendingCooldownTab
         val cooldownRemainingMs = (cooldownUntil - cooldownNow).coerceAtLeast(0L)
-        LaunchedEffect(Unit) {
+        LaunchedEffect(deviceCheckerSession, partnerCheckerSession) {
             while (true) {
-                cooldownNow = System.currentTimeMillis()
+                val now = System.currentTimeMillis()
+                deviceCheckerSession.cooldownNow.longValue = now
+                partnerCheckerSession.cooldownNow.longValue = now
                 delay(250L)
             }
         }
-        var pauseAfterCurrent by remember { mutableStateOf(false) }
+        var pauseAfterCurrent by checkerSession.pauseAfterCurrent
         // Device-level Rechecks selected while a batch is active are queued rather
         // than starting a second coroutine or cancelling the active SMS request.
-        val pendingRecheckCodes = remember { mutableStateListOf<String>() }
-        val queuedRecheckRetryModes = remember { mutableStateMapOf<String, Boolean>() }
-        val activeRunCodes = remember { mutableStateListOf<String>() }
+        val pendingRecheckCodes = checkerSession.pendingRecheckCodes
+        val queuedRecheckRetryModes = checkerSession.queuedRecheckRetryModes
+        val activeRunCodes = checkerSession.activeRunCodes
         // Temporary display priority for devices explicitly selected for Recheck.
         // It changes only the visible ordering, never the stored device list or run order.
-        val recheckPriorityCodes = remember { mutableStateListOf<String>() }
-        var waitingCode by remember { mutableStateOf<String?>(null) }
-        var secondsLeft by remember { mutableLongStateOf(0L) }
-        var message by remember {
-            mutableStateOf(if (loaded.first.isNotEmpty()) "Restored previous progress" else "Ready")
-        }
+        val recheckPriorityCodes = checkerSession.recheckPriorityCodes
+        var waitingCode by checkerSession.waitingCode
+        var secondsLeft by checkerSession.secondsLeft
+        var message by checkerSession.message
         LaunchedEffect(selectedTab) {
-            if (selectedTab == 1 || selectedTab == 6) {
-                val snapshot = withContext(Dispatchers.IO) { checkerStore.loadCurrent() }
-                codes = snapshot.first
-                records = snapshot.second
-                input = ""
-                message = if (snapshot.first.isEmpty()) "Ready" else "Restored previous progress"
-            }
+            // The selected checker session restores its own store once; navigation never reloads over an active run.
             if (selectedTab == 6) {
                 // My Partners searches the loaded HQ directory, not the active profile's
                 // filtered My Devices working set (which can legitimately omit partners).
@@ -725,8 +722,8 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        var repeatCount by remember { mutableIntStateOf(1) }
-        var runJob by remember { mutableStateOf<Job?>(null) }
+        var repeatCount by checkerSession.repeatCount
+        var runJob by checkerSession.runJob
         // Do not cancel checker work or clear its progress merely because the user navigates.
         // Existing background activity is intentional; a rare cross-menu display issue should
         // not be addressed by interrupting an active run. Keep navigation non-destructive.
@@ -1394,8 +1391,8 @@ class MainActivity : ComponentActivity() {
         var pendingSmsRunRetryOnly by remember { mutableStateOf(false) }
         // One-off enquiries are deliberately separate from the persistent My Devices
         // working set. They can be checked immediately without joining the batch queue.
-        var oneOffRunRequested by remember { mutableStateOf(false) }
-        var oneOffCodes by remember { mutableStateOf<List<String>>(emptyList()) }
+        var oneOffRunRequested by checkerSession.oneOffRunRequested
+        var oneOffCodes by checkerSession.oneOffCodes
         var showRecoverySummary by remember { mutableStateOf(false) }
         var recoveryMessage by remember { mutableStateOf("") }
         var showAgents by remember { mutableStateOf(false) }
@@ -2331,9 +2328,9 @@ class MainActivity : ComponentActivity() {
                 pendingCooldownCodes = requestedCodes
                 pendingCooldownRetryOnly = retryOnly
                 pendingCooldownTab = selectedTab
-                store.setSetting("sms_checker_pending_codes", requestedCodes.joinToString("\n"))
-                store.setSetting("sms_checker_pending_retry", retryOnly.toString())
-                store.setSetting("sms_checker_pending_tab", selectedTab.toString())
+                checkerStore.setSetting("sms_checker_pending_codes", requestedCodes.joinToString("\n"))
+                checkerStore.setSetting("sms_checker_pending_retry", retryOnly.toString())
+                checkerStore.setSetting("sms_checker_pending_tab", selectedTab.toString())
                 message = "Cooldown active. Your SMS Checker request is queued and will start automatically when the four-minute wait expires."
                 return
             }
@@ -2607,7 +2604,7 @@ class MainActivity : ComponentActivity() {
                     // Keep the device currently being checked at the top; persist the
                     // last checked code so it remains easy to find after reopening SMS Checker.
                     lastCheckedSmsCode = code
-                    store.setSetting("sms_checker_last_checked_code", code)
+                    checkerStore.setSetting("sms_checker_last_checked_code", code)
 
                     val existing = records[code]
                     // A device may be checked repeatedly during the same day.
@@ -2980,7 +2977,7 @@ class MainActivity : ComponentActivity() {
                     currentLocalRecord.repetitionsSent > 0 &&
                     currentLocalRecord.status in setOf(AttemptStatus.WAITING, AttemptStatus.TIMEOUT, AttemptStatus.UNRECOGNIZED)
                 cooldownUntil = if (localSmsMayStillReply) cancelledAt + 4L * 60L * 1000L else 0L
-                store.setSetting("sms_checker_cooldown_until", cooldownUntil.toString())
+                checkerStore.setSetting("sms_checker_cooldown_until", cooldownUntil.toString())
                 // Only a submitted or unresolved local SMS starts the four-minute
                 // safety barrier. A cancellation before any send does not stall the next run.
                 pendingCooldownCodes = emptyList()
