@@ -2636,7 +2636,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 appVersion = BuildConfig.VERSION_NAME,
                                 selectedGatewayIds = null,
-                                remoteOnly = hybridFullHandover
+                                remoteOnly = runHybridFullHandover
                             )
                             localRequestedCodes = created.localDeviceIds
                             remoteBatch = created.remoteBatch
@@ -2654,8 +2654,8 @@ class MainActivity : ComponentActivity() {
                             }
                             if (hybridCancellation.first.get() && remoteBatch != null && hybridCancellation.second.compareAndSet(false, true)) {
                                 val batchId = remoteBatch!!.batchId
-                                val cancelled = remoteApi!!.cancelCheckBatch(batchId, hybridTenantId, "Operator cancelled during Hybrid batch creation")
-                                val snapshot = runCatching { remoteApi!!.getCheckBatch(batchId, hybridTenantId) }.getOrNull()
+                                val cancelled = remoteApi!!.cancelCheckBatch(batchId, runHybridTenantId, "Operator cancelled during Hybrid batch creation")
+                                val snapshot = runCatching { remoteApi!!.getCheckBatch(batchId, runHybridTenantId) }.getOrNull()
                                 val backendState = snapshot?.optString("status")?.takeIf(String::isNotBlank) ?: cancelled.optString("status")
                                 hybridRemoteSummary = "Gateway cancellation acknowledged • Backend $backendState • ${cancelled.optInt("in_flight_devices")} attempt(s) remain protected."
                             }
@@ -2681,7 +2681,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val hybridOperationId = remoteBatch?.batchId ?: UUID.randomUUID().toString()
-                val requestTimeoutMs = if (selectedTab == 6) PARTNER_TIMEOUT_MS else DEFAULT_TIMEOUT_MS
+                val requestTimeoutMs = if (runTab == 6) PARTNER_TIMEOUT_MS else DEFAULT_TIMEOUT_MS
                 val timeoutMinutes = requestTimeoutMs / 60_000L
                 val initialCodes = localRequestedCodes
                 var initialIndex = 0
@@ -2702,7 +2702,7 @@ class MainActivity : ComponentActivity() {
                             var gatewayAvailable = false
                             var waitingJobs = 0
                             try {
-                                val snapshot = api.getCheckBatch(batch.batchId, hybridTenantId, includeQueue = true)
+                                val snapshot = api.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
                                 val jobs = snapshot.optJSONArray("jobs")
                                     ?: throw IllegalStateException("Controller did not return batch jobs.")
                                 gatewayAvailable = snapshot.optBoolean("gateway_available", false)
@@ -2721,7 +2721,7 @@ class MainActivity : ComponentActivity() {
                                     val state = job.optString("state")
                                     when (state) {
                                         "COMPLETED" -> {
-                                            val cached = runCatching { api.latestDeviceResult(hybridTenantId, code) }.getOrNull()
+                                            val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
                                             val values = cached?.optJSONObject("values_json")
                                             val checkedAt = cached?.optString("checked_at").orEmpty()
                                             val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
