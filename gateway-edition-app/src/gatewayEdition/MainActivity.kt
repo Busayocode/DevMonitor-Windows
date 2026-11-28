@@ -2293,7 +2293,7 @@ class MainActivity : ComponentActivity() {
                         firstAttemptStatus = existing?.firstAttemptStatus,
                         completedAt = sms.receivedAt
                     ))
-                    if (selectedTab != 6) store.recordObservation(parsed)
+                    if (checkerSession === deviceCheckerSession) deviceCheckerStore.recordObservation(parsed)
                     recovered++
                 }
                 checkerStore.pruneSmsQueryAttempts()
