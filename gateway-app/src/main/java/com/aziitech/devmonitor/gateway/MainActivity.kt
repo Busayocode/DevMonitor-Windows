@@ -219,6 +219,7 @@ class MainActivity : ComponentActivity() {
                     onRefreshOperatorAdmin = { refreshOperatorAdmin() },
                     onClearOperatorQueue = { performOperatorAdminAction("queue") },
                     onPruneStaleGateways = { performOperatorAdminAction("gateways") },
+                    onFactoryReset = { performOperatorAdminAction("factory") },
 
                     onControllerUrlChange = {
                         controllerUrl = it
@@ -319,12 +320,16 @@ class MainActivity : ComponentActivity() {
                 val result = when (action) {
                     "queue" -> client.clearQueue()
                     "gateways" -> client.pruneStaleGateways()
+                    "factory" -> client.factoryReset()
                     else -> throw IllegalArgumentException("Unknown administrator action")
                 }
                 operatorAdminMessage = if (action == "queue") {
                     "Queue reset complete: ${result.optInt("cancelled_unsent")} unsent jobs cancelled; ${result.optInt("protected_inflight_or_uncertain")} submitted or uncertain jobs protected. Senders notified."
-                } else {
+                } else if (action == "gateways") {
                     "Stale gateway cleanup complete: ${result.optInt("removed")} gateway(s) removed."
+                } else {
+                    operatorAdminOverview = null
+                    "Factory reset complete. Operational data cleared; the active administrator account and role were preserved."
                 }
                 operatorAdminOverview = client.overview()
             } catch (error: Exception) {
