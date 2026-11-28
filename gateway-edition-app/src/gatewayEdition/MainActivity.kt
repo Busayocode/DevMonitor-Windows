@@ -340,7 +340,7 @@ class MainActivity : ComponentActivity() {
         val id = profileId?.takeIf(String::isNotBlank) ?: "default"
         val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
         val base = if (menu == "device") "sms_checker_devices_history" else "sms_checker_partners_history"
-        val databaseName = if (id == "default") "$base.db" else "$base_$safe.db"
+        val databaseName = if (id == "default") "$base.db" else "${base}_$safe.db"
         val key = "$menu:$id"
         return synchronized(checkerHistoryStoreCache) {
             checkerHistoryStoreCache.getOrPut(key) { SmsCheckerDailyHistoryStore(this, databaseName) }
