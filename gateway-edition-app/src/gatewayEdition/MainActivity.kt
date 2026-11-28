@@ -2832,9 +2832,9 @@ class MainActivity : ComponentActivity() {
                     // Clear the persisted queue before dispatch to prevent duplicate starts
                     // after recomposition or process recreation.
                     pendingCooldownCodes = emptyList()
-                    store.setSetting("sms_checker_pending_codes", "")
-                    store.setSetting("sms_checker_pending_retry", "false")
-                    store.setSetting("sms_checker_cooldown_until", "0")
+                    checkerStore.setSetting("sms_checker_pending_codes", "")
+                    checkerStore.setSetting("sms_checker_pending_retry", "false")
+                    checkerStore.setSetting("sms_checker_cooldown_until", "0")
                     cooldownUntil = 0L
                     if (selectedTab != queuedTab) selectedTab = queuedTab
                     delay(500L) // allow the selected checker's list/store to restore
@@ -2859,7 +2859,7 @@ class MainActivity : ComponentActivity() {
         }
 
         fun openGatewayCache(deviceCode: String) {
-            if (runHybridTenantId.isBlank() || runHybridControllerUrl.isBlank()) return
+            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
             hybridCacheDeviceCode = canonicalDeviceCode(deviceCode)
             hybridCacheLatest = null
             hybridCacheHistory = emptyList()
@@ -2868,7 +2868,7 @@ class MainActivity : ComponentActivity() {
             scope.launch {
                 hybridCacheLoading = true
                 try {
-                    val api = createGatewayHybridApiClient(runHybridControllerUrl.trim())
+                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                     val today = java.time.LocalDate.now()
                     val from = today.minusDays(60).toString()
                     val to = today.toString()
@@ -2895,11 +2895,11 @@ class MainActivity : ComponentActivity() {
 
         fun recoverHybridBatch() {
             val batchId = hybridActiveBatchId ?: return
-            if (runHybridTenantId.isBlank() || runHybridControllerUrl.isBlank()) return
+            if (hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
             scope.launch {
                 hybridWorkerActionBusy = true
                 try {
-                    val api = createGatewayHybridApiClient(runHybridControllerUrl.trim())
+                    val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                     val snapshot = api.getCheckBatch(batchId, hybridTenantId)
                     val jobs = snapshot.optJSONArray("jobs")
                         ?: throw IllegalStateException("The controller did not return the saved batch jobs.")
@@ -2938,7 +2938,7 @@ class MainActivity : ComponentActivity() {
                                             if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS,
                                             values.toString()
                                         )
-                                    if (runTab != 6 && result.status == AttemptStatus.SUCCESS) runProfileStore.recordObservation(result)
+                                    if (checkerSession === deviceCheckerSession && result.status == AttemptStatus.SUCCESS) deviceCheckerStore.recordObservation(result)
                                     updateRecord(code, QueryRecord(
                                         code, QueryType.from(code), job.optInt("attempt_count", 1).coerceAtLeast(1),
                                         1, 1, AttemptStatus.SUCCESS, result,
@@ -2946,7 +2946,7 @@ class MainActivity : ComponentActivity() {
                                     ))
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
-                                    runProfileStore.setSetting("gateway_hybrid_result_source:$code", source)
+                                    deviceCheckerStore.setSetting("gateway_hybrid_result_source:$code", source)
                                     completed++
                                 } else {
                                     freshnessMiss = true
@@ -2986,7 +2986,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (allTerminal && !ambiguous && !freshnessMiss) {
                         hybridActiveBatchId = null
-                        runProfileStore.setSetting("gateway_hybrid_active_batch_id", "")
+                        deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
                     }
                 } catch (failure: Exception) {
                     hybridRemoteSummary = "Saved Gateway batch could not be recovered: " + (failure.message ?: "controller unavailable")
@@ -3013,7 +3013,7 @@ class MainActivity : ComponentActivity() {
                         hybridRemoteSummary = "Gateway cancellation requested.$cooldownLabel Unstarted work was stopped; $inFlight attempt(s) remain in flight.$uncertainLabel"
                         if (inFlight == 0) {
                             hybridActiveBatchId = null
-                            store.setSetting("gateway_hybrid_active_batch_id", "")
+                            deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
                         }
                     } catch (failure: Exception) {
                         hybridRemoteSummary = "Gateway cancellation was not confirmed. The remote batch remains protected; reconnect to reconcile it."
@@ -3032,8 +3032,8 @@ class MainActivity : ComponentActivity() {
                 // Only a submitted or unresolved local SMS starts the four-minute
                 // safety barrier. A cancellation before any send does not stall the next run.
                 pendingCooldownCodes = emptyList()
-                store.setSetting("sms_checker_pending_codes", "")
-                store.setSetting("sms_checker_pending_retry", "false")
+                checkerStore.setSetting("sms_checker_pending_codes", "")
+                checkerStore.setSetting("sms_checker_pending_retry", "false")
             }
             OperationForegroundService.stop(this@MainActivity)
             pauseAfterCurrent = false
@@ -8946,7 +8946,7 @@ class MainActivity : ComponentActivity() {
                                         hybridRemoteSummary = "Batch cancellation requested.$cooldownLabel $inFlight attempt(s) remain in flight.$uncertainLabel"
                                         if (inFlight == 0) {
                                             hybridActiveBatchId = null
-                                            store.setSetting("gateway_hybrid_active_batch_id", "")
+                                            deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
                                         }
                                         showHybridWorkerManager = false
                                     } catch (failure: Exception) {
