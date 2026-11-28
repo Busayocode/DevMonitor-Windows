@@ -311,6 +311,13 @@ class MainActivity : ComponentActivity() {
     // A checker run owns a stable database handle for the profile/menu it started in.
     // These handles are cached until Activity teardown so profile switching cannot
     // redirect an in-flight write to the newly selected profile.
+    private val checkerSessionCache = mutableMapOf<String, CheckerSessionState>()
+    private fun checkerSessionForProfile(profileId: String?, menu: String, store: StateStore, readyMessage: String): CheckerSessionState {
+        val key = "$menu:${profileId?.takeIf(String::isNotBlank) ?: "default"}"
+        return synchronized(checkerSessionCache) {
+            checkerSessionCache.getOrPut(key) { CheckerSessionState.fromStore(store, readyMessage) }
+        }
+    }
     private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
     private fun checkerStoreForProfile(profileId: String?): StateStore {
         val id = profileId?.takeIf(String::isNotBlank)
@@ -513,6 +520,7 @@ class MainActivity : ComponentActivity() {
         scope.cancel()
         billingManager.close()
         runCatching { myDevicesDatabase.close() }
+        synchronized(checkerSessionCache) { checkerSessionCache.clear() }
         synchronized(checkerProfileStoreCache) { checkerProfileStoreCache.values.distinct().forEach { runCatching { it.close() } }; checkerProfileStoreCache.clear() }
         synchronized(checkerHistoryStoreCache) { checkerHistoryStoreCache.values.forEach { runCatching { it.close() } }; checkerHistoryStoreCache.clear() }
         runCatching { companyActivations.close() }
@@ -629,8 +637,8 @@ class MainActivity : ComponentActivity() {
         val partnerCheckerStore = remember(activeProfileId) { partnerCheckerStoreForProfile(activeProfileId) }
         val deviceSmsHistoryStore = remember(activeProfileId) { deviceSmsHistoryStoreForProfile(activeProfileId) }
         val partnerSmsHistoryStore = remember(activeProfileId) { partnerSmsHistoryStoreForProfile(activeProfileId) }
-        val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState.fromStore(deviceCheckerStore, "SMS Checker ready") }
-        val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState.fromStore(partnerCheckerStore, "Partner Menu ready") }
+        val deviceCheckerSession = remember(activeProfileId, deviceCheckerStore) { checkerSessionForProfile(activeProfileId, "device", deviceCheckerStore, "SMS Checker ready") }
+        val partnerCheckerSession = remember(activeProfileId, partnerCheckerStore) { checkerSessionForProfile(activeProfileId, "partner", partnerCheckerStore, "Partner Menu ready") }
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
         val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
