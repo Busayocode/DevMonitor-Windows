@@ -145,12 +145,18 @@ class GatewayForegroundService : Service() {
                     )
                     val readiness = GatewayPhoneReadiness.inspect(applicationContext)
                     val networkReady = hasValidatedNetwork()
+                    val dispatchPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
+                    val outboundSmsEnabled = dispatchPreferences.getBoolean(KEY_OUTBOUND_SMS_ENABLED, false)
+                    val selectedSimReady = readiness.selectedSubscriptionId != null
                     val heartbeat = client.heartbeat(
                         appVersion = BuildConfig.VERSION_NAME,
                         smsPermissionReady = readiness.smsPermissionReady,
                         telephonyReady = readiness.telephonyReady,
                         networkReady = networkReady,
-                        inboxReadReady = readiness.inboxReadReady
+                        inboxReadReady = readiness.inboxReadReady,
+                        workerServiceRunning = true,
+                        outboundSmsEnabled = outboundSmsEnabled,
+                        selectedSimReady = selectedSimReady
                     )
                     failingStage = "send-callback reconciliation"
                     val callbackNote = reconcileDurableSendCallback(client)
