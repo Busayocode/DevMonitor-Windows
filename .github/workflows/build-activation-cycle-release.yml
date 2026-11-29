@@ -1,0 +1,135 @@
+name: DevMonitor 26th-25th Release Build
+
+on:
+  push:
+    branches:
+      - activation-cycle-26th-to-25th
+    paths:
+      - '.github/workflows/build-activation-cycle-release.yml'
+      - 'app/**'
+      - 'gateway-edition-app/**'
+      - 'hybrid-core/**'
+      - 'pc/dmpc/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: activation-cycle-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Build signed Android apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: activation-cycle-26th-to-25th
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare release signing
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_PULSE_RELEASE_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > fieldpulse-release.jks
+          keytool -list -keystore fieldpulse-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          cp fieldpulse-release.jks app/fieldpulse-release.jks
+          cp fieldpulse-release.jks gateway-edition-app/fieldpulse-release.jks
+          {
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=fieldpulse-release.jks"
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_DRIVE_REPORT_API_KEY=$DRIVE_REPORT_API_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Run shared and app unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :hybrid-core:test :app:testDebugUnitTest :gateway-edition-app:testDebugUnitTest :gateway-edition-app:verifyGatewayEditionSmsBoundary
+      - name: Build Full DevMonitor
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - name: Verify and stage Full APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p release-apks
+          cp "$APK" release-apks/DevMonitor-Full-26th-25th.apk
+      - name: Build Gateway Edition
+        run: ./gradlew --no-daemon --stacktrace :gateway-edition-app:assembleRelease
+      - name: Verify and stage Gateway Edition APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="gateway-edition-app/build/outputs/apk/release/gateway-edition-app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.aziitech.devmonitor.gatewayedition"
+          mkdir -p release-apks
+          cp "$APK" release-apks/DevMonitor-Gateway-Edition-26th-25th.apk
+          sha256sum release-apks/*.apk > release-apks/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Android-26th-25th-APKs
+          path: release-apks/*
+          if-no-files-found: error
+          retention-days: 90
+
+  windows:
+    name: Build DevMonitor PC
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: activation-cycle-26th-to-25th
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore and publish
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore .\DevMonitor.Windows.csproj
+          if ($LASTEXITCODE -ne 0) { throw "Restore failed: $LASTEXITCODE" }
+          dotnet build .\DevMonitor.Windows.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Build failed: $LASTEXITCODE" }
+          dotnet publish .\DevMonitor.Windows.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o .\publish
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed: $LASTEXITCODE" }
+          if (-not (Test-Path .\publish\DevMonitor.exe)) { throw 'Portable executable missing.' }
+      - name: Build installer
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --no-progress -y
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '.\DevMonitor-Setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed: $LASTEXITCODE" }
+          $installer = Get-ChildItem .\installer\DevMonitor-Setup-*.exe -File | Select-Object -First 1
+          if (-not $installer) { throw 'Windows installer missing.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-PC-26th-25th
+          path: |
+            pc/dmpc/installer/DevMonitor-Setup-*.exe
+            pc/dmpc/publish/DevMonitor.exe
+          if-no-files-found: error
+          retention-days: 90
