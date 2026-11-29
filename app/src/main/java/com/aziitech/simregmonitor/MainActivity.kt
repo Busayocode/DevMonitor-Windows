@@ -738,6 +738,9 @@ class MainActivity : ComponentActivity() {
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+        var hybridGatewayStatusRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var hybridGatewayStatusUpdatedAt by remember { mutableStateOf<Long?>(null) }
+        var hybridGatewayStatusError by remember { mutableStateOf("") }
         val hybridSelectedGatewayIds = remember(activeProfileId) { mutableStateListOf<String>().apply { addAll(deviceCheckerStore.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by checkerSession.hybridActiveBatchId
         // Preserve cancellation intent while the backend is still creating a batch.
@@ -1021,6 +1024,27 @@ class MainActivity : ComponentActivity() {
         fun markNotificationRead(id: String) {
             NotificationStore.markRead(this@MainActivity, notificationProfileId, id)
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
+        }
+        suspend fun refreshHybridGatewayStatus() {
+            if (FirebaseAuth.getInstance().currentUser == null || hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
+            val response = createGatewayHybridApiClient(hybridControllerUrl.trim()).listTenantGateways(hybridTenantId)
+            val gateways = response.optJSONArray("gateways")
+            hybridGatewayStatusRows = buildList {
+                for (i in 0 until (gateways?.length() ?: 0)) {
+                    gateways?.optJSONObject(i)?.let(::add)
+                }
+            }
+            hybridGatewayStatusUpdatedAt = System.currentTimeMillis()
+            hybridGatewayStatusError = ""
+        }
+        LaunchedEffect(FirebaseAuth.getInstance().currentUser?.uid, hybridControllerUrl, hybridTenantId) {
+            if (FirebaseAuth.getInstance().currentUser != null && hybridTenantId.isNotBlank()) {
+                while (isActive) {
+                    runCatching { refreshHybridGatewayStatus() }
+                        .onFailure { hybridGatewayStatusError = it.message ?: "Gateway status is temporarily unavailable." }
+                    delay(60_000L)
+                }
+            }
         }
         fun refreshAdminOverview() {
             val signedIn = FirebaseAuth.getInstance().currentUser
@@ -7377,6 +7401,76 @@ class MainActivity : ComponentActivity() {
                                     }
                                     DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
                                         Text("Hybrid setup")
+                                    }
+                                }
+                                if (hybridMode) {
+                                    val onlineReady = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 }
+                                    val accepting = hybridGatewayStatusRows.count { it.optInt("can_accept_work") == 1 }
+                                    val busyWorkers = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 && it.optInt("active_jobs") > 0 }
+                                    val offlineWorkers = hybridGatewayStatusRows.count { it.optString("effective_health_state") == "OFFLINE" }
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        HorizontalDivider()
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("LIVE GATEWAY NETWORK", fontWeight = FontWeight.Bold)
+                                            TextButton(onClick = { scope.launch { runCatching { refreshHybridGatewayStatus() }.onFailure { hybridGatewayStatusError = it.message ?: "Refresh failed." } } }) {
+                                                Text("Refresh")
+                                            }
+                                        }
+                                        Text(
+                                            "$accepting ready to accept shared work • $onlineReady online and SMS-ready • $busyWorkers busy • $offlineWorkers offline",
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (accepting > 0) Color(0xFF16834A) else MaterialTheme.colorScheme.error
+                                        )
+                                        if (hybridGatewayStatusRows.isEmpty()) {
+                                            Text(
+                                                if (hybridGatewayStatusError.isNotBlank()) hybridGatewayStatusError else "No Gateway heartbeat has been received for this workspace yet.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else {
+                                            hybridGatewayStatusRows.forEach { gateway ->
+                                                val name = gateway.optString("display_name").ifBlank { "Gateway phone" }
+                                                val state = gateway.optString("effective_health_state", "UNKNOWN")
+                                                val ready = gateway.optInt("worker_ready") == 1
+                                                val accepts = gateway.optInt("can_accept_work") == 1
+                                                val active = gateway.optInt("active_jobs")
+                                                val completed = gateway.optInt("completed_24h")
+                                                val failed = gateway.optInt("failed_24h")
+                                                val avgReply = gateway.optDouble("average_reply_seconds", Double.NaN)
+                                                val status = when {
+                                                    accepts && active > 0 -> "BUSY • READY"
+                                                    accepts -> "READY FOR SHARED WORK"
+                                                    ready && gateway.optInt("accept_pool_jobs") != 1 -> "OWNER-ONLY READY"
+                                                    ready -> "ONLINE • NOT IN SHARED POOL"
+                                                    else -> state
+                                                }
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                                        Text(status, style = MaterialTheme.typography.labelSmall, color = if (accepts) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    Text(
+                                                        "SMS ${if (gateway.optInt("sms_permission_ready") == 1) "OK" else "NO"} • Inbox ${if (gateway.optInt("inbox_read_ready") == 1) "OK" else "NO"} • SIM ${if (gateway.optInt("selected_sim_ready") == 1) "READY" else "NOT READY"} • Network ${if (gateway.optInt("network_ready") == 1) "OK" else "NO"} • Service ${if (gateway.optInt("worker_service_running") == 1) "RUNNING" else "STOPPED"} • Dispatch ${if (gateway.optInt("outbound_sms_enabled") == 1) "ON" else "OFF"}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        "Active $active • Waiting ${gateway.optInt("waiting_jobs")} • Completed 24h $completed • Failed 24h $failed" +
+                                                            if (avgReply.isFinite()) " • Avg reply ${avgReply.toInt()}s" else "",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
+                                        }
+                                        if (hybridGatewayStatusUpdatedAt != null) {
+                                            Text("Last status sync: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(hybridGatewayStatusUpdatedAt!!)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (hybridGatewayStatusError.isNotBlank()) {
+                                            Text("Status refresh: $hybridGatewayStatusError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
                                 if (hybridMode && hybridRemoteSummary.isNotBlank()) {
