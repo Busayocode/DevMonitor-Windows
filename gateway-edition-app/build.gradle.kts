@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 val releaseStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
@@ -83,11 +85,6 @@ android {
         versionCode = 363
         versionName = "5.0.0-GATEWAY-EDITION-STARTUP-RECHECK-V363"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
-        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\"AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"fieldpulse-b3eb3\"")
-        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", "\"fieldpulse-b3eb3.firebasestorage.app\"")
         buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-4714577695045180~3822025586\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/7739370665\"")
