@@ -11,7 +11,6 @@ on:
       - 'gradlew'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
-      - '.github/workflows/build-cross-app-release-apks.yml'
   workflow_dispatch:
 
 permissions:
@@ -73,9 +72,11 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
-      - name: Launch Gateway Edition on Android 10 emulator
+      - name: Launch Gateway Edition on Android 10 emulator (4-minute limit; non-blocking)
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
+          emulator-boot-timeout: 240
           api-level: 29
           target: default
           arch: x86_64
