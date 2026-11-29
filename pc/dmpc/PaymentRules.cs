@@ -20,9 +20,9 @@ public static class PaymentRules
     public static (DateTime Start, DateTime End) PaymentCycleForDate(DateTime requested)
     {
         var date = CurrentAwareDate(requested);
-        return date.Day >= 21
-            ? (new DateTime(date.Year,date.Month,21), new DateTime(date.AddMonths(1).Year,date.AddMonths(1).Month,20))
-            : (new DateTime(date.AddMonths(-1).Year,date.AddMonths(-1).Month,21), new DateTime(date.Year,date.Month,20));
+        return date.Day >= 26
+            ? (new DateTime(date.Year,date.Month,26), new DateTime(date.AddMonths(1).Year,date.AddMonths(1).Month,25))
+            : (new DateTime(date.AddMonths(-1).Year,date.AddMonths(-1).Month,26), new DateTime(date.Year,date.Month,25));
     }
 
     public static string PaymentCycleLabel(DateTime requested) {
@@ -32,9 +32,9 @@ public static class PaymentRules
     public static (DateTime Start, DateTime End) MyDevicesWorkingWindow(DateTime requested)
     {
         var date=CurrentAwareDate(requested);
-        return date.Day >= 21
+        return date.Day >= 26
             ? (new DateTime(date.Year,date.Month,1), date)
-            : (new DateTime(date.AddMonths(-1).Year,date.AddMonths(-1).Month,21), date);
+            : (new DateTime(date.AddMonths(-1).Year,date.AddMonths(-1).Month,26), date);
     }
 
     public static IncentiveEstimate Estimate(int activations, int sundayActivations=0)
