@@ -1,0 +1,65 @@
+name: Gateway Edition Emulator Startup Diagnostic
+
+on:
+  push:
+    branches:
+      - activation-cycle-26th-to-25th
+    paths:
+      - '.github/workflows/gateway-edition-emulator-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-startup:
+    name: Boot emulator and launch Gateway Edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: activation-cycle-26th-to-25th
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile Gateway Edition and startup tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :hybrid-core:test \
+            :gateway-edition-app:testDebugUnitTest \
+            :gateway-edition-app:verifyGatewayEditionSmsBoundary \
+            :gateway-edition-app:assembleDebug \
+            :gateway-edition-app:assembleDebugAndroidTest
+      - name: Launch Gateway Edition on software-emulated Android 10
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set +e
+            ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedDebugAndroidTest
+            TEST_EXIT=$?
+            adb logcat -d -v threadtime > gateway-edition-startup-logcat.txt
+            adb shell dumpsys activity activities > gateway-edition-activity-state.txt
+            exit $TEST_EXIT
+      - name: Upload emulator startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gateway-Edition-Emulator-Diagnostics
+          path: |
+            gateway-edition-startup-logcat.txt
+            gateway-edition-activity-state.txt
+          if-no-files-found: ignore
+          retention-days: 14
