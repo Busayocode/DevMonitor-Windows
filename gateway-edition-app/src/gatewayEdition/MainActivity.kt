@@ -7201,7 +7201,7 @@ class MainActivity : ComponentActivity() {
                                                 val failed = gateway.optInt("failed_24h")
                                                 val avgReply = gateway.optDouble("average_reply_seconds", Double.NaN)
                                                 val status = when {
-                                                    accepts && active > 0 -> "BUSY • READY"
+                                                    ready && active > 0 -> "BUSY • ONLINE"
                                                     accepts -> "READY FOR SHARED WORK"
                                                     ready && gateway.optInt("accept_pool_jobs") != 1 -> "OWNER-ONLY READY"
                                                     ready -> "ONLINE • NOT IN SHARED POOL"
@@ -7217,6 +7217,7 @@ class MainActivity : ComponentActivity() {
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
+                                                    Text("Heartbeat: " + gateway.optString("heartbeat_at", "Not seen") + " • Last 3030 success: " + gateway.optString("last_successful_3030_at", "Not yet"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     Text(
                                                         "Active $active • Waiting ${gateway.optInt("waiting_jobs")} • Completed 24h $completed • Failed 24h $failed" +
                                                             if (avgReply.isFinite()) " • Avg reply ${avgReply.toInt()}s" else "",
