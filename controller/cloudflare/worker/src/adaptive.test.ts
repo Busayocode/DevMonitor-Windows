@@ -35,7 +35,10 @@ describe("adaptive Gateway policy", () => {
       sms_permission_ready: 1,
       inbox_read_ready: 1,
       telephony_ready: 1,
-      network_ready: 1
+      network_ready: 1,
+      worker_service_running: 1,
+      outbound_sms_enabled: 1,
+      selected_sim_ready: 1
     };
     const now = Date.parse("2026-11-22T12:01:00.000Z");
     expect(isPriorityGatewayAvailable(ready, "owner-a", now)).toBe(true);
@@ -46,6 +49,9 @@ describe("adaptive Gateway policy", () => {
     expect(isPriorityGatewayAvailable({ ...ready, inbox_read_ready: 0 }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable({ ...ready, telephony_ready: 0 }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable({ ...ready, network_ready: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, worker_service_running: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, outbound_sms_enabled: 0 }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...ready, selected_sim_ready: 0 }, "owner-a", now)).toBe(false);
     expect(isPriorityGatewayAvailable(ready, "owner-b", now)).toBe(false);
     expect(isPriorityGatewayAvailable(null, "owner-a", now)).toBe(false);
   });
