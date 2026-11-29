@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS dm_gateways (
   worker_service_running INTEGER NOT NULL DEFAULT 0,
   outbound_sms_enabled INTEGER NOT NULL DEFAULT 0,
   selected_sim_ready INTEGER NOT NULL DEFAULT 0,
+  dispatch_readiness_reported INTEGER NOT NULL DEFAULT 0,
   heartbeat_at TEXT,
   last_successful_3030_at TEXT,
   quarantined_reason TEXT,
