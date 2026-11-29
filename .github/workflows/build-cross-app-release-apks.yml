@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - devmonitor-menu-profile-isolation-admin-v369
+    paths:
+      - 'gateway-edition-app/**'
+      - 'hybrid-core/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/build-cross-app-release-apks.yml'
   workflow_dispatch:
 
 permissions:
