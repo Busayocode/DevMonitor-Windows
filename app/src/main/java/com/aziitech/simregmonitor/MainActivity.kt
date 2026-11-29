@@ -7434,11 +7434,13 @@ class MainActivity : ComponentActivity() {
                                                 val state = gateway.optString("effective_health_state", "UNKNOWN")
                                                 val ready = gateway.optInt("worker_ready") == 1
                                                 val accepts = gateway.optInt("can_accept_work") == 1
+                                                val readinessVerified = gateway.optInt("dispatch_readiness_reported") == 1
                                                 val active = gateway.optInt("active_jobs")
                                                 val completed = gateway.optInt("completed_24h")
                                                 val failed = gateway.optInt("failed_24h")
                                                 val avgReply = gateway.optDouble("average_reply_seconds", Double.NaN)
                                                 val status = when {
+                                                    !readinessVerified && ready -> "ONLINE • WORKER UPDATE NEEDED"
                                                     ready && active > 0 -> "BUSY • ONLINE"
                                                     accepts -> "READY FOR SHARED WORK"
                                                     ready && gateway.optInt("accept_pool_jobs") != 1 -> "OWNER-ONLY READY"
@@ -7450,6 +7452,7 @@ class MainActivity : ComponentActivity() {
                                                         Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                                         Text(status, style = MaterialTheme.typography.labelSmall, color = if (accepts) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
+                                                    if (!readinessVerified) Text("This Worker is using the older heartbeat format. It can continue its local guarded workflow, but live dispatch readiness is not verified until its Worker app is updated.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                                                     Text(
                                                         "SMS ${if (gateway.optInt("sms_permission_ready") == 1) "OK" else "NO"} • Inbox ${if (gateway.optInt("inbox_read_ready") == 1) "OK" else "NO"} • SIM ${if (gateway.optInt("selected_sim_ready") == 1) "READY" else "NOT READY"} • Network ${if (gateway.optInt("network_ready") == 1) "OK" else "NO"} • Service ${if (gateway.optInt("worker_service_running") == 1) "RUNNING" else "STOPPED"} • Dispatch ${if (gateway.optInt("outbound_sms_enabled") == 1) "ON" else "OFF"}",
                                                         style = MaterialTheme.typography.bodySmall,
