@@ -12,6 +12,9 @@ export interface PriorityGatewayStatus {
   inbox_read_ready: number | boolean;
   telephony_ready: number | boolean;
   network_ready: number | boolean;
+  worker_service_running: number | boolean;
+  outbound_sms_enabled: number | boolean;
+  selected_sim_ready: number | boolean;
 }
 
 /** An owner-priority reservation is valid only while its own Gateway can actually claim work. */
@@ -23,7 +26,7 @@ export function isPriorityGatewayAvailable(
   if (!gateway || gateway.owner_user_id !== ownerUserId || gateway.revoked_at !== null || gateway.health_state !== "READY") return false;
   const heartbeatMs = gateway.heartbeat_at ? Date.parse(gateway.heartbeat_at) : NaN;
   return Number.isFinite(heartbeatMs) && nowMs - heartbeatMs <= 90_000 &&
-    Boolean(gateway.sms_permission_ready) && Boolean(gateway.inbox_read_ready) && Boolean(gateway.telephony_ready) && Boolean(gateway.network_ready);
+    Boolean(gateway.sms_permission_ready) && Boolean(gateway.inbox_read_ready) && Boolean(gateway.telephony_ready) && Boolean(gateway.network_ready) && Boolean(gateway.worker_service_running) && Boolean(gateway.outbound_sms_enabled) && Boolean(gateway.selected_sim_ready);
 }
 
 /** Keep the longer already-active global cooldown when a requester turn ends. */
