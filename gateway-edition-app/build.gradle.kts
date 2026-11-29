@@ -97,7 +97,7 @@ android {
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
         buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI\"")
-        buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"\"")
+        buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"${project.findProperty("DRIVE_REPORT_API_KEY") ?: ""}\"")
         manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-4714577695045180~3822025586"
     }
     buildTypes {
