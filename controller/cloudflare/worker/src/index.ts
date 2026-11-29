@@ -45,7 +45,7 @@ async function advanceRequesterTurn(db:D1Database){
  let state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
  const n=now();
  if(state?.priority_user_id){
-  const priorityGateway=state.priority_gateway_id?await first(db,"SELECT owner_user_id,revoked_at,health_state,heartbeat_at,sms_permission_ready,inbox_read_ready,telephony_ready,network_ready FROM dm_gateways WHERE id=?",state.priority_gateway_id):null;
+  const priorityGateway=state.priority_gateway_id?await first(db,"SELECT owner_user_id,revoked_at,health_state,heartbeat_at,sms_permission_ready,inbox_read_ready,telephony_ready,network_ready,worker_service_running,outbound_sms_enabled,selected_sim_ready FROM dm_gateways WHERE id=?",state.priority_gateway_id):null;
   if(!isPriorityGatewayAvailable(priorityGateway as PriorityGatewayStatus | null,state.priority_user_id)){
    await run(db,"UPDATE dm_gateway_dispatch_state SET priority_user_id=NULL,priority_gateway_id=NULL,updated_at=? WHERE singleton_id=1 AND priority_user_id=? AND COALESCE(priority_gateway_id,'')=COALESCE(?,'')",n,state.priority_user_id,state.priority_gateway_id||null);
    state=await first(db,"SELECT active_user_id,last_user_id,quiet_until,priority_user_id,priority_gateway_id FROM dm_gateway_dispatch_state WHERE singleton_id=1");
@@ -156,7 +156,7 @@ async function claim(db:D1Database,gid:string,onStage:(stage:string)=>void=()=>{
  await resolveExpiredReplyWindows(db);
  onStage("gateway_readiness");
  const g=await first(db,"SELECT * FROM dm_gateways WHERE id=? AND revoked_at IS NULL",gid);
- if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.inbox_read_ready||!g.telephony_ready||!g.network_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
+ if(!g||g.health_state!=="READY"||!g.sms_permission_ready||!g.inbox_read_ready||!g.telephony_ready||!g.network_ready||!g.worker_service_running||!g.outbound_sms_enabled||!g.selected_sim_ready||!g.heartbeat_at||Date.now()-Date.parse(g.heartbeat_at)>90000)return null;
  onStage("quality_readiness");
  if(!await gatewayQualityReady(db,gid))return null;
  onStage("dispatch_state_initialize");
@@ -454,7 +454,21 @@ async function handle(req:Request,env:Env):Promise<Response>{
    const me=await authUser(req,env),tenantId=tenantGateways[1];
    if(!validId(tenantId))throw new ApiError(400,"Invalid tenant ID");
    await membership(db,tenantId,me.id);
-   const gateways=await all(db,"SELECT g.id,g.display_name,g.health_state,g.accept_pool_jobs,g.app_version,g.sms_permission_ready,g.inbox_read_ready,g.telephony_ready,g.network_ready,g.heartbeat_at,g.last_successful_3030_at,(g.owner_user_id=?) is_owner,(SELECT avg((julianday(a.reply_received_at)-julianday(a.sms_sent_at))*86400.0) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.sms_sent_at IS NOT NULL AND a.reply_received_at IS NOT NULL AND a.reply_received_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')) average_reply_seconds,COALESCE(q.quality_state,'HEALTHY') quality_state,COALESCE(q.consecutive_valid,0) consecutive_valid,q.suspended_until FROM dm_gateways g LEFT JOIN dm_gateway_quality_state q ON q.gateway_id=g.id WHERE g.revoked_at IS NULL AND g.health_state='READY' AND g.inbox_read_ready=1 AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') ORDER BY is_owner DESC,g.created_at",me.id);
+   const gateways=await all(db,"SELECT g.id,g.display_name,g.health_state,
+CASE WHEN g.heartbeat_at IS NULL OR g.heartbeat_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') THEN 'OFFLINE' ELSE g.health_state END effective_health_state,
+g.accept_pool_jobs,g.app_version,g.sms_permission_ready,g.inbox_read_ready,g.telephony_ready,g.network_ready,
+g.worker_service_running,g.outbound_sms_enabled,g.selected_sim_ready,g.heartbeat_at,g.last_successful_3030_at,
+(g.owner_user_id=?) is_owner,
+CASE WHEN g.health_state='READY' AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND g.sms_permission_ready=1 AND g.inbox_read_ready=1 AND g.telephony_ready=1 AND g.network_ready=1 AND g.worker_service_running=1 AND g.outbound_sms_enabled=1 AND g.selected_sim_ready=1 THEN 1 ELSE 0 END worker_ready,
+CASE WHEN g.health_state='READY' AND g.heartbeat_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') AND g.sms_permission_ready=1 AND g.inbox_read_ready=1 AND g.telephony_ready=1 AND g.network_ready=1 AND g.worker_service_running=1 AND g.outbound_sms_enabled=1 AND g.selected_sim_ready=1 AND g.accept_pool_jobs=1 AND COALESCE(q.quality_state,'HEALTHY')<>'SUSPENDED' AND (q.suspended_until IS NULL OR q.suspended_until<=strftime('%Y-%m-%dT%H:%M:%fZ','now')) THEN 1 ELSE 0 END can_accept_work,
+(SELECT count(*) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.state IN ('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS')) active_jobs,
+(SELECT count(*) FROM dm_check_jobs j WHERE j.state IN ('QUEUED','RETRY_PENDING') AND j.preferred_gateway_id=g.id) waiting_jobs,
+(SELECT count(*) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.state='COMPLETED' AND a.updated_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')) completed_24h,
+(SELECT count(*) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.state IN ('FAILED','AMBIGUOUS') AND a.updated_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')) failed_24h,
+(SELECT avg((julianday(a.reply_received_at)-julianday(a.sms_sent_at))*86400.0) FROM dm_job_attempts a WHERE a.gateway_id=g.id AND a.sms_sent_at IS NOT NULL AND a.reply_received_at IS NOT NULL AND a.reply_received_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')) average_reply_seconds,
+COALESCE(q.quality_state,'HEALTHY') quality_state,COALESCE(q.consecutive_valid,0) consecutive_valid,q.suspended_until
+FROM dm_gateways g LEFT JOIN dm_gateway_quality_state q ON q.gateway_id=g.id
+WHERE g.revoked_at IS NULL ORDER BY worker_ready DESC,is_owner DESC,g.created_at",me.id);
    return response({tenant_id:tenantId,gateways},200,origin);
   }
   if(m==="POST"&&p==="/v1/community/gateways"){
@@ -511,7 +525,23 @@ async function handle(req:Request,env:Env):Promise<Response>{
   if(m==="POST"&&p==="/v1/client/gateways"){const me=await authUser(req,env),b=await readBody(req);if(!onlyKeys(b,["display_name"])||!validText(b.display_name,80))throw new ApiError(400,"display_name required");const gid=uid(),secret=token(),n=now();await run(db,"INSERT INTO dm_gateways(id,owner_user_id,display_name,credential_hash,accept_pool_jobs,created_at,updated_at) VALUES(?,?,?,?,1,?,?)",gid,me.id,b.display_name.trim(),await digest(secret),n,n);await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,created_at) VALUES(?,?,?,?)",me.id,gid,"PERSONAL_GATEWAY_REGISTERED",n);return response({gateway_id:gid,gateway_token:secret},201,origin)}
   const pr=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)\/pool-participation$/i);if(pr&&m==="PATCH"){const me=await authUser(req,env),b=await readBody(req);if(!onlyKeys(b,["accept_pool_jobs"])||typeof b.accept_pool_jobs!=="boolean")throw new ApiError(400,"accept_pool_jobs must be boolean");const x=await run(db,"UPDATE dm_gateways SET accept_pool_jobs=?,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",+b.accept_pool_jobs,now(),pr[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,details,created_at) VALUES(?,?,?,?,?)",me.id,pr[1],b.accept_pool_jobs?"POOL_OPT_IN":"POOL_OPT_OUT",JSON.stringify({accept_pool_jobs:b.accept_pool_jobs}),now());await rebalance(db);return response({gateway_id:pr[1],accept_pool_jobs:b.accept_pool_jobs},200,origin)}
   const gd=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)$/i);if(gd&&m==="DELETE"){const me=await authUser(req,env),x=await run(db,"UPDATE dm_gateways SET revoked_at=?,health_state='OFFLINE',accept_pool_jobs=0,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",now(),now(),gd[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,created_at) VALUES(?,?,?,?)",me.id,gd[1],"PERSONAL_GATEWAY_REVOKED",now());await rebalance(db);return response({gateway_id:gd[1],revoked:true},200,origin)}
-  if(m==="POST"&&p==="/v1/gateway/heartbeat"){const g=await authGateway(req,env),b=await readBody(req);if(!onlyKeys(b,["app_version","sms_permission_ready","inbox_read_ready","telephony_ready","network_ready","last_successful_3030_at"])||!validText(b.app_version,40,0)||![b.sms_permission_ready,b.telephony_ready,b.network_ready].every(x=>typeof x==="boolean")||(b.inbox_read_ready!=null&&typeof b.inbox_read_ready!=="boolean")||(b.last_successful_3030_at!=null&&isNaN(new Date(b.last_successful_3030_at).getTime())))throw new ApiError(400,"Invalid heartbeat");const inboxReadReady=b.inbox_read_ready===true;const state=g.health_state==="QUARANTINED"?"QUARANTINED":(b.sms_permission_ready&&b.inbox_read_ready===true&&b.telephony_ready&&b.network_ready?"READY":"NOT_READY"),n=now();await run(db,"UPDATE dm_gateways SET app_version=?,sms_permission_ready=?,inbox_read_ready=?,telephony_ready=?,network_ready=?,heartbeat_at=?,last_successful_3030_at=COALESCE(?,last_successful_3030_at),health_state=?,ready_since=CASE WHEN ?='READY' AND health_state<>'READY' THEN ? ELSE ready_since END,updated_at=? WHERE id=?",b.app_version,+b.sms_permission_ready,+inboxReadReady,+b.telephony_ready,+b.network_ready,n,b.last_successful_3030_at||null,state,state,n,n,g.id);if(state!==g.health_state)await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at,app_version) VALUES(?,?,?,?,?)",g.id,g.health_state,state,n,b.app_version);await rebalance(db);return response({gateway_id:g.id,health_state:state,inbox_read_ready:inboxReadReady},200,origin)}
+  if(m==="POST"&&p==="/v1/gateway/heartbeat"){
+   const g=await authGateway(req,env),b=await readBody(req);
+   if(!onlyKeys(b,["app_version","sms_permission_ready","inbox_read_ready","telephony_ready","network_ready","worker_service_running","outbound_sms_enabled","selected_sim_ready","last_successful_3030_at"])||
+      !validText(b.app_version,40,0)||
+      ![b.sms_permission_ready,b.telephony_ready,b.network_ready,b.worker_service_running,b.outbound_sms_enabled,b.selected_sim_ready].every(x=>typeof x==="boolean")||
+      (b.inbox_read_ready!=null&&typeof b.inbox_read_ready!=="boolean")||
+      (b.last_successful_3030_at!=null&&isNaN(new Date(b.last_successful_3030_at).getTime()))) throw new ApiError(400,"Invalid heartbeat");
+   const inboxReadReady=b.inbox_read_ready===true;
+   const state=g.health_state==="QUARANTINED"?"QUARANTINED":
+      (b.sms_permission_ready&&inboxReadReady&&b.telephony_ready&&b.network_ready&&b.worker_service_running&&b.outbound_sms_enabled&&b.selected_sim_ready?"READY":"NOT_READY");
+   const n=now();
+   await run(db,"UPDATE dm_gateways SET app_version=?,sms_permission_ready=?,inbox_read_ready=?,telephony_ready=?,network_ready=?,worker_service_running=?,outbound_sms_enabled=?,selected_sim_ready=?,heartbeat_at=?,last_successful_3030_at=COALESCE(?,last_successful_3030_at),health_state=?,ready_since=CASE WHEN ?='READY' AND health_state<>'READY' THEN ? ELSE ready_since END,updated_at=? WHERE id=?",
+      b.app_version,+b.sms_permission_ready,+inboxReadReady,+b.telephony_ready,+b.network_ready,+b.worker_service_running,+b.outbound_sms_enabled,+b.selected_sim_ready,n,b.last_successful_3030_at||null,state,state,n,n,g.id);
+   if(state!==g.health_state) await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at,app_version) VALUES(?,?,?,?,?)",g.id,g.health_state,state,n,b.app_version);
+   await rebalance(db);
+   return response({gateway_id:g.id,health_state:state,inbox_read_ready:inboxReadReady,worker_service_running:b.worker_service_running,outbound_sms_enabled:b.outbound_sms_enabled,selected_sim_ready:b.selected_sim_ready},200,origin);
+  }
   if(m==="GET"&&p==="/v1/gateway/active-attempt"){const g=await authGateway(req,env),a=await first(db,"SELECT a.job_id,a.id attempt_id,a.state,a.lease_expires_at,j.canonical_device_id,j.query_profile,(b.cancellation_requested_at IS NOT NULL) batch_cancellation_requested,c.outcome cancellation_outcome,c.cooldown_until cancellation_cooldown_until FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_check_batches b ON b.id=j.batch_id LEFT JOIN dm_gateway_attempt_cancellations c ON c.attempt_id=a.id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",g.id);return response({active_attempt:a||null,note:"Lease tokens are never recoverable from the server; retain them securely on the Gateway."},200,origin)}
   if(m==="GET"&&p==="/v1/gateway/queue"){
    const g=await authGateway(req,env);
