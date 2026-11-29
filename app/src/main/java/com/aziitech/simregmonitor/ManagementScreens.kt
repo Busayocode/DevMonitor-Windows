@@ -611,7 +611,7 @@ fun DevicePaymentCardScreen(
                     item {
                         EstimateBlock(
                             title = "LOADED REPORT PAYMENT ESTIMATE",
-                            source = "Normalized Loaded Reports — current 21st–20th payment cycle",
+                            source = "Normalized Loaded Reports — current 26th–25th payment cycle",
                             estimate = loadedReportEstimate!!,
                             showSunday = true,
                             monitorSource = false
@@ -700,7 +700,7 @@ fun DevicePaymentCardScreen(
                             Text("⚠ PAYMENT ESTIMATION NOT READY", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error)
                             Text(
                                 resolvedCycle?.warning
-                                    ?: "There is not enough historical data yet to calculate this Device Monitor payment-cycle progression. Continue Device Monitor queries and/or load a report covering the 20th."
+                                    ?: "There is not enough historical data yet to calculate this Device Monitor payment-cycle progression. Continue Device Monitor queries and/or load a report covering the 25th."
                             )
                         }
                     }
