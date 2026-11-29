@@ -1,0 +1,113 @@
+name: DevMonitor Gateway Worker v382 (APK only)
+
+on:
+  push:
+    branches:
+      - devmonitor-menu-profile-isolation-admin-v369
+    paths:
+      - 'gateway-app/**'
+      - 'gateway-worker-core/**'
+      - 'gateway-auth-android/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/build-gateway-worker-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-worker-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-gateway-worker:
+    name: Test, build and verify Gateway Worker APK only
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected isolated branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare existing release signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_PULSE_RELEASE_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::Release keystore secret is missing."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::RELEASE_STORE_PASSWORD is missing."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "::error::RELEASE_KEY_ALIAS is missing."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "::error::RELEASE_KEY_PASSWORD is missing."; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > fieldpulse-release.jks
+          test -s fieldpulse-release.jks
+          keytool -list -keystore fieldpulse-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          {
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=fieldpulse-release.jks"
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Existing release signing key validated."
+
+      - name: Run Gateway Worker regression tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :gateway-worker-core:test \
+            :gateway-app:testDebugUnitTest
+
+      - name: Build Gateway Worker signed release APK only
+        run: ./gradlew --no-daemon --stacktrace :gateway-app:assembleRelease
+
+      - name: Verify package, version and release signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="gateway-app/build/outputs/apk/release/gateway-app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.aziitech.devmonitor.gateway"
+          VERSION_CODE="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$APK")"
+          [ "$VERSION_CODE" = "382" ] || { echo "::error::Expected Worker version 382, found $VERSION_CODE"; exit 1; }
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
+          ACTUAL="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED="$(printf '%s' '8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Gateway Worker signing certificate mismatch"; printf '%s\n' "$OUTPUT"; exit 1; }
+          mkdir -p release-apks
+          cp "$APK" release-apks/DevMonitor-Gateway-Worker-v382.apk
+          sha256sum release-apks/DevMonitor-Gateway-Worker-v382.apk | tee release-apks/SHA256SUMS.txt
+          ls -lh release-apks/
+
+      - name: Upload Gateway Worker APK only
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Worker-Signed-Release-v382
+          path: release-apks/DevMonitor-Gateway-Worker-v382.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Gateway Worker checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Worker-SHA256-v382
+          path: release-apks/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
