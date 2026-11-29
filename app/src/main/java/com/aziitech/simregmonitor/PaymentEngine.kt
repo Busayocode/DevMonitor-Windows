@@ -10,7 +10,7 @@ import java.time.YearMonth
  * Loaded Reports databases (current and previous calendar month). Device Monitor progression is calculated from SMS
  * Active data and may consult Loaded Reports only to reconstruct the historical
  * calendar-month baseline needed to turn a cumulative Active counter into a
- * 21st-to-20th payment-cycle value.
+ * 26th-to-25th payment-cycle value.
  */
 object PaymentEngine {
     data class Progression(
@@ -90,21 +90,21 @@ object PaymentEngine {
                 .filter { it.active != null }
                 .sortedBy { it.date }
             val latestSms = allSms.lastOrNull()
-            val boundarySms = if (asOf.dayOfMonth >= 21) {
+            val boundarySms = if (asOf.dayOfMonth >= 26) {
                 allSms.filter { LocalDate.parse(it.date) <= boundary }.lastOrNull()
             } else null
             val reportImportedAt = companyStore?.latestReportImportedAtCovering(asOf)
 
-            if (asOf.dayOfMonth >= 21) {
-                // The payment cycle begins on the 21st, but SMS Active is cumulative
+            if (asOf.dayOfMonth >= 26) {
+                // The payment cycle begins on the 26th, but SMS Active is cumulative
                 // from the 1st of the calendar month. Therefore the only correct
                 // current-cycle calculation is:
                 //
-                //     latest Active after the 20th - Active at the 20th
+                //     latest Active after the 25th - Active at the 25th
                 //
                 // The baseline may come from the latest Device Monitor Active known
-                // by the 20th, or from a Loaded Report that covers the calendar month
-                // through the 20th. Never substitute MTD or zero.
+                // by the 25th, or from a Loaded Report that covers the calendar month
+                // through the 25th. Never substitute MTD or zero.
                 val baselineFromReports = if (boundarySms == null && companyStore != null) {
                     companyStore.paymentBaselineActiveFromLoadedReport(code, monthStart, boundary)
                 } else null
@@ -119,7 +119,7 @@ object PaymentEngine {
                         if (baseline == null) {
                             "Insufficient historical data: establish the activation value through $boundary from Device Monitor or a Loaded Report, then refresh Device Monitor."
                         } else {
-                            "No current Device Monitor Active observation is available after the 20th."
+                            "No current Device Monitor Active observation is available after the 25th."
                         }
                     )
                 }
@@ -138,7 +138,7 @@ object PaymentEngine {
                 )
 
                 // A current-month cumulative Active value is not a valid payment-cycle
-                // progression unless the historical baseline through the 20th exists.
+                // progression unless the historical baseline through the 25th exists.
                 // Do not silently substitute zero: keep the estimate unavailable until
                 // Device Monitor or a qualifying Loaded Report establishes that baseline.
                 if (baseline == null) {
@@ -146,7 +146,7 @@ object PaymentEngine {
                         cycleStart, cycleEnd, asOf, null, LocalDate.parse(latestSms.date), false,
                         sources.distinct().joinToString(" + ").ifBlank { "Device Monitor Active" },
                         null, null,
-                        "Payment progression is unavailable: historical Active through $boundary is missing. Record the 20th (or load a report covering it), then refresh."
+                        "Payment progression is unavailable: historical Active through $boundary is missing. Record the 25th (or load a report covering it), then refresh."
                     )
                 }
 
@@ -194,11 +194,11 @@ object PaymentEngine {
                     cycleStart, cycleEnd, asOf, null, availableThrough, false,
                     "Device Monitor Active",
                     baselineDate ?: boundary, baseline,
-                    "A current payment-cycle value is not available yet. Keep monitoring or load a report covering the 21st onward."
+                    "A current payment-cycle value is not available yet. Keep monitoring or load a report covering the 26th onward."
                 )
             }
 
-            // Before the 21st, the payment cycle's current-month contribution is the
+            // Before the 26th, the payment cycle's current-month contribution is the
             // calendar-month cumulative Active value. This is still Device Monitor's
             // calculator; Loaded Reports are only a fallback when no SMS Active exists.
             if (latestSms != null) {
