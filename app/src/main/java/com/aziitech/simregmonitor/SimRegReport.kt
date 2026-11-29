@@ -354,10 +354,10 @@ private fun sumRange(report: SimRegReport, fromDay: Int, toDay: Int): Int {
 private fun sumDeviceRange(report: SimRegReport, deviceId: String, fromDay: Int, toDay: Int): Int =
     report.rows.filter { it.deviceId.equals(deviceId, true) }.sumOf { row -> (fromDay..toDay).sumOf { row.valueOnDay(it) } }
 
-private fun cycleFor(date: LocalDate): Pair<LocalDate, LocalDate> = if (date.dayOfMonth >= 21) {
-    date.withDayOfMonth(21) to date.plusMonths(1).withDayOfMonth(20)
+private fun cycleFor(date: LocalDate): Pair<LocalDate, LocalDate> = if (date.dayOfMonth >= 26) {
+    date.withDayOfMonth(26) to date.plusMonths(1).withDayOfMonth(25)
 } else {
-    date.minusMonths(1).withDayOfMonth(21) to date.withDayOfMonth(20)
+    date.minusMonths(1).withDayOfMonth(26) to date.withDayOfMonth(25)
 }
 
 private fun cycleActivationTotal(reports: List<SimRegReport>, asAt: LocalDate): Int? {
