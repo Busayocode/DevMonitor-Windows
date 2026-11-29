@@ -12,7 +12,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <application
-        android:name=".GatewayEditionApplication"
         android:theme="@style/Theme.SimRegMonitor"
         android:label="DevMonitor Gateway Edition"
         android:description="@string/app_description"
@@ -21,7 +20,7 @@
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true">
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="\${ADMOB_APP_ID}" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${ADMOB_APP_ID}" />
         <service android:name=".OperationForegroundService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
@@ -47,7 +46,7 @@
             </intent-filter>
         </receiver>
         <provider android:name="androidx.core.content.FileProvider"
-            android:authorities="\${applicationId}.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
