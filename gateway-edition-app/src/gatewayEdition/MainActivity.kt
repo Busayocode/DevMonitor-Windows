@@ -1042,7 +1042,7 @@ class MainActivity : ComponentActivity() {
             paymentGateScope.launch {
                 val liveDate = PaymentRules.currentAwareDate()
                 val gateResult = withContext(Dispatchers.IO) {
-                    // The payment calculator can legitimately return a pre-21st estimate
+                    // The payment calculator can legitimately return a pre-26th estimate
                     // from current-month Active alone. Card visibility has a stricter
                     // evidence rule: real device-specific prior-month history AND current
                     // month evidence. The Company Directory skeleton is never queried here.
@@ -1068,7 +1068,7 @@ class MainActivity : ComponentActivity() {
                     val currentReportEvidence = companyActivations
                         .dailyCoverageForDevice(canonical, currentStart, liveDate).isNotEmpty()
                     val hasCurrentMonthEvidence = currentSmsEvidence || currentReportEvidence
-                    val baselineRequired = liveDate.dayOfMonth >= 21
+                    val baselineRequired = liveDate.dayOfMonth >= 26
                     val hasRequiredBaseline = !baselineRequired ||
                         (progression.baselineDate != null && progression.baselineActive != null)
                     val allowed = progression.activations != null && hasPriorMonthHistory &&
@@ -1077,7 +1077,7 @@ class MainActivity : ComponentActivity() {
                         progression.activations == null -> progression.warning
                         !hasPriorMonthHistory -> "Payment progression is unavailable: no genuine device-specific Active history was found for ${previousMonth}. Company Directory entries do not count as activation history. Record a valid Device Monitor Active observation or load a qualifying company report, then refresh."
                         !hasCurrentMonthEvidence -> "Payment progression is unavailable: no current-month Active evidence was found for this device. Record a Device Monitor Active observation or load a qualifying company report, then refresh."
-                        !hasRequiredBaseline -> "Payment progression is unavailable: a valid cumulative Active baseline through the 20th is required. Record that history or load a qualifying company report, then refresh."
+                        !hasRequiredBaseline -> "Payment progression is unavailable: a valid cumulative Active baseline through the 25th is required. Record that history or load a qualifying company report, then refresh."
                         else -> null
                     }
                     Triple(progression, allowed, reason)
@@ -5557,12 +5557,12 @@ class MainActivity : ComponentActivity() {
         }
         val liveDashboard = rawDashboard.copy(flags = visibleFlags)
         val dashboardAsOfDate = PaymentRules.currentAwareDate()
-        val monthEndReminderVisible = dashboardAsOfDate.dayOfMonth in 18..20
+        val monthEndReminderVisible = dashboardAsOfDate.dayOfMonth in 23..25
         LaunchedEffect(activeProfileId, dashboardAsOfDate) {
             if (monthEndReminderVisible) {
                 val reminderKey = "month_end_reminder_${dashboardAsOfDate}"
                 if (store.getSetting(reminderKey) != "true") {
-                    addNotification("Payment cycle reminder", "The current payment cycle closes on the 20th. Refresh the dashboard or open Payments when you are ready to review it.", "reminder")
+                    addNotification("Payment cycle reminder", "The current payment cycle closes on the 25th. Refresh the dashboard or open Payments when you are ready to review it.", "reminder")
                     store.setSetting(reminderKey, "true")
                 }
             }
@@ -6462,7 +6462,7 @@ class MainActivity : ComponentActivity() {
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            "This payment cycle closes on the 20th. When you are ready, refresh the dashboard and payment progression to review the latest figures. DevMonitor will not run these operations automatically.",
+                                            "This payment cycle closes on the 25th. When you are ready, refresh the dashboard and payment progression to review the latest figures. DevMonitor will not run these operations automatically.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
