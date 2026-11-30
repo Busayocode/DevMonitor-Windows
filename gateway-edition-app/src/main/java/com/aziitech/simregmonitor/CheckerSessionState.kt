@@ -9,6 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Job
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Returns a dedicated database filename for a Partner Menu profile. */
+internal fun partnerCheckerDatabaseName(profileId: String?): String {
+    val id = profileId?.takeIf(String::isNotBlank) ?: "default"
+    val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
+    return "sms_checker_partners_$safe.db"
+}
+
 /** Independent state for one SMS checker menu; runs retain this object across navigation. */
 class CheckerSessionState(
     initialCodes: List<String> = emptyList(),
