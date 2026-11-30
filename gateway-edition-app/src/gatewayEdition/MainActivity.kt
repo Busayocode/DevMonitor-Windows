@@ -7431,7 +7431,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                             if (flag != null) AssistChip(onClick = { showFlags = true }, label = { Text(flag.severity) })
                                         }
-                                        Text("${record?.status ?: AttemptStatus.QUEUED} • Sent ${record?.repetitionsSent ?: 0}×")
+                                        Text("${record?.status?.name ?: "NOT CHECKED"} • Sent ${record?.repetitionsSent ?: 0}×")
                                         record?.result?.let { result -> Text("Today ${result.today ?: "-"}  •  MTD ${result.mtd ?: "-"}  •  B48 ${result.bar48 ?: "-"}  •  B96 ${result.bar96 ?: "-"}") }
                                         record?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                                         if (!running && record?.result != null) {
@@ -7519,7 +7519,7 @@ class MainActivity : ComponentActivity() {
                             val flag = liveDashboard.flags.firstOrNull { it.code == code }
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
-                            val statusLabel = record?.status?.name ?: AttemptStatus.QUEUED.name
+                            val statusLabel = record?.status?.name ?: "NOT CHECKED"
                             val cardAccent = if (flag != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
