@@ -2758,52 +2758,59 @@ class MainActivity : ComponentActivity() {
                                     val code = canonicalDeviceCode(job.optString("canonical_device_id"))
                                     if (code !in remoteCodes || code in merged) continue
                                     val state = job.optString("state")
-                                    when (state) {
-                                        "COMPLETED" -> {
-                                            val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
-                                            val values = cached?.optJSONObject("values_json")
-                                            val checkedAt = cached?.optString("checked_at").orEmpty()
-                                            val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
-                                            val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
-                                            val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                            val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
-                                            if (values == null || batchStart == null || resultTime == null ||
-                                                resultTime < batchStart || !cacheBelongsToThisJob
-                                            ) continue
-                                             val resultStatus = if (values.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
-                                            val result = SimRegResult(
+                                    // A Gateway can persist a valid, job-linked SMS result just
+                                    // before its queue state flips to COMPLETED. Consume that fresh
+                                    // result immediately instead of leaving this menu Awaiting result.
+                                    val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
+                                    val values = cached?.optJSONObject("values_json")
+                                    val checkedAt = cached?.optString("checked_at").orEmpty()
+                                    val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
+                                    val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
+                                    val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
+                                    val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
+                                    val freshResultAvailable = values != null && batchStart != null &&
+                                        resultTime != null && resultTime >= batchStart && cacheBelongsToThisJob
+                                    if (freshResultAvailable) {
+                                        val resultStatus = if (values!!.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
+                                        val result = SimRegResult(
+                                            code = code,
+                                            type = QueryType.from(code),
+                                            receivedAt = receivedAt,
+                                            today = values!!.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
+                                            mtd = values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
+                                            active = values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
+                                            bar48 = values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
+                                            bar96 = values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
+                                            duplicates = values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
+                                            monthlyTarget = values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                            status = resultStatus,
+                                            raw = values.toString()
+                                        )
+                                        updateRecord(
+                                            code,
+                                            QueryRecord(
                                                 code = code,
                                                 type = QueryType.from(code),
-                                                receivedAt = receivedAt,
-                                                today = values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
-                                                mtd = values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
-                                                active = values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
-                                                bar48 = values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
-                                                bar96 = values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
-                                                duplicates = values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
-                                                monthlyTarget = values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                                attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                                repetitionsSent = 1,
+                                                responseCount = 1,
                                                 status = resultStatus,
-                                                raw = values.toString()
+                                                result = result,
+                                                firstAttemptStatus = records[code]?.firstAttemptStatus
                                             )
-                                            updateRecord(
-                                                code,
-                                                QueryRecord(
-                                                    code = code,
-                                                    type = QueryType.from(code),
-                                                    attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
-                                                    repetitionsSent = 1,
-                                                    responseCount = 1,
-                                                    status = resultStatus,
-                                                    result = result,
-                                                    firstAttemptStatus = records[code]?.firstAttemptStatus
-                                                )
-                                            )
-                                            val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
-                                            val provenance = "$gatewayId • $checkedAt"
-                                            hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
-                                            checkerStore.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                            if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) runProfileStore.recordObservation(result)
-                                            merged.add(code)
+                                        )
+                                        val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
+                                        val provenance = "$gatewayId • $checkedAt"
+                                        hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
+                                        checkerStore.setSetting("gateway_hybrid_result_source:$code", provenance)
+                                        if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) runProfileStore.recordObservation(result)
+                                        merged.add(code)
+                                        continue
+                                    }
+                                    when (state) {
+                                        "COMPLETED" -> {
+                                            // The job is terminal, but its matching fresh result has not
+                                            // reached the result endpoint yet. Never use an older cache.
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
                                             if (state == "AMBIGUOUS") remoteNeedsReview = true
