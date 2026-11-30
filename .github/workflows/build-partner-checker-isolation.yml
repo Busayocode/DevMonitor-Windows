@@ -91,12 +91,24 @@ jobs:
 
       - name: Verify package IDs, versions and release signatures
         shell: bash
+        env:
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APKANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           EXPECTED_CERT="8AC31B96527DF89683D584A6D599100D885DF536"
+          KEYSTORE="fieldpulse-release.jks"
           mkdir -p release-apks
+
+          # Compare the configured keystore identity with the established
+          # FieldPulse certificate before accepting either generated APK.
+          KEYTOOL_OUTPUT="$(keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" 2>&1)"
+          KEYSTORE_CERT="$(printf '%s\\n' "$KEYTOOL_OUTPUT" | sed -nE 's/^[[:space:]]*SHA1:[[:space:]]*([0-9A-Fa-f:]+).*$/\\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          echo "Configured release keystore SHA-1: ${KEYSTORE_CERT:-NOT_FOUND}"
+          [ -n "$KEYSTORE_CERT" ] || { echo "::error::Could not read the release keystore certificate fingerprint."; exit 1; }
+
           verify_apk() {
             local apk="$1" package="$2" version="$3" output actual
             test -s "$apk"
@@ -104,7 +116,10 @@ jobs:
             [ "$("$APKANALYZER" manifest version-code "$apk")" = "$version" ]
             output="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
             printf '%s\\n' "$output" | grep -Eiq 'Verifies'
-            actual="$(printf '%s\\n' "$output" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            actual="$(printf '%s\\n' "$output" | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"certificate\\s+SHA-1\\s+digest\\s*:\\s*([0-9a-fA-F:]+)",s,re.I); print(m.group(1).replace(":","").upper() if m else "")')"
+            echo "APK certificate SHA-1 for $(basename "$apk"): ${actual:-NOT_FOUND}"
+            [ -n "$actual" ] || { echo "::error::Could not read APK signing certificate fingerprint."; exit 1; }
+            [ "$KEYSTORE_CERT" = "$EXPECTED_CERT" ] || { echo "::error::Configured release keystore does not match the established FieldPulse certificate."; exit 1; }
             [ "$actual" = "$EXPECTED_CERT" ] || { echo "::error::Signing certificate mismatch for $apk"; exit 1; }
             cp "$apk" "release-apks/$(basename "$apk")"
           }
