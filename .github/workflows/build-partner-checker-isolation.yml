@@ -74,8 +74,18 @@ jobs:
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
       - name: Build the two signed release APKs
+        shell: bash
+        env:
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           ./gradlew --no-daemon --stacktrace \
+            -PRELEASE_STORE_FILE="$GITHUB_WORKSPACE/fieldpulse-release.jks" \
+            -PRELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
+            -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
+            -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
             :app:assembleRelease \
             :gateway-edition-app:assembleRelease
 
