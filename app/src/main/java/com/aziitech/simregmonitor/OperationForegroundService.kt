@@ -77,7 +77,7 @@ class OperationForegroundService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(this, CHANNEL)
-        b.setSmallIcon(R.drawable.ic_devmonitor_notification)
+        b.setSmallIcon(com.aziitech.simregmonitor.R.drawable.ic_devmonitor_notification)
         b.setContentTitle(title)
         b.setContentText(detail)
         b.setStyle(NotificationCompat.BigTextStyle().bigText(detail))
