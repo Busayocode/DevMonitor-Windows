@@ -7689,7 +7689,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                             if (flag != null) AssistChip(onClick = { showFlags = true }, label = { Text(flag.severity) })
                                         }
-                                        Text("${record?.status ?: AttemptStatus.QUEUED} • Sent ${record?.repetitionsSent ?: 0}×")
+                                        Text("${record?.status?.name ?: "NOT CHECKED"} • Sent ${record?.repetitionsSent ?: 0}×")
                                         record?.result?.let { result -> Text("Today ${result.today ?: "-"}  •  MTD ${result.mtd ?: "-"}  •  B48 ${result.bar48 ?: "-"}  •  B96 ${result.bar96 ?: "-"}") }
                                         record?.qualityWarning?.let {
                                             Text("⚠ HIGHLY QUESTIONABLE RESULT", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold)
@@ -7782,7 +7782,7 @@ class MainActivity : ComponentActivity() {
                             val flag = liveDashboard.flags.firstOrNull { it.code == code }
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
-                            val statusLabel = if (record?.qualityWarning != null) "QUESTIONABLE" else record?.status?.name ?: AttemptStatus.QUEUED.name
+                            val statusLabel = if (record?.qualityWarning != null) "QUESTIONABLE" else record?.status?.name ?: "NOT CHECKED"
                             val cardAccent = if (flag != null || record?.qualityWarning != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
