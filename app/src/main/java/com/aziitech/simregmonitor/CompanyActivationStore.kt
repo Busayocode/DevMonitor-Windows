@@ -438,6 +438,101 @@ class CompanyActivationStore(private val context: Context) {
         }.map { it.deviceId }.distinct()
     }
 
+
+    /** Direct indexed lookup of partner Trade Codes; avoids loading the full HQ directory. */
+    fun partnerTradeCodesForQuery(query: String, exactName: Boolean = false): List<String> {
+        val q = query.trim()
+        if (q.isBlank()) return emptyList()
+        val out = linkedSetOf<String>()
+        activeMonths().forEach { month ->
+            readable(month)?.rawQuery(
+                """SELECT DISTINCT TRIM(d.trade_code)
+                   FROM company_report_devices d
+                   WHERE TRIM(COALESCE(d.trade_code,'')) <> ''
+                     AND COALESCE(d.partner_name,'') ${if (exactName) "= ?" else "LIKE ?"} COLLATE NOCASE
+                   ORDER BY TRIM(d.trade_code)""".trimIndent(),
+                arrayOf(if (exactName) q else "%$q%")
+            )?.use { c ->
+                while (c.moveToNext()) c.getString(0)?.trim()?.takeIf { it.isNotBlank() }?.let { out += it.uppercase(Locale.US) }
+            }
+        }
+        return out.toList()
+    }
+
+    /** Builds a partner-only Loaded Report from indexed SQLite queries. */
+    fun loadPartnerLoadedReport(tradeCode: String, summaryOnly: Boolean): SimRegReport? {
+        val code = tradeCode.trim().uppercase(Locale.US)
+        if (code.isBlank()) return null
+        data class PartnerDevice(val tradeCode: String, val partnerName: String, val cluster: String, val region: String, val territory: String, val staffName: String)
+        val metadata = linkedMapOf<String, PartnerDevice>()
+        val dailyByDevice = linkedMapOf<String, LinkedHashMap<LocalDate, Int>>()
+        var coverageStart: LocalDate? = null
+        var coverageEnd: LocalDate? = null
+
+        activeMonths().sorted().forEach { month ->
+            val db = readable(month) ?: return@forEach
+            db.rawQuery("SELECT coverage_start,coverage_end FROM company_reports ORDER BY imported_at DESC,id DESC LIMIT 1", null).use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { if (coverageStart == null || it.isBefore(coverageStart)) coverageStart = it }
+                    c.getString(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { if (coverageEnd == null || it.isAfter(coverageEnd)) coverageEnd = it }
+                }
+            }
+            db.rawQuery(
+                """SELECT d.device_id,d.trade_code,d.partner_name,d.cluster,d.region,d.territory,d.staff_name,
+                          a.activation_date,a.activation_count
+                   FROM company_report_devices d
+                   LEFT JOIN activation_days a ON a.device_id=d.device_id
+                   WHERE UPPER(TRIM(COALESCE(d.trade_code,'')))=?
+                   ORDER BY d.rowid,a.activation_date""".trimIndent(),
+                arrayOf(code)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = canonicalDeviceCode(c.getString(0).orEmpty())
+                    if (id.isBlank()) continue
+                    metadata.putIfAbsent(id, PartnerDevice(c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getString(3).orEmpty(), c.getString(4).orEmpty(), c.getString(5).orEmpty(), c.getString(6).orEmpty()))
+                    val date = c.getString(7)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    if (date != null && !c.isNull(8)) dailyByDevice.getOrPut(id) { linkedMapOf() }[date] = c.getInt(8)
+                }
+            }
+        }
+        if (metadata.isEmpty()) return null
+        val rows = if (summaryOnly) {
+            val byDate = linkedMapOf<LocalDate, Int>()
+            dailyByDevice.values.forEach { values -> values.forEach { (date, count) -> byDate[date] = (byDate[date] ?: 0) + count } }
+            listOf(SimRegReportRow(
+                tradeCode = code,
+                partnerName = metadata.values.firstOrNull { it.partnerName.isNotBlank() }?.partnerName.orEmpty(),
+                deviceId = code,
+                cluster = metadata.values.firstOrNull { it.cluster.isNotBlank() }?.cluster.orEmpty(),
+                region = "", territory = "", staffName = "",
+                daily = byDate.entries.associate { it.key.dayOfMonth to it.value },
+                grandTotal = byDate.values.sum(),
+                dailyByDate = byDate
+            ))
+        } else {
+            metadata.map { (id, meta) ->
+                val values = dailyByDevice[id].orEmpty()
+                SimRegReportRow(
+                    tradeCode = meta.tradeCode, partnerName = meta.partnerName, deviceId = id,
+                    cluster = meta.cluster, region = meta.region, territory = meta.territory, staffName = meta.staffName,
+                    daily = values.entries.associate { it.key.dayOfMonth to it.value },
+                    grandTotal = values.values.sum(),
+                    dailyByDate = values
+                )
+            }
+        }
+        val allDates = rows.asSequence().flatMap { it.dailyByDate.keys.asSequence() }.toList()
+        return SimRegReport(
+            sourceName = if (summaryOnly) "Partner Summary — $code" else "Partner Devices — $code",
+            reportType = "ACTIVATIONS",
+            coverageStart = coverageStart ?: allDates.minOrNull(),
+            coverageEnd = coverageEnd ?: allDates.maxOrNull(),
+            reportLabel = "Loaded Report",
+            rows = rows,
+            isContinuous = true
+        )
+    }
+
     fun listReports(): List<StoredReport> {
         val out = mutableListOf<StoredReport>()
         activeMonths().forEach { month ->
