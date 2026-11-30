@@ -77,10 +77,16 @@ class OperationForegroundService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_devmonitor_notification).setContentTitle(title).setContentText(detail)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(detail)).setContentIntent(open)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS).setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        b.setSmallIcon(R.drawable.ic_devmonitor_notification)
+        b.setContentTitle(title)
+        b.setContentText(detail)
+        b.setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+        b.setContentIntent(open)
+        b.setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        b.setPriority(NotificationCompat.PRIORITY_LOW)
+        b.setOngoing(true)
+        b.setOnlyAlertOnce(true)
+        b.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         if (maximum > 0) b.setProgress(maximum, progress.coerceIn(0, maximum), false) else b.setProgress(0, 0, true)
         if (controls) {
             fun action(request: String, requestCode: Int) = PendingIntent.getService(this, requestCode,
