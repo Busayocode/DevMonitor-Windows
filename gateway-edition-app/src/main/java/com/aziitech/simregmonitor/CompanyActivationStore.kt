@@ -424,6 +424,7 @@ class CompanyActivationStore(private val context: Context) {
     fun territoriesForStaff(region: String, staffName: String): List<String> = latestDeviceScopeRows().filter { it.region.equals(region.trim(), true) && it.staffName.equals(staffName.trim(), true) }.map { it.territory.trim() }.filter { it.isNotBlank() }.distinct().sorted()
 
     fun devicesForScope(userType: String, partnerCode: String = "", deviceId: String = "", staffLevel: String = "", division: String = "", region: String = "", staffName: String = "", territory: String = ""): List<String> {
+        if (userType.equals("PARTNER", ignoreCase = true)) return partnerDeviceCodes(partnerCode)
         return latestDeviceScopeRows().filter { row ->
             when (userType.uppercase()) {
                 "PARTNER" -> row.tradeCode.equals(partnerCode.trim(), true)
@@ -449,9 +450,10 @@ class CompanyActivationStore(private val context: Context) {
                 """SELECT DISTINCT TRIM(d.trade_code)
                    FROM company_report_devices d
                    WHERE TRIM(COALESCE(d.trade_code,'')) <> ''
-                     AND COALESCE(d.partner_name,'') ${if (exactName) "= ?" else "LIKE ?"} COLLATE NOCASE
+                     AND (COALESCE(d.partner_name,'') ${if (exactName) "= ?" else "LIKE ?"} COLLATE NOCASE
+                       OR ${if (exactName) "0=1" else "COALESCE(d.trade_code,'') LIKE ? COLLATE NOCASE"})
                    ORDER BY TRIM(d.trade_code)""".trimIndent(),
-                arrayOf(if (exactName) q else "%$q%")
+                if (exactName) arrayOf(q) else arrayOf("%$q%", "%$q%")
             )?.use { c ->
                 while (c.moveToNext()) c.getString(0)?.trim()?.takeIf { it.isNotBlank() }?.let { out += it.uppercase(Locale.US) }
             }
@@ -469,7 +471,7 @@ class CompanyActivationStore(private val context: Context) {
         var coverageStart: LocalDate? = null
         var coverageEnd: LocalDate? = null
 
-        activeMonths().sorted().forEach { month ->
+        activeMonths().forEach { month ->
             val db = readable(month) ?: return@forEach
             db.rawQuery("SELECT coverage_start,coverage_end FROM company_reports ORDER BY imported_at DESC,id DESC LIMIT 1", null).use { c ->
                 if (c.moveToFirst()) {
@@ -527,10 +529,24 @@ class CompanyActivationStore(private val context: Context) {
             reportType = "ACTIVATIONS",
             coverageStart = coverageStart ?: allDates.minOrNull(),
             coverageEnd = coverageEnd ?: allDates.maxOrNull(),
-            reportLabel = "Loaded Report",
+            sheetName = "Loaded Report",
             rows = rows,
             isContinuous = true
         )
+    }
+
+    /** Indexed device-code lookup for a single Partner Menu Trade Code. */
+    fun partnerDeviceCodes(tradeCode: String): List<String> {
+        val code = tradeCode.trim().uppercase(Locale.US)
+        if (code.isBlank()) return emptyList()
+        val out = linkedSetOf<String>()
+        activeMonths().forEach { month ->
+            readable(month)?.rawQuery(
+                "SELECT device_id FROM company_report_devices WHERE UPPER(TRIM(COALESCE(trade_code,'')))=? ORDER BY device_id",
+                arrayOf(code)
+            )?.use { c -> while (c.moveToNext()) canonicalDeviceCode(c.getString(0).orEmpty()).takeIf { it.isNotBlank() }?.let { out += it } }
+        }
+        return out.toList()
     }
 
     fun listReports(): List<StoredReport> {
