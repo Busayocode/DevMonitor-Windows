@@ -440,6 +440,19 @@ class CompanyActivationStore(private val context: Context) {
     }
 
 
+    fun exactPartnerTradeCode(query: String): String? {
+        val q = query.trim()
+        if (q.isBlank()) return null
+        activeMonths().forEach { month ->
+            val found = readable(month)?.rawQuery(
+                "SELECT TRIM(trade_code) FROM company_report_devices WHERE UPPER(TRIM(COALESCE(trade_code,'')))=UPPER(?) LIMIT 1",
+                arrayOf(q)
+            )?.use { if (it.moveToFirst()) it.getString(0)?.trim()?.uppercase(Locale.US) else null }
+            if (!found.isNullOrBlank()) return found
+        }
+        return null
+    }
+
     /** Direct indexed lookup of partner Trade Codes; avoids loading the full HQ directory. */
     fun partnerTradeCodesForQuery(query: String, exactName: Boolean = false): List<String> {
         val q = query.trim()
