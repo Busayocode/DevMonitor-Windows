@@ -841,7 +841,7 @@ class MainActivity : ComponentActivity() {
                 val partnerCodesSnapshot = codes.toList()
                 fork3PartnerPerformance = withContext(Dispatchers.IO) {
                     runCatching {
-                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, deviceCheckerStore.database)
+                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, partnerCheckerStore.database)
                     }.getOrDefault(emptyMap())
                 }
                 fork3PerformanceLoading = false
@@ -2417,7 +2417,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (record.type == QueryType.PARTNER || QueryType.from(code) == QueryType.PARTNER) {
-                    val partnerHistory = partnerSmsHistoryStore.allDailySnapshots() + deviceSmsHistoryStore.allDailySnapshots() + ownHistory
+                    val partnerHistory = partnerSmsHistoryStore.allDailySnapshots() + ownHistory
                     MtdResultAnomalyDetector.evaluatePartner(code, currentMtd, partnerHistory, completedDate)
                 } else {
                     MtdResultAnomalyDetector.evaluateDevice(code, currentMtd, ownHistory, completedDate)
@@ -4763,8 +4763,7 @@ class MainActivity : ComponentActivity() {
                 partnerSummaryWarning = if (matched?.status == AttemptStatus.SUCCESS && matched.mtd != null) {
                     val completedDate = java.time.Instant.ofEpochMilli(System.currentTimeMillis())
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    val partnerPeerHistory = partnerSmsHistoryStore.allDailySnapshots() +
-                        deviceSmsHistoryStore.allDailySnapshots() + summaryHistory
+                    val partnerPeerHistory = partnerSmsHistoryStore.allDailySnapshots() + summaryHistory
                     MtdResultAnomalyDetector.evaluatePartner(cleanTradeCode, matched.mtd, partnerPeerHistory, completedDate)
                 } else null
                 partnerSummaryResult = matched
