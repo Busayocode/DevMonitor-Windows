@@ -336,7 +336,7 @@ class MainActivity : ComponentActivity() {
         // the legacy/default profile. Clone the existing shared data once so
         // the current Partner Menu list/results survive the split.
         val databaseName = partnerCheckerDatabaseName(id)
-        val migrationKey = if (id == "default") "partner_checker_default_migrated" else "partner_checker_profile_migrated"
+        val migrationKey = "partner_checker_migrated_${id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }}"
         return synchronized(checkerProfileStoreCache) {
             checkerProfileStoreCache.getOrPut(key) {
                 copyLegacyCheckerDatabaseOnce("sms_checker_2.db", databaseName, migrationKey)
