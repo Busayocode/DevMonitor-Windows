@@ -629,7 +629,7 @@ class GatewayForegroundService : Service() {
         val pauseOrResumeAction = if (paused) ACTION_RESUME else ACTION_PAUSE
         val pauseOrResumeLabel = if (paused) "Resume" else "Pause"
         return notificationBuilder()
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_devmonitor_notification)
             .setContentTitle("DevMonitor Gateway")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
