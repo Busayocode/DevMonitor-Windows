@@ -77,7 +77,7 @@ class OperationForegroundService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val b = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(title).setContentText(detail)
+            .setSmallIcon(R.drawable.ic_devmonitor_notification).setContentTitle(title).setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail)).setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
