@@ -105,7 +105,7 @@ jobs:
           # Compare the configured keystore identity with the established
           # FieldPulse certificate before accepting either generated APK.
           KEYTOOL_OUTPUT="$(keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" 2>&1)"
-          KEYSTORE_CERT="$(printf '%s\\n' "$KEYTOOL_OUTPUT" | sed -nE 's/^[[:space:]]*SHA1:[[:space:]]*([0-9A-Fa-f:]+).*$/\\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          KEYSTORE_CERT="$(printf '%s\n' "$KEYTOOL_OUTPUT" | python3 -c 'import re,sys; m=re.search(r"SHA1:\s*([0-9A-Fa-f:]+)",sys.stdin.read(),re.I); print(m.group(1).replace(":","").upper() if m else "")')"
           echo "Configured release keystore SHA-1: ${KEYSTORE_CERT:-NOT_FOUND}"
           [ -n "$KEYSTORE_CERT" ] || { echo "::error::Could not read the release keystore certificate fingerprint."; exit 1; }
 
@@ -115,8 +115,8 @@ jobs:
             "$APKANALYZER" manifest application-id "$apk" | grep -Fx "$package"
             [ "$("$APKANALYZER" manifest version-code "$apk")" = "$version" ]
             output="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
-            printf '%s\\n' "$output" | grep -Eiq 'Verifies'
-            actual="$(printf '%s\\n' "$output" | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"certificate\\s+SHA-1\\s+digest\\s*:\\s*([0-9a-fA-F:]+)",s,re.I); print(m.group(1).replace(":","").upper() if m else "")')"
+            printf '%s\n' "$output" | grep -Eiq 'Verifies'
+            actual="$(printf '%s\n' "$output" | python3 -c 'import re,sys; s=sys.stdin.read(); m=re.search(r"certificate\s+SHA-1\s+digest\s*:\s*([0-9a-fA-F:]+)",s,re.I); print(m.group(1).replace(":","").upper() if m else "")')"
             echo "APK certificate SHA-1 for $(basename "$apk"): ${actual:-NOT_FOUND}"
             [ -n "$actual" ] || { echo "::error::Could not read APK signing certificate fingerprint."; exit 1; }
             [ "$KEYSTORE_CERT" = "$EXPECTED_CERT" ] || { echo "::error::Configured release keystore does not match the established FieldPulse certificate."; exit 1; }
