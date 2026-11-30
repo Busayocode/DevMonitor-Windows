@@ -4426,7 +4426,7 @@ class MainActivity : ComponentActivity() {
         suspend fun resolvePartnerTradeCode(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext null
-            val exactCode = companyActivations.partnerTradeCodesForQuery(q, exactName = false).firstOrNull { it.equals(q, ignoreCase = true) }
+            val exactCode = companyActivations.exactPartnerTradeCode(q)
             if (!exactCode.isNullOrBlank()) return@withContext exactCode
             val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
             if (exactNames.size == 1) return@withContext exactNames.first()
@@ -4437,8 +4437,8 @@ class MainActivity : ComponentActivity() {
         suspend fun partnerLookupMessage(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext "Enter a Trade Code or Channel Partner Name."
+            if (companyActivations.exactPartnerTradeCode(q) != null) return@withContext null
             val matches = companyActivations.partnerTradeCodesForQuery(q, exactName = false)
-            if (matches.any { it.equals(q, true) }) return@withContext null
             val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
             if (exactNames.size > 1) return@withContext "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
             if (exactNames.size == 1) return@withContext null
