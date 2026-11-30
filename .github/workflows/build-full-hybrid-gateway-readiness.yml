@@ -1,0 +1,108 @@
+name: DevMonitor Full APK — Hybrid Gateway Readiness Fix
+
+on:
+  push:
+    branches:
+      - fix-hybrid-gateway-live-readiness-v369
+    paths:
+      - 'app/**'
+      - 'hybrid-core/**'
+      - '.github/workflows/build-full-hybrid-gateway-readiness.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-hybrid-gateway-readiness-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-full:
+    name: Test and build signed Full DevMonitor v369
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore established release signing configuration
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD DRIVE_REPORT_API_KEY; do
+            [ -n "${!name:-}" ] || { echo "::error::Required release secret $name is missing."; exit 1; }
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/fieldpulse-release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          FILTERED_PROPERTIES="$(mktemp)"
+          sed -E '/^[[:space:]]*RELEASE_STORE_FILE[[:space:]]*=/d; /^[[:space:]]*RELEASE_STORE_PASSWORD[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_ALIAS[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_PASSWORD[[:space:]]*=/d; /^[[:space:]]*DRIVE_REPORT_API_KEY[[:space:]]*=/d' gradle.properties > "$FILTERED_PROPERTIES"
+          cat "$FILTERED_PROPERTIES" > gradle.properties
+          rm -f "$FILTERED_PROPERTIES"
+          {
+            printf 'RELEASE_STORE_FILE=%s\n' "$KEYSTORE_PATH"
+            printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
+            printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
+            printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
+            printf 'DRIVE_REPORT_API_KEY=%s\n' "$DRIVE_REPORT_API_KEY"
+          } >> gradle.properties
+
+      - name: Confirm preserved Full app version
+        run: |
+          grep -q 'versionCode = 369' app/build.gradle.kts
+          grep -q '5.0.0-FULL-PARTNER-ISOLATION-V369' app/build.gradle.kts
+
+      - name: Run Full and shared Hybrid regression tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :hybrid-core:test :app:testDebugUnitTest
+
+      - name: Build signed Full DevMonitor APK only
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify package, version and release signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "369"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
+          ACTUAL="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
+          [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
+          mkdir -p release-apks
+          cp "$APK" release-apks/DevMonitor-Full-v369-Hybrid-Gateway-Readiness.apk
+          sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
+
+      - name: Upload signed Full DevMonitor APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Full-Signed-Release-v369-Hybrid-Gateway-Readiness
+          path: release-apks/DevMonitor-Full-v369-Hybrid-Gateway-Readiness.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload APK checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Full-v369-Hybrid-Gateway-Readiness-SHA256
+          path: release-apks/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
