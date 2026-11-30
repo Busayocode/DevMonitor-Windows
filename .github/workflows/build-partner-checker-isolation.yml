@@ -1,0 +1,128 @@
+name: DevMonitor Android - Partner Checker Isolation
+
+on:
+  push:
+    branches:
+      - devmonitor-partner-checker-database-isolation
+    paths:
+      - 'app/**'
+      - 'gateway-edition-app/**'
+      - 'hybrid-core/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/build-partner-checker-isolation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devmonitor-partner-checker-isolation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android-apps:
+    name: Test and build Full and Gateway Edition APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare existing release signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.FIELD_PULSE_RELEASE_KEYSTORE_BASE64 || secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::Release keystore secret is missing."; exit 1; }
+          [ -n "$STORE_PASSWORD" ] || { echo "::error::RELEASE_STORE_PASSWORD is missing."; exit 1; }
+          [ -n "$KEY_ALIAS" ] || { echo "::error::RELEASE_KEY_ALIAS is missing."; exit 1; }
+          [ -n "$KEY_PASSWORD" ] || { echo "::error::RELEASE_KEY_PASSWORD is missing."; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > fieldpulse-release.jks
+          test -s fieldpulse-release.jks
+          keytool -list -keystore fieldpulse-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          {
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_FILE=fieldpulse-release.jks"
+            echo "ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$KEY_ALIAS"
+            echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Run checker isolation and SMS-boundary regression tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
+            :gateway-edition-app:testDebugUnitTest \
+            :gateway-edition-app:verifyGatewayEditionSmsBoundary
+
+      - name: Build the two signed release APKs
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            :app:assembleRelease \
+            :gateway-edition-app:assembleRelease
+
+      - name: Verify package IDs, versions and release signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          EXPECTED_CERT="8AC31B96527DF89683D584A6D599100D885DF536"
+          mkdir -p release-apks
+          verify_apk() {
+            local apk="$1" package="$2" version="$3" output actual
+            test -s "$apk"
+            "$APKANALYZER" manifest application-id "$apk" | grep -Fx "$package"
+            [ "$("$APKANALYZER" manifest version-code "$apk")" = "$version" ]
+            output="$("$APKSIGNER" verify --verbose --print-certs "$apk" 2>&1)"
+            printf '%s\\n' "$output" | grep -Eiq 'Verifies'
+            actual="$(printf '%s\\n' "$output" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            [ "$actual" = "$EXPECTED_CERT" ] || { echo "::error::Signing certificate mismatch for $apk"; exit 1; }
+            cp "$apk" "release-apks/$(basename "$apk")"
+          }
+          verify_apk "app/build/outputs/apk/release/app-release.apk" "com.aziitech.simregmonitor" "369"
+          verify_apk "gateway-edition-app/build/outputs/apk/release/gateway-edition-app-release.apk" "com.aziitech.devmonitor.gatewayedition" "365"
+          sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
+          ls -lh release-apks/
+
+      - name: Upload Full DevMonitor APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Full-Signed-Release-v369-Partner-Isolation
+          path: release-apks/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Gateway Edition APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Gateway-Edition-Signed-Release-v365-Partner-Isolation
+          path: release-apks/gateway-edition-app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload SHA256 checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevMonitor-Partner-Isolation-SHA256
+          path: release-apks/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
