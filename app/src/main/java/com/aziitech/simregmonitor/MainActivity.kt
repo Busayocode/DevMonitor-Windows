@@ -4637,76 +4637,35 @@ class MainActivity : ComponentActivity() {
         suspend fun resolvePartnerTradeCode(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext null
-            val rows = companyActivations.latestDeviceScopeRows()
-            val exactTrade = rows.firstOrNull { it.tradeCode.equals(q, ignoreCase = true) }?.tradeCode?.trim()
-            if (!exactTrade.isNullOrBlank()) return@withContext exactTrade.uppercase(Locale.US)
-
-            val exactNames = rows.filter { it.partnerName.equals(q, ignoreCase = true) }
-                .map { it.tradeCode.trim().uppercase(Locale.US) }
-                .filter { it.isNotBlank() }
-                .distinct()
+            val exactCode = companyActivations.partnerTradeCodesForQuery(q, exactName = false).firstOrNull { it.equals(q, ignoreCase = true) }
+            if (!exactCode.isNullOrBlank()) return@withContext exactCode
+            val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
             if (exactNames.size == 1) return@withContext exactNames.first()
             if (exactNames.size > 1) return@withContext null
-
-            val partialNames = rows.filter { it.partnerName.contains(q, ignoreCase = true) }
-                .map { it.tradeCode.trim().uppercase(Locale.US) }
-                .filter { it.isNotBlank() }
-                .distinct()
-            if (partialNames.size == 1) partialNames.first() else null
+            companyActivations.partnerTradeCodesForQuery(q, exactName = false).singleOrNull()
         }
 
         suspend fun partnerLookupMessage(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext "Enter a Trade Code or Channel Partner Name."
-            val rows = companyActivations.latestDeviceScopeRows()
-            if (rows.any { it.tradeCode.equals(q, ignoreCase = true) }) return@withContext null
-            val exact = rows.filter { it.partnerName.equals(q, ignoreCase = true) }
-                .map { it.tradeCode.trim().uppercase(Locale.US) }.filter { it.isNotBlank() }.distinct()
-            if (exact.size > 1) return@withContext "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
-            val partial = rows.filter { it.partnerName.contains(q, ignoreCase = true) }
-                .map { it.tradeCode.trim().uppercase(Locale.US) }.filter { it.isNotBlank() }.distinct()
+            val matches = companyActivations.partnerTradeCodesForQuery(q, exactName = false)
+            if (matches.any { it.equals(q, true) }) return@withContext null
+            val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
+            if (exactNames.size > 1) return@withContext "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
+            if (exactNames.size == 1) return@withContext null
             when {
-                partial.size > 1 -> "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
-                partial.isEmpty() -> "No Trade Code or Channel Partner Name matched the loaded data."
+                matches.size > 1 -> "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
+                matches.isEmpty() -> "No Trade Code or Channel Partner Name matched the loaded data."
                 else -> null
             }
         }
 
         suspend fun loadPartnerSummaryLoadedReport(tradeCode: String): SimRegReport? = withContext(Dispatchers.IO) {
-            val report = companyActivations.loadContinuousReport() ?: return@withContext null
-            val matches = report.rows.filter { it.tradeCode.equals(tradeCode.trim(), ignoreCase = true) }
-            if (matches.isEmpty()) return@withContext report.copy(rows = emptyList())
-            val byDate = linkedMapOf<java.time.LocalDate, Int>()
-            matches.forEach { row ->
-                row.dailyByDate.forEach { (date, value) -> byDate[date] = (byDate[date] ?: 0) + value }
-            }
-            val dailyByDay = byDate.entries.associate { it.key.dayOfMonth to it.value }
-            val summaryRow = SimRegReportRow(
-                tradeCode = tradeCode.trim().uppercase(Locale.US),
-                partnerName = matches.firstOrNull { it.partnerName.isNotBlank() }?.partnerName.orEmpty(),
-                deviceId = tradeCode.trim().uppercase(Locale.US),
-                cluster = matches.map { it.cluster }.firstOrNull { it.isNotBlank() }.orEmpty(),
-                region = "",
-                territory = "",
-                staffName = "",
-                daily = dailyByDay,
-                grandTotal = byDate.values.sum(),
-                dailyByDate = byDate
-            )
-            report.copy(
-                sourceName = "Partner Summary — ${tradeCode.trim().uppercase(Locale.US)}",
-                rows = listOf(summaryRow)
-            )
+            companyActivations.loadPartnerLoadedReport(tradeCode, summaryOnly = true)
         }
 
         suspend fun loadPartnerDevicesLoadedReport(tradeCode: String): SimRegReport? = withContext(Dispatchers.IO) {
-            val report = companyActivations.loadContinuousReport() ?: return@withContext null
-            val partnerCodes = companyActivations.latestDeviceScopeRows()
-                .filter { it.tradeCode.equals(tradeCode.trim(), ignoreCase = true) }
-                .map { canonicalDeviceCode(it.deviceId) }
-                .filter { it.isNotBlank() }
-                .toSet()
-            report.copy(rows = report.rows.filter { canonicalDeviceCode(it.deviceId) in partnerCodes })
+            companyActivations.loadPartnerLoadedReport(tradeCode, summaryOnly = false)
         }
 
         fun beginPartnerSummary(tradeCode: String) {
