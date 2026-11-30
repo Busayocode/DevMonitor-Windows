@@ -2581,20 +2581,21 @@ class MainActivity : ComponentActivity() {
                                     val freshResultAvailable = values != null && batchStart != null &&
                                         resultTime != null && resultTime >= batchStart && cacheBelongsToThisJob
                                     if (freshResultAvailable) {
+                                            val resultValues = values ?: continue
                                         val resultStatus = AttemptStatus.SUCCESS
                                         val result = SimRegResult(
                                             code = code,
                                             type = QueryType.from(code),
                                             receivedAt = receivedAt,
-                                            today = values!!.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
-                                            mtd = values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
-                                            active = values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
-                                            bar48 = values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
-                                            bar96 = values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
-                                            duplicates = values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
-                                            monthlyTarget = values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                            today = resultValues.optInt("todaySimRegCount").takeIf { resultValues.has("todaySimRegCount") && !resultValues.isNull("todaySimRegCount") },
+                                            mtd = resultValues.optInt("mtdSimRegCount").takeIf { resultValues.has("mtdSimRegCount") && !resultValues.isNull("mtdSimRegCount") },
+                                            active = resultValues.optInt("active").takeIf { resultValues.has("active") && !resultValues.isNull("active") },
+                                            bar48 = resultValues.optInt("bar48").takeIf { resultValues.has("bar48") && !resultValues.isNull("bar48") },
+                                            bar96 = resultValues.optInt("bar96").takeIf { resultValues.has("bar96") && !resultValues.isNull("bar96") },
+                                            duplicates = resultValues.optInt("duplicates").takeIf { resultValues.has("duplicates") && !resultValues.isNull("duplicates") },
+                                            monthlyTarget = resultValues.optInt("monthlyTarget").takeIf { resultValues.has("monthlyTarget") && !resultValues.isNull("monthlyTarget") },
                                             status = resultStatus,
-                                            raw = values.toString()
+                                            raw = resultValues.toString()
                                         )
                                         updateRecord(
                                             code,
