@@ -119,7 +119,14 @@ class HybridRemoteDispatcher(
     }
 
     private fun isReady(row: JSONObject): Boolean {
-        if (row.optString("health_state") != "READY") return false
+        // The controller exposes effective_health_state because the stored health_state
+        // can remain READY after a phone disappears. Never trust the stored value alone.
+        if (row.optString("effective_health_state", row.optString("health_state")) != "READY") return false
+        if (!row.has("can_accept_work") || !row.optBoolean("can_accept_work")) return false
+        if (!row.optBoolean("dispatch_readiness_reported")) return false
+        if (!row.optBoolean("worker_service_running") ||
+            !row.optBoolean("outbound_sms_enabled") ||
+            !row.optBoolean("selected_sim_ready")) return false
         if (row.optString("quality_state", "HEALTHY") == "SUSPENDED") return false
         val suspendedUntil = row.optString("suspended_until")
         if (suspendedUntil.isNotBlank() && runCatching { Instant.parse(suspendedUntil).isAfter(Instant.now()) }.getOrDefault(false)) return false
