@@ -65,4 +65,12 @@ class CheckerSessionStateTest {
         assertEquals(listOf("GLO-DD-401"), selectedSession.codes.value)
         assertFalse(selectedSession.running.value)
     }
+
+    @Test
+    fun partnerMenuDatabaseIsAlwaysSeparateFromDeviceMonitorDatabase() {
+        assertEquals("sms_checker_partners_default.db", partnerCheckerDatabaseName(null))
+        assertEquals("sms_checker_partners_default.db", partnerCheckerDatabaseName("default"))
+        assertEquals("sms_checker_partners_staff01.db", partnerCheckerDatabaseName("staff01"))
+        assertTrue(partnerCheckerDatabaseName(null) != "sms_checker_2.db")
+    }
 }
