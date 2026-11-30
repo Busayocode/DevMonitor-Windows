@@ -330,13 +330,11 @@ class MainActivity : ComponentActivity() {
     }
     private fun partnerCheckerStoreForProfile(profileId: String?): StateStore {
         val id = profileId?.takeIf(String::isNotBlank) ?: "default"
-        val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
         val key = "partner:$id"
         // Partner Menu must never share the Device Monitor database, including
-        // the legacy/default profile where both menus previously opened
-        // sms_checker_2.db. Clone the existing shared data once so the current
-        // Partner Menu list/results survive the split, then keep both stores isolated.
-        val databaseName = "sms_checker_partners_$safe.db"
+        // the legacy/default profile. Clone the existing shared data once so
+        // the current Partner Menu list/results survive the split.
+        val databaseName = partnerCheckerDatabaseName(id)
         val migrationKey = if (id == "default") "partner_checker_default_migrated" else "partner_checker_profile_migrated"
         return synchronized(checkerProfileStoreCache) {
             checkerProfileStoreCache.getOrPut(key) {
