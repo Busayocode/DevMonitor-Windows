@@ -2576,6 +2576,10 @@ class MainActivity : ComponentActivity() {
 
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
             val runTab = selectedTab
+            // Pin every asynchronous write and recovery action to the session
+            // that initiated this run, even if the user switches menus mid-run.
+            val runSession = if (runTab == 6) partnerCheckerSession else deviceCheckerSession
+            val runCheckerStore = if (runTab == 6) partnerCheckerStore else deviceCheckerStore
             val runProfileStore = checkerStoreForProfile(activeProfileId)
             val runHybridMode = hybridMode
             val runHybridControllerUrl = hybridControllerUrl
@@ -3058,7 +3062,41 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!retryOnly) refreshDashboard()
             }.also { job ->
-                job.invokeOnCompletion { SmsOperationCoordinator.release(operationLease) }
+                job.invokeOnCompletion { cause ->
+                    SmsOperationCoordinator.release(operationLease)
+                    // A coroutine exception must not strand this menu in a permanent
+                    // Running/Awaiting state. Only clean up if this is still its job;
+                    // a newer run or an explicit Stop owns its own state transitions.
+                    if (cause != null && runSession.runJob.value === job && runSession.running.value) {
+                        val unfinishedCodes = runSession.activeRunCodes.toList()
+                        if (cause !is kotlinx.coroutines.CancellationException) {
+                            val updated = runSession.records.value.toMutableMap()
+                            unfinishedCodes.forEach { code ->
+                                val current = updated[code]
+                                if (current == null || current.status == AttemptStatus.QUEUED) {
+                                    updated[code] = QueryRecord(
+                                        code, QueryType.from(code), 0, 0,
+                                        status = AttemptStatus.UNRECOGNIZED,
+                                        error = "The check stopped unexpectedly before a result was saved."
+                                    )
+                                }
+                            }
+                            runSession.records.value = updated
+                            runSession.message.value = "The check stopped unexpectedly. Incomplete items were marked for review; completed results were kept."
+                        }
+                        runSession.pendingRecheckCodes.clear()
+                        runSession.queuedRecheckRetryModes.clear()
+                        runSession.activeRunCodes.clear()
+                        runSession.recheckPriorityCodes.clear()
+                        runSession.running.value = false
+                        runSession.pauseAfterCurrent.value = false
+                        runSession.waitingCode.value = null
+                        runSession.secondsLeft.longValue = 0L
+                        runSession.runJob.value = null
+                        runCatching { runCheckerStore.saveCurrent(runSession.codes.value, runSession.records.value) }
+                        OperationForegroundService.stop(this@MainActivity)
+                    }
+                }
             }
         }
 
