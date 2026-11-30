@@ -841,7 +841,7 @@ class MainActivity : ComponentActivity() {
                 val partnerCodesSnapshot = codes.toList()
                 fork3PartnerPerformance = withContext(Dispatchers.IO) {
                     runCatching {
-                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, partnerCheckerStore.database)
+                        Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, deviceCheckerStore.database)
                     }.getOrDefault(emptyMap())
                 }
                 fork3PerformanceLoading = false
