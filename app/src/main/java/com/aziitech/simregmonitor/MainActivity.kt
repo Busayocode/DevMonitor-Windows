@@ -9113,9 +9113,24 @@ class MainActivity : ComponentActivity() {
                                                 poolParticipation[id] = poolEnabled
                                                 gatewayOwnership[id] = isOwner
                                                 val ownershipLabel = if (isOwner) "OWNED" else "SHARED POOL"
+                                                // Show the controller's heartbeat-derived state, not the
+                                                // persisted health_state which may remain READY after shutdown.
+                                                val effectiveState = row.optString(
+                                                    "effective_health_state",
+                                                    row.optString("health_state", "UNKNOWN")
+                                                )
+                                                val workerReady = row.optInt("worker_ready") == 1
+                                                val canAcceptWork = row.optInt("can_accept_work") == 1
+                                                val readinessLabel = when {
+                                                    effectiveState == "OFFLINE" -> "OFFLINE"
+                                                    canAcceptWork -> "READY TO ACCEPT WORK"
+                                                    workerReady -> "ONLINE • NOT ACCEPTING WORK"
+                                                    effectiveState == "READY" -> "ONLINE • READINESS UNVERIFIED"
+                                                    else -> effectiveState
+                                                }
                                                 val label = row.optString("display_name", "Gateway phone") + " • " +
                                                     ownershipLabel + " • " +
-                                                    row.optString("health_state", "UNKNOWN") + " • " +
+                                                    readinessLabel + " • " +
                                                     row.optString("quality_state", "HEALTHY")
                                                 add(id to label)
                                             }
