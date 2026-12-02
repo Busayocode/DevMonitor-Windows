@@ -12,6 +12,7 @@ import com.google.android.gms.common.api.Scope
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 import android.Manifest
 import android.content.Context
@@ -2613,7 +2614,7 @@ class MainActivity : ComponentActivity() {
             // that initiated this run, even if the user switches menus mid-run.
             val runSession = if (runTab == 6) partnerCheckerSession else deviceCheckerSession
             val runCheckerStore = if (runTab == 6) partnerCheckerStore else deviceCheckerStore
-            val runProfileStore = checkerStoreForProfile(activeProfileId)
+            val runProfileStore = runCheckerStore
             val runHybridMode = hybridMode
             val runHybridControllerUrl = hybridControllerUrl
             val runHybridTenantId = hybridTenantId
@@ -2688,7 +2689,10 @@ class MainActivity : ComponentActivity() {
             )
             activeHybridCancellation = hybridCancellation
 
-            runJob = scope.launch {
+            val runExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, failure ->
+                FirebaseCrashlytics.getInstance().recordException(failure)
+            }
+            runJob = scope.launch(runExceptionHandler) {
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
                 var remoteApi: GatewayHybridApiClient? = null
@@ -8944,19 +8948,19 @@ class MainActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text("Hybrid Mode uses your signed-in Firebase account to authorise your devices and dispatch SMS Checker work to Gateway phones.")
+                        Text("Uses your signed-in account to authorise this device and route SMS checks through Gateway phones.")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("Full handover to Gateway", fontWeight = FontWeight.Bold)
-                                Text("When enabled, every SMS Checker job goes to the Gateway pool. This phone will not send those SMS locally; jobs wait safely if no Gateway is ready.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("ON: all checks go to Gateway phones; this phone will not use its SIM. Jobs wait if none are ready.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(checked = hybridFullHandover, onCheckedChange = { hybridFullHandover = it }, enabled = !hybridSetupBusy)
                         }
                         Text(if (hybridFullHandover) "Selected mode: Gateway-only dispatch" else "Selected mode: Hybrid dispatch with local-SIM fallback", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Claim a community Gateway", fontWeight = FontWeight.Bold)
-                        Text("On the Gateway phone, open Claim and generate a pairing code. Enter the 8 digits here. The code expires after five minutes, works once, and transfers the existing Gateway ID to this signed-in account.")
+                        Text("Generate an 8-digit code on the Gateway phone and enter it here. It expires in 5 minutes and works once.")
                         Text("Give your jobs priority", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text("A claimed Gateway can still help the community while it is available. It may send and receive SMS messages for other users' checks, even when you have not started one yourself. When you start your own SMS check, your jobs get priority on that Gateway; any SMS already in progress is safely resolved first.")
+                        Text("Your checks take priority on your claimed Gateway. In-progress SMS is safely completed first; the Gateway can still serve community jobs.")
                         TextField(
                             value = gatewayClaimCode,
                             onValueChange = { gatewayClaimCode = it.filter(Char::isDigit).take(8) },
