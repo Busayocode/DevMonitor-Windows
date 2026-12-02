@@ -3,6 +3,7 @@ package com.aziitech.devmonitor.gateway
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.telephony.SmsMessage
@@ -41,6 +42,11 @@ class GatewaySmsReceiver : BroadcastReceiver() {
                 val receivedAt = System.currentTimeMillis()
                 runCatching {
                     store.record3030(sender, receivedAt, subscriptionId, body)
+                    // The durable inbox is the source of truth; this event only wakes the
+                    // already-running foreground service to correlate and forward immediately.
+                    val serviceIntent = Intent(context, GatewayForegroundService::class.java)
+                        .setAction(GatewayForegroundService.ACTION_PROCESS_INBOUND_REPLY)
+                    runCatching { ContextCompat.startForegroundService(context, serviceIntent) }
                 }
             }
         } finally {
