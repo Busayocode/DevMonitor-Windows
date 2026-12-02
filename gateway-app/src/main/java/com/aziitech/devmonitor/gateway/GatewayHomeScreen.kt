@@ -38,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,16 @@ fun GatewayHomeScreen(
     onFactoryReset: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // Keep the active device card moving with controller lease changes; this is a
+    // display refresh only and never claims work or sends SMS.
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == 1) {
+            while (true) {
+                onRefreshQueue()
+                kotlinx.coroutines.delay(1_500L)
+            }
+        }
+    }
     val navLabels = remember { listOf("Dashboard", "Activity", "Setup", "Claim") }
     val drawerItems = remember(operatorAdminAllowed) {
         val base = listOf(
@@ -525,8 +536,29 @@ private fun GatewayQueueContent(
         }
         if (active != null) {
             AuroraSectionHeader("Active transaction", "Current job", "An already leased or sent SMS remains tied to this attempt until it is safely resolved.")
-            Text("Device: ${active.optString("canonical_device_id")}", fontWeight = FontWeight.Bold)
-            Text("State: ${active.optString("state")} • Attempt ${active.optInt("attempt_number")}")
+            AnimatedContent(
+                targetState = active.optString("canonical_device_id") to active.optString("state"),
+                transitionSpec = {
+                    (slideInHorizontally { it / 3 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -it / 3 } + fadeOut())
+                },
+                label = "gateway-current-device"
+            ) { (deviceCode, attemptState) ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("NOW SENDING", color = AuroraCyan, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                    Text(deviceCode, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        when (attemptState.uppercase()) {
+                            "AWAITING_REPLY" -> "SMS sent • Waiting for 3030 reply"
+                            "SENDING" -> "Sending SMS request…"
+                            "LEASED" -> "Preparing SMS request…"
+                            "COMPLETED" -> "Result received • Advancing to next device"
+                            else -> attemptState.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Text("Lease expires: ${active.optString("lease_expires_at")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Text("No active job is currently leased to this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
