@@ -615,6 +615,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun logSmsCheckerCrashStage(stage: String, failure: Throwable? = null) {
+        runCatching {
+            val crashlytics = FirebaseCrashlytics.getInstance()
+            crashlytics.setCustomKey("sms_checker_stage", stage)
+            crashlytics.log("SMS Checker stage: $stage")
+            if (failure != null) {
+                crashlytics.setCustomKey("sms_checker_failure", failure.javaClass.name + ": " + (failure.message ?: ""))
+            }
+        }
+    }
+
     private suspend fun sendSmsWithDeliveryMonitoring(
         code: String, subscriptionId: Int?, destination: String, maxImmediateRetries: Int = 2
     ): SmsDeliverySendResult = withContext(Dispatchers.IO) {
@@ -2608,6 +2619,7 @@ class MainActivity : ComponentActivity() {
             val requestedCodes = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (requestedCodes.isEmpty()) return
 
+            logSmsCheckerCrashStage("begin_run_requested")
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
             val runTab = selectedTab
             // Pin every asynchronous write and recovery action to the session
@@ -2676,7 +2688,9 @@ class MainActivity : ComponentActivity() {
             runJob?.cancel()
             running = true
             pauseAfterCurrent = false
+            logSmsCheckerCrashStage("foreground_service_start")
             OperationForegroundService.start(this@MainActivity, "SMS Checker", "Preparing device checks…", 0, requestedCodes.size, controls = true)
+            logSmsCheckerCrashStage("foreground_service_started")
             message = if (retryOnly) {
                 "Retrying unresolved queries after first pass"
             } else {
@@ -2690,9 +2704,11 @@ class MainActivity : ComponentActivity() {
             activeHybridCancellation = hybridCancellation
 
             val runExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, failure ->
+                logSmsCheckerCrashStage("coroutine_uncaught", failure)
                 FirebaseCrashlytics.getInstance().recordException(failure)
             }
             runJob = scope.launch(runExceptionHandler) {
+                logSmsCheckerCrashStage("run_coroutine_started")
                 var localRequestedCodes = requestedCodes
                 var remoteBatch: GatewayHybridBatchCreated? = null
                 var remoteApi: GatewayHybridApiClient? = null
@@ -2958,9 +2974,12 @@ class MainActivity : ComponentActivity() {
                     } else {
                         existing?.attempt ?: 1
                     }
+                    logSmsCheckerCrashStage("sms_inbox_baseline")
                     val baseline = SmsInbox.latestId(this@MainActivity)
+                    logSmsCheckerCrashStage("sms_inbox_baseline_complete")
                     val operationId = hybridOperationId
                     val queryPreparedAt = System.currentTimeMillis()
+                    logSmsCheckerCrashStage("persist_sms_query")
                     checkerStore.recordSmsQuery(operationId, code, destination, queryPreparedAt, attempt)
 
                     updateRecord(
@@ -2976,7 +2995,9 @@ class MainActivity : ComponentActivity() {
                     )
 
                     val start = System.currentTimeMillis()
+                    logSmsCheckerCrashStage("send_sms")
                     val sendOutcome = sendRepeated(code, repeatCount)
+                    logSmsCheckerCrashStage("send_sms_complete")
                     val sent = sendOutcome.first
                     val deliveryWarning = sendOutcome.second
 
@@ -3020,6 +3041,7 @@ class MainActivity : ComponentActivity() {
                         val elapsed = System.currentTimeMillis() - start
                         secondsLeft = ((requestTimeoutMs - elapsed + 999) / 1000).coerceAtLeast(0)
 
+                        logSmsCheckerCrashStage("sms_inbox_poll")
                         for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                             lastId = maxOf(lastId, sms.id)
                             if (sms.receivedAt < start) continue
