@@ -99,7 +99,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Full-Signed-Release-v372-Profile-SMS-Crash-Fix
-          path: release-apks/DevMonitor-Full-v371-Live-Gateway-Reconciliation.apk
+          path: release-apks/DevMonitor-Full-v372-Profile-SMS-Crash-Fix.apk
           if-no-files-found: error
           retention-days: 90
 
