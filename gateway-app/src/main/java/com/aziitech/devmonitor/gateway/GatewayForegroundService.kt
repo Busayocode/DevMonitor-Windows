@@ -260,7 +260,12 @@ class GatewayForegroundService : Service() {
         )
         runCatching {
             val note = processDurableReplyInbox(controller)
-            if (!note.isNullOrBlank()) updateNotification("3030 reply event processed immediately. $note")
+            // Once the reply is committed, immediately ask the controller for the next
+            // eligible device instead of waiting for the next periodic heartbeat.
+            val readiness = GatewayPhoneReadiness.inspect(applicationContext)
+            val nextJob = claimControllerWorkIfIdle(controller, readiness, hasValidatedNetwork())
+            val details = listOfNotNull(note, nextJob).filter(String::isNotBlank).joinToString(" ")
+            updateNotification("3030 reply event processed immediately. $details")
         }.onFailure { failure ->
             updateNotification("3030 reply saved locally; immediate controller submission failed and will be reconciled: " +
                 (failure.localizedMessage ?: failure.javaClass.simpleName).take(140))
