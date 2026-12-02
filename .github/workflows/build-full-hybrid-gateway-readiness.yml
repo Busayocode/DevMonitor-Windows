@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-full:
-    name: Test and build signed Full DevMonitor v369
+    name: Test and build signed Full DevMonitor v370
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -96,14 +96,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Full-Signed-Release-v370-SMS-History-Restoration
-          path: release-apks/DevMonitor-Full-v369-Hybrid-Gateway-Readiness.apk
+          path: release-apks/DevMonitor-Full-v370-SMS-History-Restoration.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload APK checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-v369-Hybrid-Gateway-Readiness-SHA256
+          name: DevMonitor-Full-v370-SMS-History-Restoration-SHA256
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
