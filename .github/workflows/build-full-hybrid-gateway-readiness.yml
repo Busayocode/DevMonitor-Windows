@@ -62,8 +62,8 @@ jobs:
 
       - name: Confirm preserved Full app version
         run: |
-          grep -q 'versionCode = 369' app/build.gradle.kts
-          grep -q '5.0.0-FULL-PARTNER-ISOLATION-V369' app/build.gradle.kts
+          grep -q 'versionCode = 370' app/build.gradle.kts
+          grep -q '5.0.0-FULL-SMS-HISTORY-RESTORE-V370' app/build.gradle.kts
 
       - name: Run Full and shared Hybrid regression tests
         run: |
@@ -81,7 +81,7 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "369"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "370"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -89,13 +89,13 @@ jobs:
           EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Full-v369-Hybrid-Gateway-Readiness.apk
+          cp "$APK" release-apks/DevMonitor-Full-v370-SMS-History-Restoration.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
       - name: Upload signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Signed-Release-v369-Hybrid-Gateway-Readiness
+          name: DevMonitor-Full-Signed-Release-v370-SMS-History-Restoration
           path: release-apks/DevMonitor-Full-v369-Hybrid-Gateway-Readiness.apk
           if-no-files-found: error
           retention-days: 90
