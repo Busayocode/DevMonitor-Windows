@@ -11,15 +11,26 @@ import androidx.core.content.ContextCompat
 object SmsInbox {
     data class ReceivedSms(val sender: String, val body: String, val receivedAt: Long, val id: Long)
 
-    fun add(context: Context, sender: String, body: String, receivedAt: Long): ReceivedSms {
+    // Every inbox lookup can happen repeatedly while a query is waiting for a 3030 reply.
+    // Always close the temporary SQLiteOpenHelper so polling does not accumulate open DB handles.
+    private inline fun <T> withStore(context: Context, block: (StateStore) -> T): T {
         val store = StateStore(context.applicationContext)
-        val id = store.addSms(sender, body, receivedAt)
-        return ReceivedSms(sender, body, receivedAt, id)
+        return try {
+            block(store)
+        } finally {
+            store.close()
+        }
     }
 
-    fun after(context: Context, id: Long): List<ReceivedSms> = StateStore(context.applicationContext).smsAfter(id)
-    fun all(context: Context): List<ReceivedSms> = StateStore(context.applicationContext).allSms()
-    fun latestId(context: Context): Long = StateStore(context.applicationContext).latestSmsId()
+    fun add(context: Context, sender: String, body: String, receivedAt: Long): ReceivedSms =
+        withStore(context) { store ->
+            val id = store.addSms(sender, body, receivedAt)
+            ReceivedSms(sender, body, receivedAt, id)
+        }
+
+    fun after(context: Context, id: Long): List<ReceivedSms> = withStore(context) { it.smsAfter(id) }
+    fun all(context: Context): List<ReceivedSms> = withStore(context) { it.allSms() }
+    fun latestId(context: Context): Long = withStore(context) { it.latestSmsId() }
 
     /** Reads the real Android SMS inbox. This is intentionally separate from DevMonitor's
      * local capture table so recovery also works when the app was killed. */
