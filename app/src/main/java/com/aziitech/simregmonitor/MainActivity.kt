@@ -2909,7 +2909,7 @@ class MainActivity : ComponentActivity() {
                                 break
                             }
                             if (pollCycles >= 12 && !allJobsTerminal) pollCycles = 0
-                            delay(5_000)
+                            delay(1_500)
                         }
                         hybridRemoteCompleted = merged.size
                     }
