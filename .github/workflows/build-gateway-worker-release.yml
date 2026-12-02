@@ -1,9 +1,9 @@
-name: DevMonitor Gateway Worker v382 (APK only)
+name: DevMonitor Gateway Worker v384 (live reply + sending screen)
 
 on:
   push:
     branches:
-      - devmonitor-menu-profile-isolation-admin-v369
+      - fix-gateway-live-sms-progress-v371
     paths:
       - 'gateway-app/**'
       - 'gateway-worker-core/**'
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build-gateway-worker:
-    name: Test, build and verify Gateway Worker APK only
+    name: Test, build and verify Gateway Worker v384 APK only
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -84,7 +84,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.aziitech.devmonitor.gateway"
           VERSION_CODE="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$APK")"
-          [ "$VERSION_CODE" = "382" ] || { echo "::error::Expected Worker version 382, found $VERSION_CODE"; exit 1; }
+          [ "$VERSION_CODE" = "384" ] || { echo "::error::Expected Worker version 384, found $VERSION_CODE"; exit 1; }
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -92,14 +92,14 @@ jobs:
           EXPECTED="$(printf '%s' '8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Gateway Worker signing certificate mismatch"; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Gateway-Worker-v382.apk
+          cp "$APK" release-apks/DevMonitor-Gateway-Worker-v384.apk
           sha256sum release-apks/DevMonitor-Gateway-Worker-v382.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
       - name: Upload Gateway Worker APK only
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Gateway-Worker-Signed-Release-v382
+          name: DevMonitor-Gateway-Worker-Signed-Release-v384
           path: release-apks/DevMonitor-Gateway-Worker-v382.apk
           if-no-files-found: error
           retention-days: 90
@@ -107,7 +107,7 @@ jobs:
       - name: Upload Gateway Worker checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Gateway-Worker-SHA256-v382
+          name: DevMonitor-Gateway-Worker-SHA256-v384
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
