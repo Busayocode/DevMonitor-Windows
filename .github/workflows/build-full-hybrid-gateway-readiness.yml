@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix-hybrid-gateway-live-readiness-v369
+      - fix-sms-checker-restore-latest-history-v370
     paths:
       - 'app/**'
       - 'hybrid-core/**'
