@@ -5,6 +5,7 @@ on:
     branches:
       - fix-hybrid-gateway-live-readiness-v369
       - fix-sms-checker-restore-latest-history-v370
+      - fix-gateway-live-sms-progress-v371
     paths:
       - 'app/**'
       - 'hybrid-core/**'
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   build-full:
-    name: Test and build signed Full DevMonitor v370
+    name: Test and build signed Full DevMonitor v371
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -62,8 +63,8 @@ jobs:
 
       - name: Confirm preserved Full app version
         run: |
-          grep -q 'versionCode = 370' app/build.gradle.kts
-          grep -q '5.0.0-FULL-SMS-HISTORY-RESTORE-V370' app/build.gradle.kts
+          grep -q 'versionCode = 371' app/build.gradle.kts
+          grep -q '5.0.0-FULL-LIVE-GATEWAY-RECONCILIATION-V371' app/build.gradle.kts
 
       - name: Run Full and shared Hybrid regression tests
         run: |
@@ -81,7 +82,7 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "370"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "371"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -89,13 +90,13 @@ jobs:
           EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Full-v370-SMS-History-Restoration.apk
+          cp "$APK" release-apks/DevMonitor-Full-v371-Live-Gateway-Reconciliation.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
       - name: Upload signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Signed-Release-v370-SMS-History-Restoration
+          name: DevMonitor-Full-Signed-Release-v371-Live-Gateway-Reconciliation
           path: release-apks/DevMonitor-Full-v370-SMS-History-Restoration.apk
           if-no-files-found: error
           retention-days: 90
@@ -103,7 +104,7 @@ jobs:
       - name: Upload APK checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-v370-SMS-History-Restoration-SHA256
+          name: DevMonitor-Full-v371-Live-Gateway-Reconciliation-SHA256
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
