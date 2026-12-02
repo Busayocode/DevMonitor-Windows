@@ -93,14 +93,14 @@ jobs:
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Gateway Worker signing certificate mismatch"; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
           cp "$APK" release-apks/DevMonitor-Gateway-Worker-v384.apk
-          sha256sum release-apks/DevMonitor-Gateway-Worker-v382.apk | tee release-apks/SHA256SUMS.txt
+          sha256sum release-apks/DevMonitor-Gateway-Worker-v384.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
       - name: Upload Gateway Worker APK only
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Gateway-Worker-Signed-Release-v384
-          path: release-apks/DevMonitor-Gateway-Worker-v382.apk
+          path: release-apks/DevMonitor-Gateway-Worker-v384.apk
           if-no-files-found: error
           retention-days: 90
 
