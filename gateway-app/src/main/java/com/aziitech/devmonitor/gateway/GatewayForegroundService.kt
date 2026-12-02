@@ -86,6 +86,14 @@ class GatewayForegroundService : Service() {
                 enterForeground()
                 serviceScope.launch { cancelActiveAttempt() }
             }
+            ACTION_PROCESS_INBOUND_REPLY -> {
+                // SMS_RECEIVED is an event trigger: submit a correlated 3030 reply now,
+                // independently of the 60-second readiness heartbeat.
+                enterForeground()
+                serviceScope.launch {
+                    processInboundReplyImmediately()
+                }
+            }
             ACTION_RESOLVE_QUARANTINE -> {
                 enterForeground()
                 serviceScope.launch {
@@ -237,6 +245,25 @@ class GatewayForegroundService : Service() {
         } finally {
             inbox.close()
             ledger.close()
+        }
+    }
+
+    private suspend fun processInboundReplyImmediately() {
+        val saved = runCatching { credentials.load() }.getOrNull() ?: return
+        val baseUrl = saved.controllerBaseUrl?.takeIf { it.startsWith("https://", ignoreCase = true) } ?: return
+        val controller = GatewayWorkerControllerClient(
+            baseUrl = baseUrl,
+            gatewayTokenProvider = {
+                credentials.load()?.gatewayToken
+                    ?: throw IllegalStateException("Gateway credential is unavailable")
+            }
+        )
+        runCatching {
+            val note = processDurableReplyInbox(controller)
+            if (!note.isNullOrBlank()) updateNotification("3030 reply event processed immediately. $note")
+        }.onFailure { failure ->
+            updateNotification("3030 reply saved locally; immediate controller submission failed and will be reconciled: " +
+                (failure.localizedMessage ?: failure.javaClass.simpleName).take(140))
         }
     }
 
@@ -698,6 +725,7 @@ class GatewayForegroundService : Service() {
         const val ACTION_RESUME = "com.aziitech.devmonitor.gateway.action.RESUME"
         const val ACTION_STOP = "com.aziitech.devmonitor.gateway.action.STOP"
         const val ACTION_CANCEL_ACTIVE = "com.aziitech.devmonitor.gateway.action.CANCEL_ACTIVE"
+        const val ACTION_PROCESS_INBOUND_REPLY = "com.aziitech.devmonitor.gateway.action.PROCESS_INBOUND_REPLY"
         const val ACTION_RESOLVE_QUARANTINE = "com.aziitech.devmonitor.gateway.action.RESOLVE_QUARANTINE"
         const val EXTRA_OPERATOR_CONFIRMED_INBOX_DRAINED = "operator_confirmed_inbox_drained"
         const val ACTION_STATE_CHANGED = "com.aziitech.devmonitor.gateway.action.STATE_CHANGED"
