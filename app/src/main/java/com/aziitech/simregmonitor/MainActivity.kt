@@ -721,6 +721,41 @@ class MainActivity : ComponentActivity() {
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
         val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
+
+        // Restore the latest completed outcome from each menu's own daily-history DB.
+        // History is authoritative when the active snapshot is missing or older; the
+        // two checker scopes remain isolated and no SMS request is started here.
+        LaunchedEffect(activeProfileId, deviceCheckerSession, partnerCheckerSession, deviceSmsHistoryStore, partnerSmsHistoryStore) {
+            suspend fun restoreLatestCompleted(
+                session: CheckerSessionState,
+                checkerStore: StateStore,
+                historyStore: SmsCheckerDailyHistoryStore
+            ) {
+                if (session.running.value) return
+                val snapshots = withContext(Dispatchers.IO) { historyStore.allDailySnapshots() }
+                val latestByCode = snapshots
+                    .groupBy { canonicalDeviceCode(it.record.code).uppercase(Locale.US) }
+                    .mapNotNull { (key, events) -> events.maxByOrNull { it.completedAt }?.let { key to it.record } }
+                    .toMap()
+                if (latestByCode.isEmpty() || session.running.value) return
+                val merged = session.records.value.toMutableMap()
+                latestByCode.forEach { (key, savedRecord) ->
+                    val existingEntry = merged.entries.firstOrNull { canonicalDeviceCode(it.key).uppercase(Locale.US) == key }
+                    val existing = existingEntry?.value
+                    if (existing == null || savedRecord.completedAt > existing.completedAt ||
+                        (existing.result == null && savedRecord.result != null)) {
+                        if (existingEntry != null && existingEntry.key != savedRecord.code) merged.remove(existingEntry.key)
+                        merged[savedRecord.code] = savedRecord
+                    }
+                }
+                if (merged != session.records.value) {
+                    session.records.value = merged
+                    withContext(Dispatchers.IO) { checkerStore.saveCurrent(session.codes.value, merged) }
+                }
+            }
+            restoreLatestCompleted(deviceCheckerSession, deviceCheckerStore, deviceSmsHistoryStore)
+            restoreLatestCompleted(partnerCheckerSession, partnerCheckerStore, partnerSmsHistoryStore)
+        }
         var input by checkerSession.input
         var codes by checkerSession.codes
         var records by checkerSession.records
@@ -1263,8 +1298,6 @@ class MainActivity : ComponentActivity() {
             store.setSetting(SETTING_MY_DEVICES_CODES, profile.codes.joinToString("|"))
             store.setSetting(SETTING_MY_DEVICES_SETUP, if (profile.userType.isBlank() && profile.codes.isEmpty()) "false" else "true")
             codes = profile.codes
-            records = emptyMap()
-            store.saveCurrent(codes, records)
         }
 
         fun switchProfile(profile: DeviceProfile) {
