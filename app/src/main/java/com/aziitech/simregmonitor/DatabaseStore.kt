@@ -222,10 +222,22 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
     fun recordSmsQuery(operationId:String,code:String,destination:String,sentAt:Long,attempt:Int):Long = writableDatabase.insert("sms_query_attempts",null,ContentValues().apply{put("operation_id",operationId);put("code",canonicalDeviceCode(code));put("destination",destination);put("sent_at",sentAt);put("attempt",attempt)})
     data class SmsQueryAttempt(val id:Long,val operationId:String,val code:String,val destination:String,val sentAt:Long,val attempt:Int)
     fun smsQueryAttemptsForCodes(codes:List<String>, since:Long=0L):List<SmsQueryAttempt>{
-        if(codes.isEmpty()) return emptyList()
-        val placeholders=codes.joinToString(","){"?"}; val args=(codes.map(::canonicalDeviceCode)+listOf(since.toString())).toTypedArray(); val out=mutableListOf<SmsQueryAttempt>()
-        readableDatabase.rawQuery("SELECT id,operation_id,code,destination,sent_at,attempt FROM sms_query_attempts WHERE code IN ($placeholders) AND sent_at>=? ORDER BY sent_at",args).use{c->while(c.moveToNext())out.add(SmsQueryAttempt(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4),c.getInt(5)))}
-        return out
+        // Keep comfortably below SQLite's 999-variable limit on older Android releases.
+        // One additional bind parameter is used for the since timestamp.
+        val normalizedCodes = codes.map(::canonicalDeviceCode).filter{it.isNotBlank()}.distinct()
+        if(normalizedCodes.isEmpty()) return emptyList()
+        val out = mutableListOf<SmsQueryAttempt>()
+        normalizedCodes.chunked(400).forEach { chunk ->
+            val placeholders = chunk.joinToString(","){"?"}
+            val args = (chunk + since.toString()).toTypedArray()
+            readableDatabase.rawQuery(
+                "SELECT id,operation_id,code,destination,sent_at,attempt FROM sms_query_attempts WHERE code IN ($placeholders) AND sent_at>=? ORDER BY sent_at",
+                args
+            ).use { c ->
+                while(c.moveToNext()) out.add(SmsQueryAttempt(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4),c.getInt(5)))
+            }
+        }
+        return out.sortedBy{it.sentAt}
     }
     fun pruneSmsQueryAttempts(keepDays:Int=14){val cutoff=System.currentTimeMillis()-keepDays.coerceIn(1,90)*24L*60L*60L*1000L;writableDatabase.delete("sms_query_attempts","sent_at<?",arrayOf(cutoff.toString()))}
     fun clearSmsRecoveryData(){writableDatabase.beginTransaction();try{writableDatabase.delete("sms_query_attempts",null,null);writableDatabase.setTransactionSuccessful()}finally{writableDatabase.endTransaction()}}
