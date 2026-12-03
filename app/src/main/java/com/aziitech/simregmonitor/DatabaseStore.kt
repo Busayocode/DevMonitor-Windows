@@ -1,3 +1,4 @@
+// v374: batched SMS recovery lookup avoids SQLite host-parameter limits.
 package com.aziitech.simregmonitor
 
 import android.content.Context
