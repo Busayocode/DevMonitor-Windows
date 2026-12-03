@@ -98,3 +98,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+// v374 release build: keep version metadata aligned with the release workflow.
