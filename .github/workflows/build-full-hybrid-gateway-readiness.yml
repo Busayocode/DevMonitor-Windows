@@ -65,9 +65,11 @@ jobs:
           } >> gradle.properties
 
       - name: Confirm preserved Full app version
+        shell: bash
         run: |
+          set -euo pipefail
           grep -q 'versionCode = 374' app/build.gradle.kts
-          grep -q '5.0.0-FULL-SMS-INBOX-DB-LIFECYCLE-FIX-V373' app/build.gradle.kts
+          grep -q 'versionName = "5.0.0-FULL-SMS-SQLITE-VARIABLE-LIMIT-FIX-V374"' app/build.gradle.kts
 
       - name: Run Full and shared Hybrid regression tests
         run: |
@@ -85,7 +87,8 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "373"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "374"
+          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-SMS-SQLITE-VARIABLE-LIMIT-FIX-V374"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -93,21 +96,21 @@ jobs:
           EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Full-v373-SMS-SQLite-Variable-Limit-Fix.apk
+          cp "$APK" release-apks/DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
       - name: Upload signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Signed-Release-v373-SMS-Inbox-DB-Lifecycle-Fix
-          path: release-apks/DevMonitor-Full-v373-SMS-Inbox-DB-Lifecycle-Fix.apk
+          name: DevMonitor-Full-Signed-Release-v374-SMS-SQLite-Variable-Limit-Fix
+          path: release-apks/DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload APK checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-v373-SMS-Inbox-DB-Lifecycle-Fix-SHA256
+          name: DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix-SHA256
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
