@@ -1,3 +1,4 @@
+// v374 build trigger: workflow version check has been aligned with this release.
 // v374: batched SMS recovery lookup avoids SQLite host-parameter limits.
 package com.aziitech.simregmonitor
 
