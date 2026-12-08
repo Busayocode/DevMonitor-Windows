@@ -2,7 +2,7 @@ name: Retain Latest 5 Artifacts per DevMonitor App
 
 on:
   schedule:
-    - cron: '24 20 8 12 *'
+    - cron: '17 0 */3 * *'
   workflow_dispatch:
 
 permissions:
