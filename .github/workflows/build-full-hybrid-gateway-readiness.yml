@@ -88,8 +88,8 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "374"
-          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-SMS-SQLITE-VARIABLE-LIMIT-FIX-V374"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "375"
+          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-PROFILE-SWITCH-DB-HANDLE-FIX-V375"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -104,7 +104,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Full-Signed-Release-v375-Profile-Switch-DB-Handle-Fix
-          path: release-apks/DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix.apk
+          path: release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
           if-no-files-found: error
           retention-days: 90
 
