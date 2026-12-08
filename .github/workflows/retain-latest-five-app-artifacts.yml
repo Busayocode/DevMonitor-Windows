@@ -1,6 +1,8 @@
 name: Retain Latest 5 Artifacts per DevMonitor App
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17 0 */3 * *'
   workflow_dispatch:
@@ -15,6 +17,7 @@ concurrency:
 
 jobs:
   retain:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[run-artifact-cleanup]')
     name: Keep latest 5 builds for each app type
     runs-on: ubuntu-latest
     steps:
