@@ -1,5 +1,5 @@
 name: DevMonitor Full APK — Hybrid Gateway Readiness Fix
-# v374 SMS recovery SQLite variable-limit fix
+# v375 idempotent profile database switch fix
 
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - fix-gateway-live-sms-progress-v371
       - fix-profile-sms-checker-crash-hybrid-copy-v372
       - fix-sms-checker-sqlite-variable-limit-v374
+      - fix-full-profile-switch-db-handle-v375
     paths:
       - 'app/**'
       - 'hybrid-core/**'
@@ -24,7 +25,7 @@ concurrency:
 
 jobs:
   build-full:
-    name: Test and build signed Full DevMonitor v374
+    name: Test and build signed Full DevMonitor v375
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -68,8 +69,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 374' app/build.gradle.kts
-          grep -q 'versionName = "5.0.0-FULL-SMS-SQLITE-VARIABLE-LIMIT-FIX-V374"' app/build.gradle.kts
+          grep -q 'versionCode = 375' app/build.gradle.kts
+          grep -q 'versionName = "5.0.0-FULL-PROFILE-SWITCH-DB-HANDLE-FIX-V375"' app/build.gradle.kts
 
       - name: Run Full and shared Hybrid regression tests
         run: |
@@ -96,13 +97,13 @@ jobs:
           EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix.apk
+          cp "$APK" release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
       - name: Upload signed Full DevMonitor APK
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-Signed-Release-v374-SMS-SQLite-Variable-Limit-Fix
+          name: DevMonitor-Full-Signed-Release-v375-Profile-Switch-DB-Handle-Fix
           path: release-apks/DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix.apk
           if-no-files-found: error
           retention-days: 90
@@ -110,7 +111,7 @@ jobs:
       - name: Upload APK checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DevMonitor-Full-v374-SMS-SQLite-Variable-Limit-Fix-SHA256
+          name: DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix-SHA256
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
