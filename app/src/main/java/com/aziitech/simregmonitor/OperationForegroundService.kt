@@ -79,7 +79,11 @@ class OperationForegroundService : Service() {
     }
 
     private fun ensureNotificationChannel() {
-        ensureNotificationChannel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "DevMonitor active operations", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+            )
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
