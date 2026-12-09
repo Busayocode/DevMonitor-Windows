@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devmonitor-menu-profile-isolation-admin-v369
+      - feature/device-partner-code-rules-all-apps
     paths:
       - 'gateway-edition-app/**'
       - 'hybrid-core/**'
