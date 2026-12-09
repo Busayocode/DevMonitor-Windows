@@ -54,6 +54,34 @@ class OperationForegroundService : Service() {
             }
     }
 
+    /**
+     * Promote the service during onCreate, before any operation-specific handling.
+     * Android's startForegroundService() deadline applies even when the incoming
+     * command is a stop/pause action, so every launch path must be foreground-safe.
+     */
+    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannel()
+        val bootstrapNotification = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(com.aziitech.simregmonitor.R.drawable.ic_devmonitor_notification)
+            .setContentTitle("DevMonitor")
+            .setContentText("Preparing operation…")
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(this, ID, bootstrapNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(ID, bootstrapNotification)
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        ensureNotificationChannel()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
