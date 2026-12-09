@@ -190,7 +190,7 @@ object SimRegReportParser {
             SimRegReportRow(
                 tradeCode = r.getOrNull(trade).orEmpty().trim().uppercase(Locale.US),
                 partnerName = r.getOrNull(partner).orEmpty().trim(),
-                deviceId = r.getOrNull(device).orEmpty().trim(),
+                deviceId = canonicalDeviceCode(r.getOrNull(device).orEmpty()),
                 cluster = r.getOrNull(cluster).orEmpty().trim(),
                 region = r.getOrNull(region).orEmpty().trim(),
                 territory = r.getOrNull(territory).orEmpty().trim(),
