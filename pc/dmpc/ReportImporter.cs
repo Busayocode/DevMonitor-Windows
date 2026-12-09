@@ -52,7 +52,11 @@ public static class ReportImporter
             var genericTradeCode=Find("code");
             if(genericTradeCode>0 && genericTradeCode!=deviceCol) trade=genericTradeCode;
         }
-        var partner=Col("partner","name");var cluster=Col("cluster");
+        // Do not mistake a "Partner Code" column for the partner-name column.
+        var partner=Find("partner name");
+        if(partner<1) partner=Find("channel partner");
+        if(partner<1) partner=Find("name");
+        var cluster=Col("cluster");
         var region=Col("region");var territory=Col("territory");var staff=Col("staff");
         var map=new Dictionary<string,DeviceRow>(StringComparer.OrdinalIgnoreCase);
         foreach(var row in rows.Skip(1)){
