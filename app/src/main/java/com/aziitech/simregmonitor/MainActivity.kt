@@ -537,19 +537,14 @@ class MainActivity : ComponentActivity() {
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     /**
-     * 3030 accepts the short device form only. Keep the user's original long
-     * code in the database/UI, but convert it immediately before transmission.
-     * Example: GLO-GD-OGN-da3-3GOGN047-666D -> GLO-GD-666D.
+     * Apply the shared device-only rule at the 3030 boundary. Device codes
+     * become PREFIX- plus their final four characters; partner codes are
+     * uppercased by canonicalDeviceCode but are never shortened or rewritten.
      */
     private fun smsCodeForDestination(code: String, destination: String): String {
         val cleanCode = code.trim().uppercase(Locale.US)
         if (destination.trim() != DEFAULT_SMS_DESTINATION) return cleanCode
-        val match = Regex("^(GLO-(?:GD|DD|FD))-(?:.+)-([A-Z0-9]+)$").matchEntire(cleanCode)
-        return if (match != null) {
-            "${match.groupValues[1]}-${match.groupValues[2]}"
-        } else {
-            cleanCode
-        }
+        return canonicalDeviceCode(cleanCode)
     }
 
     private fun sendSms(code: String, subscriptionId: Int?, destination: String): Boolean {
