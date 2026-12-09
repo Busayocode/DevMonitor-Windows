@@ -466,3 +466,5 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
     companion object{private const val DB_NAME="simreg_monitor.db";private const val DB_VERSION=15;const val SETTING_RETENTION_MONTHS="retention_months"}
 }
 data class DatabaseCode(val code:String,val type:String,val archived:Boolean,val updatedAt:Long)
+
+// Release trigger: Full v375 GitHub Release delivery.
