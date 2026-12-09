@@ -9,7 +9,7 @@ on:
       - fix-gateway-live-sms-progress-v371
       - fix-profile-sms-checker-crash-hybrid-copy-v372
       - fix-sms-checker-sqlite-variable-limit-v374
-      - fix-full-profile-switch-db-handle-v377
+      - fix-full-profile-switch-db-handle-v375
       - fix-full-foreground-service-promotion-v376
     paths:
       - 'app/**'
@@ -89,8 +89,8 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "375"
-          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-PROFILE-SWITCH-DB-HANDLE-FIX-V375"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "377"
+          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-LOCAL-DEFAULT-FOREGROUND-SERVICE-FIX-V377"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -105,15 +105,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: full-devmonitor-v377
-          name: DevMonitor Full v375
+          name: DevMonitor Full v377
           body: |
-            Full DevMonitor v375 — foreground-service startup promotion fix.
+            Full DevMonitor v377 — Local Only is the default until Hybrid is explicitly enabled; operation service is promoted immediately and creates its notification channel safely.
 
             Built and verified by GitHub Actions. The APK package ID, version metadata and release signing certificate are checked before publication. SHA-256 checksum is attached.
           draft: false
           prerelease: true
           files: |
-            release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
+            release-apks/DevMonitor-Full-v377-Local-Default-Foreground-Service-Fix.apk
             release-apks/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
