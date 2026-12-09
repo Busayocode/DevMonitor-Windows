@@ -73,6 +73,13 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
+      - name: Verify Gateway Edition v367 profile-switch release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'versionCode = 367' gateway-edition-app/build.gradle.kts
+          grep -q '5.0.0-GATEWAY-EDITION-PROFILE-SWITCH-DB-HANDLE-FIX-V367' gateway-edition-app/build.gradle.kts
+
       - name: Launch Gateway Edition on Android 10 emulator (4-minute limit; non-blocking)
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
