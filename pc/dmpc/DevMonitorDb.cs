@@ -98,7 +98,7 @@ public sealed class DevMonitorDb : IDisposable
                 c.CommandText=@"INSERT INTO hq_rows(month,device_id,trade_code,partner_name,cluster,region,territory,staff_name,obs_date,value)
                                  VALUES($m,$id,$t,$p,$c,$r,$te,$s,$d,$v)";
                 c.Parameters.AddWithValue("$m",monthKey);c.Parameters.AddWithValue("$id",DeviceCodeRules.Normalize(row.DeviceId));
-                c.Parameters.AddWithValue("$t",row.TradeCode);c.Parameters.AddWithValue("$p",row.PartnerName);
+                c.Parameters.AddWithValue("$t",DeviceCodeRules.NormalizePartnerCode(row.TradeCode));c.Parameters.AddWithValue("$p",row.PartnerName);
                 c.Parameters.AddWithValue("$c",row.Cluster);c.Parameters.AddWithValue("$r",row.Region);
                 c.Parameters.AddWithValue("$te",row.Territory);c.Parameters.AddWithValue("$s",row.StaffName);
                 c.Parameters.AddWithValue("$d",kv.Key.ToString("yyyy-MM-dd"));c.Parameters.AddWithValue("$v",kv.Value);
@@ -182,8 +182,8 @@ public sealed class DevMonitorDb : IDisposable
             FROM hq_rows WHERE month=$m ORDER BY device_id,obs_date";c.Parameters.AddWithValue("$m",key);
         using var r=c.ExecuteReader();var map=new Dictionary<string,DeviceRow>(StringComparer.OrdinalIgnoreCase);
         while(r.Read()){
-            var id=r.GetString(0);
-            if(!map.TryGetValue(id,out var row)){row=new DeviceRow(id,r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6),new());map[id]=row;}
+            var id=DeviceCodeRules.Normalize(r.GetString(0));
+            if(!map.TryGetValue(id,out var row)){row=new DeviceRow(id,DeviceCodeRules.NormalizePartnerCode(r.GetString(1)),r.GetString(2),r.GetString(3),r.GetString(4),r.GetString(5),r.GetString(6),new());map[id]=row;}
             row.Daily[DateTime.Parse(r.GetString(7))]=r.GetInt32(8);
         }
         return map.Values.ToList();
