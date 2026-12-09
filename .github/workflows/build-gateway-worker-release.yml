@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix-gateway-live-sms-progress-v371
+      - feature/device-partner-code-rules-all-apps
     paths:
       - 'gateway-app/**'
       - 'gateway-worker-core/**'
