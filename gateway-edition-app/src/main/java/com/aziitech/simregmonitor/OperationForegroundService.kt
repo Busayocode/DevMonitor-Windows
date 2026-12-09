@@ -54,6 +54,30 @@ class OperationForegroundService : Service() {
             }
     }
 
+    /** Promote immediately so every startForegroundService() launch meets Android's deadline. */
+    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannel()
+        val bootstrap = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("DevMonitor Gateway Edition")
+            .setContentText("Preparing operation…")
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceCompat.startForeground(this, ID, bootstrap, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(ID, bootstrap)
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        ensureNotificationChannel()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
