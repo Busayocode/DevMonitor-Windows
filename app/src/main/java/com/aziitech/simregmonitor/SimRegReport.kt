@@ -188,7 +188,7 @@ object SimRegReportParser {
             }.toMap()
             val grand = if (total >= 0) numberOrNull(r.getOrNull(total)) ?: daily.values.sum() else daily.values.sum()
             SimRegReportRow(
-                tradeCode = r.getOrNull(trade).orEmpty().trim(),
+                tradeCode = r.getOrNull(trade).orEmpty().trim().uppercase(Locale.US),
                 partnerName = r.getOrNull(partner).orEmpty().trim(),
                 deviceId = r.getOrNull(device).orEmpty().trim(),
                 cluster = r.getOrNull(cluster).orEmpty().trim(),
