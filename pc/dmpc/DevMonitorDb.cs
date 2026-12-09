@@ -97,7 +97,7 @@ public sealed class DevMonitorDb : IDisposable
                 using var c=_db.CreateCommand();c.Transaction=tx;
                 c.CommandText=@"INSERT INTO hq_rows(month,device_id,trade_code,partner_name,cluster,region,territory,staff_name,obs_date,value)
                                  VALUES($m,$id,$t,$p,$c,$r,$te,$s,$d,$v)";
-                c.Parameters.AddWithValue("$m",monthKey);c.Parameters.AddWithValue("$id",Canonical(row.DeviceId));
+                c.Parameters.AddWithValue("$m",monthKey);c.Parameters.AddWithValue("$id",DeviceCodeRules.Normalize(row.DeviceId));
                 c.Parameters.AddWithValue("$t",row.TradeCode);c.Parameters.AddWithValue("$p",row.PartnerName);
                 c.Parameters.AddWithValue("$c",row.Cluster);c.Parameters.AddWithValue("$r",row.Region);
                 c.Parameters.AddWithValue("$te",row.Territory);c.Parameters.AddWithValue("$s",row.StaffName);
@@ -193,7 +193,7 @@ public sealed class DevMonitorDb : IDisposable
     {
         using var c=_db.CreateCommand();
         c.CommandText="INSERT INTO phone_query_results(device_id,status,today,mtd,active,bar48,bar96,result_at,raw) VALUES($id,$st,$t,$m,$a,$b48,$b96,$at,$raw)";
-        c.Parameters.AddWithValue("$id",Canonical(q.DeviceId)); c.Parameters.AddWithValue("$st",q.Status);
+        c.Parameters.AddWithValue("$id",DeviceCodeRules.Normalize(q.DeviceId)); c.Parameters.AddWithValue("$st",q.Status);
         c.Parameters.AddWithValue("$t",(object?)q.Today??DBNull.Value); c.Parameters.AddWithValue("$m",(object?)q.Mtd??DBNull.Value);
         c.Parameters.AddWithValue("$a",(object?)q.Active??DBNull.Value); c.Parameters.AddWithValue("$b48",(object?)q.Bar48??DBNull.Value);
         c.Parameters.AddWithValue("$b96",(object?)q.Bar96??DBNull.Value); c.Parameters.AddWithValue("$at",q.ResultAt.ToString("O"));
@@ -211,7 +211,7 @@ public sealed class DevMonitorDb : IDisposable
     {
         using var c=_db.CreateCommand();
         c.CommandText="SELECT device_id,status,today,mtd,active,bar48,bar96,result_at,raw FROM phone_query_results "+(string.IsNullOrWhiteSpace(device)?"":"WHERE device_id=$id ")+"ORDER BY result_at DESC LIMIT 500";
-        if(!string.IsNullOrWhiteSpace(device)) c.Parameters.AddWithValue("$id",Canonical(device));
+        if(!string.IsNullOrWhiteSpace(device)) c.Parameters.AddWithValue("$id",DeviceCodeRules.Normalize(device));
         using var r=c.ExecuteReader(); var list=new List<PhoneQueryResult>();
         while(r.Read()) list.Add(new PhoneQueryResult(r.GetString(0),r.GetString(1),r.IsDBNull(2)?null:r.GetInt32(2),r.IsDBNull(3)?null:r.GetInt32(3),r.IsDBNull(4)?null:r.GetInt32(4),r.IsDBNull(5)?null:r.GetInt32(5),r.IsDBNull(6)?null:r.GetInt32(6),DateTime.Parse(r.GetString(7)),r.GetString(8)));
         return list;
@@ -328,8 +328,8 @@ public sealed class DevMonitorDb : IDisposable
     {
         var rows=LoadMonth(month);
         if(string.IsNullOrWhiteSpace(query)) return rows;
-        var q=Canonical(query);
-        return rows.Where(x => Canonical(x.DeviceId).Contains(q) ||
+        var q=Canonical(query); var qDevice=DeviceCodeRules.Normalize(query);
+        return rows.Where(x => DeviceCodeRules.Normalize(x.DeviceId).Contains(qDevice, StringComparison.OrdinalIgnoreCase) ||
             Canonical(x.TradeCode).Contains(q) ||
             x.PartnerName.Contains(query,StringComparison.OrdinalIgnoreCase) ||
             x.Region.Contains(query,StringComparison.OrdinalIgnoreCase) ||
@@ -340,10 +340,10 @@ public sealed class DevMonitorDb : IDisposable
 
     public List<(DateTime Date,int Value)> DailyTrend(DateTime month, IEnumerable<string>? scope=null)
     {
-        var allowed=scope?.Select(Canonical).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var allowed=scope?.Select(DeviceCodeRules.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rows=LoadMonth(month);
         return rows.SelectMany(r=>r.Daily.Select(d=>(d.Key,d.Value,r.DeviceId)))
-            .Where(x=>allowed==null || allowed.Contains(Canonical(x.DeviceId)))
+            .Where(x=>allowed==null || allowed.Contains(DeviceCodeRules.Normalize(x.DeviceId)))
             .GroupBy(x=>x.Key.Date).OrderBy(x=>x.Key).Select(g=>(g.Key,g.Sum(x=>x.Value))).ToList();
     }
 
@@ -356,8 +356,8 @@ public sealed class DevMonitorDb : IDisposable
 
     public List<(DateTime Date,int Value)> DeviceHistory(string deviceId, DateTime month)
     {
-        var id=Canonical(deviceId);
-        var row=LoadMonth(month).FirstOrDefault(x=>Canonical(x.DeviceId)==id);
+        var id=DeviceCodeRules.Normalize(deviceId);
+        var row=LoadMonth(month).FirstOrDefault(x=>DeviceCodeRules.Normalize(x.DeviceId)==id);
         return row?.Daily.OrderBy(x=>x.Key).Select(x=>(x.Key,x.Value)).ToList() ?? new();
     }
 
