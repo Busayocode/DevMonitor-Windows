@@ -28,4 +28,12 @@ class DeviceCodeRulesTest {
         assertEquals("GLO-ZZ-5678", canonicalDeviceCode(code))
         assertTrue(QueryType.from(code) == QueryType.DEVICE)
     }
+    
+    @Test fun partnerCodesAreUppercasedWithoutShortening() {
+        assertEquals(
+            "PARTNER-OGN-2F0-FROGU0255-076A",
+            canonicalDeviceCode("partner-OGN-2F0-FROGU0255-076a")
+        )
+        assertTrue(QueryType.from("partner-OGN-2F0-FROGU0255-076a") == QueryType.PARTNER)
+    }
 }
