@@ -12,6 +12,7 @@ on:
       - 'gradlew'
       - 'settings.gradle.kts'
       - 'build.gradle.kts'
+      - '.github/workflows/build-cross-app-release-apks.yml'
   workflow_dispatch:
 
 permissions:
@@ -117,7 +118,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Gateway-Edition-Signed-Release-v367
-          path: release-apks/DevMonitor-Gateway-Edition-v366.apk
+          path: release-apks/DevMonitor-Gateway-Edition-v367.apk
           if-no-files-found: error
           retention-days: 90
 
