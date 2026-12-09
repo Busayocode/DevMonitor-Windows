@@ -10,13 +10,19 @@ import java.time.LocalDate
  */
 class StateStore(context: Context, private val isolatedDatabaseName: String? = null) {
     private val appContext = context.applicationContext
+    private val profilePrefs = appContext.getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE)
+    // Track the profile represented by this handle. Profile changes can be observed both
+    // synchronously by switchProfile() and asynchronously by Compose effects; make the
+    // operation idempotent so a second observer cannot close the handle just installed.
+    private var activeProfileId: String? = if (isolatedDatabaseName == null) {
+        profilePrefs.getString(ProfileStore.ACTIVE_ID_PREF, null)?.takeIf { it.isNotBlank() }
+    } else null
     private var db = openForActiveProfile()
     val database: DatabaseStore get() = db
 
     private fun openForActiveProfile(): DatabaseStore {
         isolatedDatabaseName?.let { return DatabaseStore(appContext, it) }
-        val activeId = appContext.getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(ProfileStore.ACTIVE_ID_PREF, null)
+        val activeId = activeProfileId
         return if (activeId.isNullOrBlank()) {
             DatabaseStore(appContext, ProfileDatabaseNames.LEGACY_DATABASE)
         } else {
@@ -25,16 +31,19 @@ class StateStore(context: Context, private val isolatedDatabaseName: String? = n
     }
 
     fun switchProfile(profileId: String) {
+        require(profileId.isNotBlank()) { "Profile ID must not be blank" }
+        if (isolatedDatabaseName == null && activeProfileId == profileId) return
         db.close()
-        appContext.getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putString(ProfileStore.ACTIVE_ID_PREF, profileId).apply()
+        profilePrefs.edit().putString(ProfileStore.ACTIVE_ID_PREF, profileId).apply()
+        activeProfileId = profileId
         db = openForActiveProfile()
     }
 
     fun clearActiveProfile() {
+        if (isolatedDatabaseName == null && activeProfileId == null) return
         db.close()
-        appContext.getSharedPreferences(ProfileStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().remove(ProfileStore.ACTIVE_ID_PREF).apply()
+        profilePrefs.edit().remove(ProfileStore.ACTIVE_ID_PREF).apply()
+        activeProfileId = null
         db = openForActiveProfile()
     }
 
