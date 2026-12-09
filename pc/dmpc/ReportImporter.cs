@@ -18,7 +18,18 @@ public static class ReportImporter
             for(int i=0;i<header.Count;i++) if(names.Any(n=>header[i].Contains(n,StringComparison.OrdinalIgnoreCase))) return i+1;
             return -1;
         }
-        var deviceCol=Find("device","serial","code","sim");
+        // Prefer an explicitly named device column. A generic "code" match
+        // must never capture a preceding Trade/Partner Code column.
+        var deviceCol=Find("device");
+        if(deviceCol<1) deviceCol=Find("serial");
+        if(deviceCol<1) deviceCol=Find("sim");
+        if(deviceCol<1) {
+            var genericCode=Find("code");
+            if(genericCode>0 &&
+               !header[genericCode-1].Contains("partner",StringComparison.OrdinalIgnoreCase) &&
+               !header[genericCode-1].Contains("trade",StringComparison.OrdinalIgnoreCase))
+                deviceCol=genericCode;
+        }
         if(deviceCol<1) throw new InvalidDataException("Could not identify the device/code column.");
 
         var dateCols=new List<(int col,DateTime date)>();
@@ -36,7 +47,12 @@ public static class ReportImporter
         int Col(string text, string fallback=""){
             var i=Find(text);return i>0?i:Find(fallback);
         }
-        var trade=Col("trade","code");var partner=Col("partner","name");var cluster=Col("cluster");
+        var trade=Find("trade");
+        if(trade<1) {
+            var genericTradeCode=Find("code");
+            if(genericTradeCode>0 && genericTradeCode!=deviceCol) trade=genericTradeCode;
+        }
+        var partner=Col("partner","name");var cluster=Col("cluster");
         var region=Col("region");var territory=Col("territory");var staff=Col("staff");
         var map=new Dictionary<string,DeviceRow>(StringComparer.OrdinalIgnoreCase);
         foreach(var row in rows.Skip(1)){
