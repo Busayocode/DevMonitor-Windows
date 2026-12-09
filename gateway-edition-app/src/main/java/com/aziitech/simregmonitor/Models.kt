@@ -11,6 +11,9 @@ data class QueryItem(val code: String, val type: QueryType = QueryType.from(code
  */
 fun canonicalDeviceCode(code: String): String {
     val clean = code.trim().uppercase(java.util.Locale.US)
+    // QueryType is the boundary between device identifiers and partner codes.
+    // Partner codes are uppercased but never shortened or structurally rewritten.
+    if (QueryType.from(clean) != QueryType.DEVICE) return clean
     val match = Regex("^(GLO-[A-Z]{2})-(?:.+)-([A-Z0-9]{4})$").matchEntire(clean)
     return if (match != null) "${match.groupValues[1]}-${match.groupValues[2]}" else clean
 }
@@ -19,8 +22,7 @@ enum class QueryType {
     DEVICE, PARTNER, UNKNOWN;
     companion object {
         fun from(code: String): QueryType = when {
-            (code.matches(Regex("GLO-(GD|DD|FD|FR|FH)-.*", RegexOption.IGNORE_CASE)) ||
-                code.matches(Regex("GLO-[A-Z]{2}-(?:[A-Z0-9]+-){2,}[A-Z0-9]{4}", RegexOption.IGNORE_CASE))) -> DEVICE
+            code.matches(Regex("GLO-[A-Z]{2}-.+", RegexOption.IGNORE_CASE)) -> DEVICE
             code.trim().isNotEmpty() -> PARTNER
             else -> UNKNOWN
         }
