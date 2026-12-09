@@ -128,3 +128,5 @@ jobs:
           path: release-apks/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
+
+# Trigger Gateway Edition v367 profile-switch database-handle regression build.
