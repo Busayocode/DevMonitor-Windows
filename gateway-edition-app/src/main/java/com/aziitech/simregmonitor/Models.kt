@@ -19,7 +19,8 @@ enum class QueryType {
     DEVICE, PARTNER, UNKNOWN;
     companion object {
         fun from(code: String): QueryType = when {
-            code.matches(Regex("GLO-[A-Z]{2}-.*", RegexOption.IGNORE_CASE)) -> DEVICE
+            (code.matches(Regex("GLO-(GD|DD|FD|FR|FH)-.*", RegexOption.IGNORE_CASE)) ||
+                code.matches(Regex("GLO-[A-Z]{2}-(?:[A-Z0-9]+-){2,}[A-Z0-9]{4}", RegexOption.IGNORE_CASE))) -> DEVICE
             code.trim().isNotEmpty() -> PARTNER
             else -> UNKNOWN
         }
