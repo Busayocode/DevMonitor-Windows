@@ -73,6 +73,24 @@ jobs:
           grep -q 'versionCode = 377' app/build.gradle.kts
           grep -q 'versionName = "5.0.0-FULL-LOCAL-DEFAULT-FOREGROUND-SERVICE-FIX-V377"' app/build.gradle.kts
 
+      - name: Verify Firebase Crashlytics release instrumentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'id("com.google.gms.google-services")' app/build.gradle.kts
+          grep -q 'id("com.google.firebase.crashlytics")' app/build.gradle.kts
+          grep -q 'implementation("com.google.firebase:firebase-crashlytics")' app/build.gradle.kts
+          grep -q 'firebase_crashlytics_collection_enabled' app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          import json
+          with open("app/google-services.json", encoding="utf-8") as f:
+              config = json.load(f)
+          package_names = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in config.get("client", [])]
+          if "com.aziitech.simregmonitor" not in package_names:
+              raise SystemExit("Firebase config does not contain the Full DevMonitor package ID")
+          print("Crashlytics SDK, Gradle plugins, collection flag and Firebase package config verified.")
+          PY
+
       - name: Run Full and shared Hybrid regression tests
         run: |
           chmod +x ./gradlew
