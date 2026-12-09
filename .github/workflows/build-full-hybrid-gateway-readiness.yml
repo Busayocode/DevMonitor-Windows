@@ -11,6 +11,7 @@ on:
       - fix-sms-checker-sqlite-variable-limit-v374
       - fix-full-profile-switch-db-handle-v375
       - fix-full-foreground-service-promotion-v376
+      - feature/device-partner-code-rules-all-apps
     paths:
       - 'app/**'
       - 'hybrid-core/**'
