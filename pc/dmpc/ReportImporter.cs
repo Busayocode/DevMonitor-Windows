@@ -49,8 +49,26 @@ public static class ReportImporter
         }
         var trade=Find("trade");
         if(trade<1) {
-            var genericTradeCode=Find("code");
-            if(genericTradeCode>0 && genericTradeCode!=deviceCol) trade=genericTradeCode;
+            for(int i=0;i<header.Count;i++) {
+                var h=header[i];
+                if(i+1!=deviceCol &&
+                   h.Contains("partner",StringComparison.OrdinalIgnoreCase) &&
+                   h.Contains("code",StringComparison.OrdinalIgnoreCase)) {
+                    trade=i+1;
+                    break;
+                }
+            }
+        }
+        if(trade<1) {
+            for(int i=0;i<header.Count;i++) {
+                var h=header[i];
+                if(i+1!=deviceCol &&
+                   h.Contains("code",StringComparison.OrdinalIgnoreCase) &&
+                   !h.Contains("device",StringComparison.OrdinalIgnoreCase)) {
+                    trade=i+1;
+                    break;
+                }
+            }
         }
         // Do not mistake a "Partner Code" column for the partner-name column.
         var partner=Find("partner name");
