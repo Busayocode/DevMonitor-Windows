@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - devmonitor-cross-app-communication-hardening-v368
+      - feature/device-partner-code-rules-all-apps
     paths:
       - 'pc/dmpc/**'
       - '.github/workflows/build-pc-cross-app-release.yml'
@@ -25,7 +26,7 @@ jobs:
       - name: Checkout the same isolated branch as the Android release
         uses: actions/checkout@v4
         with:
-          ref: devmonitor-cross-app-communication-hardening-v368
+          ref: ${{ github.ref_name }}
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
