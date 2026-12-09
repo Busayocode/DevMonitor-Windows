@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: full-hybrid-gateway-readiness-${{ github.ref }}
@@ -100,18 +100,19 @@ jobs:
           cp "$APK" release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
-      - name: Upload signed Full DevMonitor APK
-        uses: actions/upload-artifact@v4
+      - name: Publish signed Full DevMonitor APK as a GitHub Release asset
+        uses: softprops/action-gh-release@v2
         with:
-          name: DevMonitor-Full-Signed-Release-v375-Profile-Switch-DB-Handle-Fix
-          path: release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
-          if-no-files-found: error
-          retention-days: 90
+          tag_name: full-devmonitor-v375
+          name: DevMonitor Full v375
+          body: |
+            Full DevMonitor v375 — profile-switch database-handle fix.
 
-      - name: Upload APK checksum
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix-SHA256
-          path: release-apks/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 90
+            Built and verified by GitHub Actions. The APK package ID, version metadata and release signing certificate are checked before publication. SHA-256 checksum is attached.
+          draft: false
+          prerelease: true
+          files: |
+            release-apks/DevMonitor-Full-v375-Profile-Switch-DB-Handle-Fix.apk
+            release-apks/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
