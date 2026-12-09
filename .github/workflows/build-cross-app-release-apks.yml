@@ -5,6 +5,7 @@ on:
     branches:
       - devmonitor-menu-profile-isolation-admin-v369
       - fix-gateway-profile-switch-db-handle-v367
+      - fix-gateway-edition-foreground-service-v368
     paths:
       - 'gateway-edition-app/**'
       - 'hybrid-core/**'
@@ -74,12 +75,12 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
-      - name: Verify Gateway Edition v367 profile-switch release version
+      - name: Verify Gateway Edition v368 foreground-service release version
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 367' gateway-edition-app/build.gradle.kts
-          grep -q '5.0.0-GATEWAY-EDITION-PROFILE-SWITCH-DB-HANDLE-FIX-V367' gateway-edition-app/build.gradle.kts
+          grep -q 'versionCode = 368' gateway-edition-app/build.gradle.kts
+          grep -q '5.0.0-GATEWAY-EDITION-FOREGROUND-SERVICE-FIX-V368' gateway-edition-app/build.gradle.kts
 
       - name: Launch Gateway Edition on Android 10 emulator (4-minute limit; non-blocking)
         continue-on-error: true
@@ -110,17 +111,17 @@ jobs:
           EXPECTED="$(printf '%s' '8A:C3:1B:96:52:7D:F8:96:83:D5:84:A6:D5:99:10:0D:88:5D:F5:36' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Gateway Edition signing certificate mismatch"; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" "release-apks/DevMonitor-Gateway-Edition-v367.apk"
+          cp "$APK" "release-apks/DevMonitor-Gateway-Edition-v368-Foreground-Service-Fix.apk"
           sha256sum release-apks/DevMonitor-Gateway-Edition-v367.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
       - name: Publish signed APK as a GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: gateway-edition-v367
-          name: DevMonitor Gateway Edition v367
+          tag_name: gateway-edition-v368
+          name: DevMonitor Gateway Edition v368
           body: |
-            Gateway Edition v367 — profile-switch database-handle fix.
+            Gateway Edition v368 — immediate foreground-service promotion during onCreate to prevent Android 12+ startup timeout crashes.
 
             Built and verified by GitHub Actions. The APK package ID and release signing certificate are checked before publication. SHA-256 checksum is attached.
           draft: false
