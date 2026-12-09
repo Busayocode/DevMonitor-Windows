@@ -783,7 +783,7 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_enabled") != "false") }
+        var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_enabled") == "true") }
         var hybridFullHandover by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_full_handover") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
