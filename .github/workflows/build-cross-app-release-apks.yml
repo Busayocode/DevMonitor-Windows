@@ -112,7 +112,7 @@ jobs:
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Gateway Edition signing certificate mismatch"; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
           cp "$APK" "release-apks/DevMonitor-Gateway-Edition-v368-Foreground-Service-Fix.apk"
-          sha256sum release-apks/DevMonitor-Gateway-Edition-v367.apk | tee release-apks/SHA256SUMS.txt
+          sha256sum release-apks/DevMonitor-Gateway-Edition-v368-Foreground-Service-Fix.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
       - name: Publish signed APK as a GitHub Release asset
@@ -127,11 +127,11 @@ jobs:
           draft: false
           prerelease: true
           files: |
-            release-apks/DevMonitor-Gateway-Edition-v367.apk
+            release-apks/DevMonitor-Gateway-Edition-v368-Foreground-Service-Fix.apk
             release-apks/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Publish APK through GitHub Releases to avoid Actions artifact-storage quota.
 
-# Trigger v367 release build after release-delivery workflow update.
+# Trigger v368 release build after release-delivery workflow update.
