@@ -25,13 +25,6 @@ sealed interface GatewaySmsDispatchResult {
  * operator/automatic-Glo selector. The selected SIM is revalidated immediately
  * before SmsManager is obtained and the SMS is submitted.
  */
-/** Device-only GLO normalization. Partner codes are never passed to this sender. */
-private fun canonicalDeviceCodeForSms(code: String): String {
-    val clean = code.trim().uppercase(java.util.Locale.US)
-    val match = Regex("^(GLO-[A-Z]{2})-(?:.+)-([A-Z0-9]{4})$").matchEntire(clean)
-    return if (match != null) "${match.groupValues[1]}-${match.groupValues[2]}" else clean
-}
-
 class GatewaySmsSender(private val context: Context) {
     companion object {
         /** Creates a package-scoped, attempt-specific SMS_SENT callback token. */
@@ -66,7 +59,7 @@ class GatewaySmsSender(private val context: Context) {
         // final safety boundary so legacy/remote long-form device IDs are sent
         // to 3030 in the same form as the Full app. Partner codes never enter
         // this path and are not transformed by this rule.
-        val outboundDeviceCode = canonicalDeviceCodeForSms(canonicalDeviceId)
+        val outboundDeviceCode = GatewayDeviceCodeRules.normalizeForSms(canonicalDeviceId)
         if (outboundDeviceCode.isBlank() || outboundDeviceCode.length > 40 ||
             !outboundDeviceCode.matches(Regex("""[A-Za-z0-9-]+"""))
         ) {
