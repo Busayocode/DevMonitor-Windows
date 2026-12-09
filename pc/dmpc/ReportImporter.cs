@@ -47,9 +47,9 @@ public static class ReportImporter
                 else if(cell.TryGetValue<int>(out var ni))daily[dc.date]=ni;
                 else if(double.TryParse(cell.GetString(),out var dn))daily[dc.date]=(int)dn;
             }
-            var canonical=DevMonitorDb.Canonical(id);
+            var canonical=DeviceCodeRules.Normalize(id);
             map[canonical]=new DeviceRow(canonical,
-                trade>0?row.Cell(trade).GetString():"",
+                trade>0?DeviceCodeRules.NormalizePartnerCode(row.Cell(trade).GetString()):"",
                 partner>0?row.Cell(partner).GetString():"",
                 cluster>0?row.Cell(cluster).GetString():"",
                 region>0?row.Cell(region).GetString():"",
