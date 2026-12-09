@@ -5,14 +5,13 @@ import java.time.LocalDate
 data class QueryItem(val code: String, val type: QueryType = QueryType.from(code))
 
 /**
- * Returns the stable device identity used by DevMonitor for GLO device codes.
- * 3030 identifies a GLO device by its final device token, so long hierarchical
- * forms and their short forms must share one daily identity. Non-GLO codes are
- * intentionally left unchanged.
+ * Canonicalizes a device identifier only. For extended GLO device formats,
+ * retain the first six characters (GLO-XX) and final four-character token.
+ * Partner-code handling is deliberately separate and must never call this.
  */
 fun canonicalDeviceCode(code: String): String {
     val clean = code.trim().uppercase(java.util.Locale.US)
-    val match = Regex("^(GLO-(?:GD|DD|FD))-(?:.+)-([A-Z0-9]+)$").matchEntire(clean)
+    val match = Regex("^(GLO-[A-Z]{2})-(?:.+)-([A-Z0-9]{4})$").matchEntire(clean)
     return if (match != null) "${match.groupValues[1]}-${match.groupValues[2]}" else clean
 }
 
@@ -20,7 +19,7 @@ enum class QueryType {
     DEVICE, PARTNER, UNKNOWN;
     companion object {
         fun from(code: String): QueryType = when {
-            code.matches(Regex("GLO-(GD|DD|FD)-.*", RegexOption.IGNORE_CASE)) -> DEVICE
+            code.matches(Regex("GLO-[A-Z]{2}-.*", RegexOption.IGNORE_CASE)) -> DEVICE
             code.trim().isNotEmpty() -> PARTNER
             else -> UNKNOWN
         }
