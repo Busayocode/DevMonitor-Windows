@@ -132,3 +132,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Publish APK through GitHub Releases to avoid Actions artifact-storage quota.
+
+# Trigger v367 release build after release-delivery workflow update.
