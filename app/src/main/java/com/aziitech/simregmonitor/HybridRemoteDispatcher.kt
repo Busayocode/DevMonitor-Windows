@@ -26,6 +26,21 @@ class HybridRemoteDispatcher(
     private val api: GatewayHybridApiClient,
     private val localWorkerId: String = "local"
 ) {
+    /** Returns only gateways that satisfy the same live-readiness and pool rules used by dispatch. */
+    suspend fun readyGatewayIds(tenantId: String): List<String> {
+        val rows = api.listTenantGateways(tenantId).optJSONArray("gateways") ?: return emptyList()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                if (!isReady(row)) continue
+                val owner = row.optInt("is_owner") == 1
+                val acceptsPool = row.optInt("accept_pool_jobs") == 1
+                if (!owner && !acceptsPool) continue
+                row.optString("id").takeIf(String::isNotBlank)?.let(::add)
+            }
+        }.distinct()
+    }
+
     suspend fun dispatch(
         tenantId: String,
         deviceIds: List<String>,
