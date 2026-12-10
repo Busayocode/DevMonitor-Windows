@@ -1,3 +1,4 @@
+# Release delivery: publish finished APK/EXE assets directly to GitHub Releases; Actions artifacts are optional.
 # Trial build trigger: use a daily SMS snapshot model and the Loaded Report-style table.
 name: Build DevMonitor Android and Windows
 
