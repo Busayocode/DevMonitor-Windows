@@ -3019,10 +3019,6 @@ class MainActivity : ComponentActivity() {
                                             dynamicRemoteCodes.addAll(handedOff)
                                             localRequestedCodes = localRequestedCodes.filterNot { it in handedOff }
                                             pendingRecheckCodes.removeAll(handedOff)
-                                            if (hybridActiveBatchId.isNullOrBlank()) {
-                                                hybridActiveBatchId = batch.batchId
-                                                checkerStore.setSetting("gateway_hybrid_active_batch_id", batch.batchId)
-                                            }
                                             if (remoteBatch != null && remotePollJob?.isCompleted == true &&
                                                 !remoteNeedsReview && !remoteFreshnessMiss
                                             ) {
