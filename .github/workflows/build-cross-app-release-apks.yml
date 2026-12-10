@@ -27,7 +27,7 @@ jobs:
   build-gateway-edition:
     name: Test, build and verify Gateway Edition only
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - name: Checkout isolated branch
         uses: actions/checkout@v4
@@ -75,18 +75,18 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
-      - name: Launch signed Gateway Edition release APK on Android 10 emulator (4-minute boot, 6-minute test limit)
+      - name: Launch signed Gateway Edition release APK on Android 10 emulator (2-minute boot, 3-minute test limit)
         id: gateway_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          emulator-boot-timeout: 240
+          emulator-boot-timeout: 120
           api-level: 29
           target: default
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: timeout --signal=TERM --kill-after=30s 6m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedReleaseAndroidTest
+          script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedReleaseAndroidTest
 
       - name: Build Gateway Edition signed release APK only
         run: ./gradlew --no-daemon --stacktrace :gateway-edition-app:assembleRelease
