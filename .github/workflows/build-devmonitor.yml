@@ -3,7 +3,7 @@ name: Build DevMonitor Android and Windows
 
 on:
   push:
-    branches: [main, master, devmonitor-four-app-v354-preserved-work, trial/direct-google-account-lan-sync, sms-checker-cancel-cooldown-v353]
+    branches: [main, master, devmonitor-four-app-v354-preserved-work, trial/direct-google-account-lan-sync, sms-checker-cancel-cooldown-v353, feature/device-partner-code-rules-all-apps]
     paths:
       - '**/*.zip'
       - '.github/workflows/build-devmonitor.yml'
