@@ -3351,7 +3351,7 @@ class MainActivity : ComponentActivity() {
 
                 remotePollJob?.join()
                 dynamicRemotePollJob?.join()
-                if ((remoteBatch != null || dynamicRemoteBatchId != null) && !remoteNeedsReview && !remoteFreshnessMiss) {
+                if ((remoteBatch != null || dynamicRemotePollJob != null) && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
                     checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
