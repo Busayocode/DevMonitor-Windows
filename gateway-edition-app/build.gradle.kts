@@ -61,6 +61,8 @@ android {
     namespace = "com.aziitech.simregmonitor"
     compileSdk = 36
     buildFeatures { buildConfig = true; compose = true }
+    // Run instrumentation against the signed release APK, not only the debug variant.
+    testBuildType = "release"
     val releaseStoreFile = project.findProperty("RELEASE_STORE_FILE")?.toString()
     val releaseStorePassword = project.findProperty("RELEASE_STORE_PASSWORD")?.toString()
     val releaseKeyAlias = project.findProperty("RELEASE_KEY_ALIAS")?.toString()
@@ -80,8 +82,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 366
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-RESOURCE-FIX-V366"
+        versionCode = 367
+        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-LAUNCH-VERIFICATION-V367"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
