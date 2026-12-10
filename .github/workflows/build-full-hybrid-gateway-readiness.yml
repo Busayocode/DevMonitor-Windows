@@ -1,4 +1,5 @@
 name: DevMonitor Full APK — Hybrid Gateway Readiness Fix
+# v377 release; publishes the standalone Full APK directly to GitHub Releases.
 # v376 foreground service promotion fix
 
 on:
@@ -131,6 +132,8 @@ jobs:
             Built and verified by GitHub Actions. The APK package ID, version metadata and release signing certificate are checked before publication. SHA-256 checksum is attached.
           draft: false
           prerelease: true
+          make_latest: false
+          overwrite_files: true
           files: |
             release-apks/DevMonitor-Full-v377-Local-Default-Foreground-Service-Fix.apk
             release-apks/SHA256SUMS.txt
