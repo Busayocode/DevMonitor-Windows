@@ -2990,6 +2990,12 @@ class MainActivity : ComponentActivity() {
                     val code: String
                     val codeRetryOnly: Boolean
                     when {
+                        pendingRecheckCodes.any { it in locallyRecoveredRemoteCodes } -> {
+                            val recoveredCode = pendingRecheckCodes.first { it in locallyRecoveredRemoteCodes }
+                            pendingRecheckCodes.remove(recoveredCode)
+                            code = recoveredCode
+                            codeRetryOnly = false
+                        }
                         initialIndex < initialCodes.size -> {
                             code = initialCodes[initialIndex++]
                             codeRetryOnly = retryOnly
