@@ -2776,6 +2776,11 @@ class MainActivity : ComponentActivity() {
                 var remotePollJob: Job? = null
                 var remoteNeedsReview = false
                 var remoteFreshnessMiss = false
+                // A disappearing Gateway must not strand work that is still provably unstarted.
+                // Keep sent/awaiting/ambiguous jobs on the Gateway for reconciliation.
+                val locallyRecoveredRemoteCodes = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+                var gatewayUnavailableCycles = 0
+                var remoteBatchTakeoverAttempted = false
                 if (remoteBatch != null && remoteApi != null) {
                     val batch = remoteBatch!!
                     val api = remoteApi!!
@@ -2796,6 +2801,42 @@ class MainActivity : ComponentActivity() {
                                 waitingJobs = (0 until jobs.length()).count { index ->
                                     val state = jobs.optJSONObject(index)?.optString("state").orEmpty()
                                     state == "QUEUED" || state == "RETRY_PENDING"
+                                }
+                                if (!gatewayAvailable && waitingJobs > 0) gatewayUnavailableCycles++ else gatewayUnavailableCycles = 0
+                                // Require several consecutive unavailable snapshots before taking over.
+                                // The controller cancels only queued/pre-send work. Active or uncertain
+                                // SMS attempts remain protected and are never resent by this phone.
+                                if (!remoteBatchTakeoverAttempted && gatewayUnavailableCycles >= 4) {
+                                    remoteBatchTakeoverAttempted = true
+                                    runCatching {
+                                        api.cancelCheckBatch(
+                                            batch.batchId,
+                                            runHybridTenantId,
+                                            "Hybrid automatic local takeover: Gateway unavailable"
+                                        )
+                                        val reconciled = api.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
+                                        val reconciledJobs = reconciled.optJSONArray("jobs") ?: JSONArray()
+                                        val recovered = buildList {
+                                            for (recoveryIndex in 0 until reconciledJobs.length()) {
+                                                val recoveryJob = reconciledJobs.optJSONObject(recoveryIndex) ?: continue
+                                                if (recoveryJob.optString("state") != "CANCELLED") continue
+                                                val recoveredCode = canonicalDeviceCode(recoveryJob.optString("canonical_device_id"))
+                                                if (recoveredCode in remoteCodes && locallyRecoveredRemoteCodes.add(recoveredCode)) add(recoveredCode)
+                                            }
+                                        }
+                                        if (recovered.isNotEmpty()) {
+                                            localRequestedCodes = (localRequestedCodes + recovered).distinct()
+                                            recovered.asReversed().forEach { recoveredCode ->
+                                                if (recoveredCode !in processedCodes &&
+                                                    recoveredCode !in pendingRecheckCodes &&
+                                                    recoveredCode != waitingCode
+                                                ) pendingRecheckCodes.add(0, recoveredCode)
+                                            }
+                                            hybridRemoteSummary = "Gateway unavailable. ${recovered.size} confirmed-unstarted check(s) transferred safely to this phone; active or uncertain SMS attempts remain protected on the Gateway."
+                                        }
+                                    }.onFailure { failure ->
+                                        hybridRemoteSummary = "Gateway unavailable. Automatic takeover could not be confirmed; remote work remains protected. ${failure.message.orEmpty()}"
+                                    }
                                 }
                                 val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
                                 allJobsTerminal = jobs.length() > 0 && (0 until jobs.length()).all { index ->
@@ -2863,6 +2904,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
                                             if (state == "AMBIGUOUS") remoteNeedsReview = true
+                                            if (state == "CANCELLED" && code in locallyRecoveredRemoteCodes) {
+                                                // This device is now queued for local execution; don't mark the handoff as failure.
+                                                merged.add(code)
+                                                continue
+                                            }
                                             val status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT
                                             updateRecord(
                                                 code,
