@@ -3104,6 +3104,7 @@ class MainActivity : ComponentActivity() {
                                                                 merged.add(id)
                                                             } else if (state == "FAILED" || state == "AMBIGUOUS" || state == "CANCELLED") {
                                                                 val ambiguous = state == "AMBIGUOUS"
+                                                                if (ambiguous) remoteNeedsReview = true
                                                                 updateRecord(id, QueryRecord(
                                                                     id, QueryType.from(id), job.optInt("attempt_count", 1).coerceAtLeast(1), 0,
                                                                     status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT,
@@ -3114,7 +3115,20 @@ class MainActivity : ComponentActivity() {
                                                                 merged.add(id)
                                                             }
                                                         }
-                                                        hybridRemoteCompleted = hybridRemoteCompleted.coerceAtLeast(0)
+                                                        val allDynamicJobsTerminal = jobs.length() > 0 && (0 until jobs.length()).all { index ->
+                                                            jobs.optJSONObject(index)?.optString("state").orEmpty() in setOf("COMPLETED", "FAILED", "CANCELLED", "AMBIGUOUS")
+                                                        }
+                                                        if (allDynamicJobsTerminal && cycles >= 12) {
+                                                            handedOff.filterNot { it in merged }.forEach { id ->
+                                                                remoteFreshnessMiss = true
+                                                                updateRecord(id, QueryRecord(
+                                                                    id, QueryType.from(id), records[id]?.attempt ?: 1, 0,
+                                                                    status = AttemptStatus.UNRECOGNIZED,
+                                                                    error = "Gateway marked this job terminal but no fresh result was available. Older cached data was not substituted."
+                                                                ))
+                                                                merged.add(id)
+                                                            }
+                                                        }
                                                         OperationForegroundService.update(
                                                             this@MainActivity, "SMS Checker",
                                                             "Hybrid progress • Local " + processedCodes.size + "/" + localRequestedCodes.size +
@@ -3328,7 +3342,7 @@ class MainActivity : ComponentActivity() {
 
                 remotePollJob?.join()
                 dynamicRemotePollJob?.join()
-                if (remoteBatch != null && !remoteNeedsReview && !remoteFreshnessMiss) {
+                if ((remoteBatch != null || dynamicRemoteBatchId != null) && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
                     checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
