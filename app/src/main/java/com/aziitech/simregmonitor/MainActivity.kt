@@ -3020,6 +3020,7 @@ class MainActivity : ComponentActivity() {
                                     val handedOff = handoff.remoteDeviceIds.toSet()
                                     if (batch != null && handedOff.isNotEmpty()) {
                                         dynamicRemoteCodes.addAll(handedOff)
+                                        localRequestedCodes = localRequestedCodes.filterNot { it in handedOff }
                                         pendingRecheckCodes.removeAll(handedOff)
                                         if (hybridActiveBatchId.isNullOrBlank()) {
                                             hybridActiveBatchId = batch.batchId
@@ -3056,12 +3057,15 @@ class MainActivity : ComponentActivity() {
                                                             val job = checkJobs.optJSONObject(i) ?: continue
                                                             val id = canonicalDeviceCode(job.optString("canonical_device_id"))
                                                             if (id in handedOff && job.optString("state") == "CANCELLED" && locallyRecoveredRemoteCodes.add(id)) {
-                                                                dynamicRemoteCodes.remove(id)
+                                                                localRequestedCodes = (localRequestedCodes + id).distinct()
+                                                                merged.add(id)
                                                                 if (id !in processedCodes && id !in pendingRecheckCodes && id != waitingCode) pendingRecheckCodes.add(0, id)
                                                             }
                                                         }
+                                                        // Keep polling the same batch: sent/awaiting/ambiguous jobs
+                                                        // were not released by cancellation and still need reconciliation.
+                                                        unavailableCycles = 0
                                                         hybridRemoteSummary = "The reconnected Gateway became unavailable. Confirmed-unstarted checks returned to this phone; submitted or uncertain SMS attempts remain protected."
-                                                        break
                                                     }
                                                     val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
                                                     val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
