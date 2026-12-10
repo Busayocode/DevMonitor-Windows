@@ -805,7 +805,6 @@ jobs:
           prerelease: true
           make_latest: false
           overwrite_files: true
-          overwrite_files: true
           files: |
             ${{ env.FINAL_APK }}
             ${{ env.FINAL_APK }}.sha256
