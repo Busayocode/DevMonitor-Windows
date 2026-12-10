@@ -75,7 +75,8 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
-      - name: Launch Gateway Edition on Android 10 emulator (4-minute limit; non-blocking)
+      - name: Launch signed Gateway Edition release APK on Android 10 emulator (4-minute limit)
+        id: gateway_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -85,7 +86,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedDebugAndroidTest
+          script: ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedReleaseAndroidTest
 
       - name: Build Gateway Edition signed release APK only
         run: ./gradlew --no-daemon --stacktrace :gateway-edition-app:assembleRelease
@@ -113,6 +114,7 @@ jobs:
           ls -lh release-apks/
 
       - name: Publish signed APK and checksum as GitHub Release assets
+        if: ${{ steps.gateway_smoke.outcome == 'success' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: gateway-edition-v${{ env.VERSION_CODE }}
@@ -120,6 +122,7 @@ jobs:
           body: |
             Gateway Edition APK with the shared device/partner-code rules.
             Package ID and release signing certificate are verified before publication.
+            Signed release APK launch smoke test passed on Android emulator.
             SHA-256 checksum is attached.
           draft: false
           prerelease: true
