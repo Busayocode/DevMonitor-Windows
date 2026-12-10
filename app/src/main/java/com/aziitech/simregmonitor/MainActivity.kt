@@ -2835,6 +2835,10 @@ class MainActivity : ComponentActivity() {
                                             hybridRemoteSummary = "Gateway unavailable. ${recovered.size} confirmed-unstarted check(s) transferred safely to this phone; active or uncertain SMS attempts remain protected on the Gateway."
                                         }
                                     }.onFailure { failure ->
+                                        // Retry reconciliation on a later poll if the cancel or follow-up
+                                        // snapshot failed. Never assume the remote jobs were released.
+                                        remoteBatchTakeoverAttempted = false
+                                        gatewayUnavailableCycles = 0
                                         hybridRemoteSummary = "Gateway unavailable. Automatic takeover could not be confirmed; remote work remains protected. ${failure.message.orEmpty()}"
                                     }
                                 }
