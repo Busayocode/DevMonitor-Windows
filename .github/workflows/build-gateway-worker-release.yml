@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: gateway-worker-release-${{ github.ref }}
@@ -98,18 +98,21 @@ jobs:
           sha256sum release-apks/DevMonitor-Gateway-Worker-v384.apk | tee release-apks/SHA256SUMS.txt
           ls -lh release-apks/
 
-      - name: Upload Gateway Worker APK only
-        uses: actions/upload-artifact@v4
+      - name: Publish signed APK and checksum as GitHub Release assets
+        uses: softprops/action-gh-release@v2
         with:
-          name: DevMonitor-Gateway-Worker-Signed-Release-v384
-          path: release-apks/DevMonitor-Gateway-Worker-v384.apk
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload Gateway Worker checksum
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Gateway-Worker-SHA256-v384
-          path: release-apks/SHA256SUMS.txt
-          if-no-files-found: error
-          retention-days: 90
+          tag_name: gateway-worker-v384
+          name: DevMonitor Gateway Worker v384
+          body: |
+            Gateway Worker v384 with shared device/partner-code rules.
+            Regression tests, package/version checks and release signing certificate verification passed before publication.
+            SHA-256 checksum is attached.
+          draft: false
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            release-apks/DevMonitor-Gateway-Worker-v384.apk
+            release-apks/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
