@@ -2984,159 +2984,156 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                while (isActive) {
-                    while (pauseAfterCurrent && isActive) {
-                        OperationForegroundService.update(this@MainActivity, "SMS Checker", "Paused — waiting to resume", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, paused = true, pauseRequested = true, controls = true)
-                        delay(300)
-                    }
-                    // Drain the original request first, then consume any device
-                    // Rechecks added from visible cards while this run is active.
-                    // Recheck live readiness while local work is running. Only codes that have
-                    // not started are eligible; never transfer the active waitingCode.
-                    val probeNow = System.currentTimeMillis()
-                    if (runHybridMode && remoteApi != null &&
-                        probeNow - lastDynamicGatewayProbeAt >= 8_000L &&
-                        (dynamicRemotePollJob == null || dynamicRemotePollJob?.isCompleted == true)
-                    ) {
-                        lastDynamicGatewayProbeAt = probeNow
-                        runCatching {
-                            val candidates = (initialCodes.drop(initialIndex) + pendingRecheckCodes)
-                                .map(::canonicalDeviceCode)
-                                .filter { it.isNotBlank() && it != waitingCode && it !in processedCodes && it !in dynamicRemoteCodes && it !in locallyRecoveredRemoteCodes }
-                                .distinct().take(100)
-                            if (candidates.isNotEmpty()) {
-                                val dispatcher = HybridRemoteDispatcher(remoteApi!!)
-                                val readyIds = dispatcher.readyGatewayIds(runHybridTenantId)
-                                if (readyIds.isNotEmpty()) {
-                                    val handoff = dispatcher.dispatch(
-                                        tenantId = runHybridTenantId,
-                                        deviceIds = candidates,
-                                        queryProfile = { id -> if (QueryType.from(id) == QueryType.PARTNER) "PARTNER" else "STANDARD" },
-                                        appVersion = BuildConfig.VERSION_NAME,
-                                        selectedGatewayIds = readyIds.toSet(),
-                                        remoteOnly = true
-                                    )
-                                    val batch = handoff.remoteBatch
-                                    val handedOff = handoff.remoteDeviceIds.toSet()
-                                    if (batch != null && handedOff.isNotEmpty()) {
-                                        dynamicRemoteCodes.addAll(handedOff)
-                                        localRequestedCodes = localRequestedCodes.filterNot { it in handedOff }
-                                        pendingRecheckCodes.removeAll(handedOff)
-                                        if (hybridActiveBatchId.isNullOrBlank()) {
-                                            hybridActiveBatchId = batch.batchId
-                                            checkerStore.setSetting("gateway_hybrid_active_batch_id", batch.batchId)
-                                        }
-                                        hybridRemoteTotal += handedOff.size
-                                        hybridRemoteSummary = "Gateway reconnected. " + handedOff.size +
-                                            " unstarted check(s) transferred to the ready Gateway pool; the current local SMS was left untouched."
-                                        dynamicRemotePollJob = launch {
-                                            val merged = mutableSetOf<String>()
-                                            var unavailableCycles = 0
-                                            var cycles = 0
-                                            try {
-                                                while (isActive && merged.size < handedOff.size) {
-                                                    if (hybridCancellation.first.get()) {
-                                                        withContext(kotlinx.coroutines.NonCancellable) {
-                                                            remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Operator cancelled combined Hybrid operation")
+                // Runs independently of the local SMS wait, so a Gateway that reconnects
+                // during a long 3030 response wait can receive the remaining unstarted devices.
+                val dynamicHandoffProbe: suspend () -> Unit = {
+                        // Recheck live readiness while local work is running. Only codes that have
+                        // not started are eligible; never transfer the active waitingCode.
+                        val probeNow = System.currentTimeMillis()
+                        if (runHybridMode && remoteApi != null &&
+                            probeNow - lastDynamicGatewayProbeAt >= 8_000L &&
+                            (dynamicRemotePollJob == null || dynamicRemotePollJob?.isCompleted == true)
+                        ) {
+                            lastDynamicGatewayProbeAt = probeNow
+                            runCatching {
+                                val candidates = (initialCodes.drop(initialIndex) + pendingRecheckCodes)
+                                    .map(::canonicalDeviceCode)
+                                    .filter { it.isNotBlank() && it != waitingCode && it !in processedCodes && it !in dynamicRemoteCodes && it !in locallyRecoveredRemoteCodes }
+                                    .distinct().take(100)
+                                if (candidates.isNotEmpty()) {
+                                    val dispatcher = HybridRemoteDispatcher(remoteApi!!)
+                                    val readyIds = dispatcher.readyGatewayIds(runHybridTenantId)
+                                    if (readyIds.isNotEmpty()) {
+                                        val handoff = dispatcher.dispatch(
+                                            tenantId = runHybridTenantId,
+                                            deviceIds = candidates,
+                                            queryProfile = { id -> if (QueryType.from(id) == QueryType.PARTNER) "PARTNER" else "STANDARD" },
+                                            appVersion = BuildConfig.VERSION_NAME,
+                                            selectedGatewayIds = readyIds.toSet(),
+                                            remoteOnly = true
+                                        )
+                                        val batch = handoff.remoteBatch
+                                        val handedOff = handoff.remoteDeviceIds.toSet()
+                                        if (batch != null && handedOff.isNotEmpty()) {
+                                            dynamicRemoteCodes.addAll(handedOff)
+                                            localRequestedCodes = localRequestedCodes.filterNot { it in handedOff }
+                                            pendingRecheckCodes.removeAll(handedOff)
+                                            if (hybridActiveBatchId.isNullOrBlank()) {
+                                                hybridActiveBatchId = batch.batchId
+                                                checkerStore.setSetting("gateway_hybrid_active_batch_id", batch.batchId)
+                                            }
+                                            hybridRemoteTotal += handedOff.size
+                                            hybridRemoteSummary = "Gateway reconnected. " + handedOff.size +
+                                                " unstarted check(s) transferred to the ready Gateway pool; the current local SMS was left untouched."
+                                            dynamicRemotePollJob = launch {
+                                                val merged = mutableSetOf<String>()
+                                                var unavailableCycles = 0
+                                                var cycles = 0
+                                                try {
+                                                    while (isActive && merged.size < handedOff.size) {
+                                                        if (hybridCancellation.first.get()) {
+                                                            withContext(kotlinx.coroutines.NonCancellable) {
+                                                                remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Operator cancelled combined Hybrid operation")
+                                                            }
+                                                            break
                                                         }
-                                                        break
-                                                    }
-                                                    cycles++
-                                                    val snapshot = remoteApi!!.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
-                                                    val jobs = snapshot.optJSONArray("jobs") ?: JSONArray()
-                                                    val gatewayAvailable = snapshot.optBoolean("gateway_available", false)
-                                                    val queued = (0 until jobs.length()).count { i ->
-                                                        jobs.optJSONObject(i)?.optString("state") in setOf("QUEUED", "RETRY_PENDING")
-                                                    }
-                                                    if (!gatewayAvailable && queued > 0) unavailableCycles++ else unavailableCycles = 0
-                                                    if (unavailableCycles >= 4) {
-                                                        remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Hybrid reconnect handoff fallback: Gateway unavailable")
-                                                        val check = remoteApi!!.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
-                                                        val checkJobs = check.optJSONArray("jobs") ?: JSONArray()
-                                                        for (i in 0 until checkJobs.length()) {
-                                                            val job = checkJobs.optJSONObject(i) ?: continue
+                                                        cycles++
+                                                        val snapshot = remoteApi!!.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
+                                                        val jobs = snapshot.optJSONArray("jobs") ?: JSONArray()
+                                                        val gatewayAvailable = snapshot.optBoolean("gateway_available", false)
+                                                        val queued = (0 until jobs.length()).count { i ->
+                                                            jobs.optJSONObject(i)?.optString("state") in setOf("QUEUED", "RETRY_PENDING")
+                                                        }
+                                                        if (!gatewayAvailable && queued > 0) unavailableCycles++ else unavailableCycles = 0
+                                                        if (unavailableCycles >= 4) {
+                                                            remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Hybrid reconnect handoff fallback: Gateway unavailable")
+                                                            val check = remoteApi!!.getCheckBatch(batch.batchId, runHybridTenantId, includeQueue = true)
+                                                            val checkJobs = check.optJSONArray("jobs") ?: JSONArray()
+                                                            for (i in 0 until checkJobs.length()) {
+                                                                val job = checkJobs.optJSONObject(i) ?: continue
+                                                                val id = canonicalDeviceCode(job.optString("canonical_device_id"))
+                                                                if (id in handedOff && job.optString("state") == "CANCELLED" && locallyRecoveredRemoteCodes.add(id)) {
+                                                                    localRequestedCodes = (localRequestedCodes + id).distinct()
+                                                                    merged.add(id)
+                                                                    if (id !in processedCodes && id !in pendingRecheckCodes && id != waitingCode) pendingRecheckCodes.add(0, id)
+                                                                }
+                                                            }
+                                                            // Keep polling the same batch: sent/awaiting/ambiguous jobs
+                                                            // were not released by cancellation and still need reconciliation.
+                                                            unavailableCycles = 0
+                                                            hybridRemoteSummary = "The reconnected Gateway became unavailable. Confirmed-unstarted checks returned to this phone; submitted or uncertain SMS attempts remain protected."
+                                                        }
+                                                        val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
+                                                        val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
+                                                        for (i in 0 until jobs.length()) {
+                                                            val job = jobs.optJSONObject(i) ?: continue
                                                             val id = canonicalDeviceCode(job.optString("canonical_device_id"))
-                                                            if (id in handedOff && job.optString("state") == "CANCELLED" && locallyRecoveredRemoteCodes.add(id)) {
-                                                                localRequestedCodes = (localRequestedCodes + id).distinct()
+                                                            if (id !in handedOff || id in merged) continue
+                                                            val state = job.optString("state")
+                                                            val cached = runCatching { remoteApi!!.latestDeviceResult(runHybridTenantId, id) }.getOrNull()
+                                                            val values = cached?.optJSONObject("values_json")
+                                                            val checkedAt = cached?.optString("checked_at").orEmpty()
+                                                            val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
+                                                            val fresh = values != null && batchStart != null && resultTime != null &&
+                                                                resultTime >= batchStart && cached?.optString("job_id") == job.optString("id")
+                                                            if (fresh) {
+                                                                val v = values!!
+                                                                val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
+                                                                val status = if (v.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
+                                                                val result = SimRegResult(
+                                                                    code = id, type = QueryType.from(id), receivedAt = receivedAt,
+                                                                    today = v.optInt("todaySimRegCount").takeIf { v.has("todaySimRegCount") && !v.isNull("todaySimRegCount") },
+                                                                    mtd = v.optInt("mtdSimRegCount").takeIf { v.has("mtdSimRegCount") && !v.isNull("mtdSimRegCount") },
+                                                                    active = v.optInt("active").takeIf { v.has("active") && !v.isNull("active") },
+                                                                    bar48 = v.optInt("bar48").takeIf { v.has("bar48") && !v.isNull("bar48") },
+                                                                    bar96 = v.optInt("bar96").takeIf { v.has("bar96") && !v.isNull("bar96") },
+                                                                    duplicates = v.optInt("duplicates").takeIf { v.has("duplicates") && !v.isNull("duplicates") },
+                                                                    monthlyTarget = v.optInt("monthlyTarget").takeIf { v.has("monthlyTarget") && !v.isNull("monthlyTarget") },
+                                                                    status = status, raw = v.toString()
+                                                                )
+                                                                updateRecord(id, QueryRecord(
+                                                                    code = id, type = QueryType.from(id), attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                                                    repetitionsSent = 1, responseCount = 1, status = status, result = result,
+                                                                    firstAttemptStatus = records[id]?.firstAttemptStatus
+                                                                ))
+                                                                val gateway = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
+                                                                val provenance = gateway + " • " + checkedAt
+                                                                hybridRemoteProvenance = hybridRemoteProvenance + (id to provenance)
+                                                                checkerStore.setSetting("gateway_hybrid_result_source:" + id, provenance)
+                                                                if (runTab != 6 && status == AttemptStatus.SUCCESS && records[id]?.qualityWarning == null) runProfileStore.recordObservation(result)
                                                                 merged.add(id)
-                                                                if (id !in processedCodes && id !in pendingRecheckCodes && id != waitingCode) pendingRecheckCodes.add(0, id)
+                                                            } else if (state == "FAILED" || state == "AMBIGUOUS" || state == "CANCELLED") {
+                                                                val ambiguous = state == "AMBIGUOUS"
+                                                                updateRecord(id, QueryRecord(
+                                                                    id, QueryType.from(id), job.optInt("attempt_count", 1).coerceAtLeast(1), 0,
+                                                                    status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT,
+                                                                    error = if (ambiguous) "Gateway attempt is ambiguous; cached data was not treated as fresh."
+                                                                        else if (state == "CANCELLED") "Gateway work was cancelled before a fresh result was received."
+                                                                        else "Gateway worker did not complete this check."
+                                                                ))
+                                                                merged.add(id)
                                                             }
                                                         }
-                                                        // Keep polling the same batch: sent/awaiting/ambiguous jobs
-                                                        // were not released by cancellation and still need reconciliation.
-                                                        unavailableCycles = 0
-                                                        hybridRemoteSummary = "The reconnected Gateway became unavailable. Confirmed-unstarted checks returned to this phone; submitted or uncertain SMS attempts remain protected."
+                                                        hybridRemoteCompleted = hybridRemoteCompleted.coerceAtLeast(0)
+                                                        OperationForegroundService.update(
+                                                            this@MainActivity, "SMS Checker",
+                                                            "Hybrid progress • Local " + processedCodes.size + "/" + localRequestedCodes.size +
+                                                                " • Gateway " + (hybridRemoteCompleted + merged.size) + "/" + hybridRemoteTotal,
+                                                            (processedCodes.size + hybridRemoteCompleted + merged.size).coerceAtMost(runTotal),
+                                                            runTotal, controls = true
+                                                        )
+                                                        if (merged.size >= handedOff.size) break
+                                                        if (cycles >= 12) cycles = 0
+                                                        delay(1_500)
                                                     }
-                                                    val createdAt = snapshot.optJSONObject("batch")?.optString("created_at").orEmpty()
-                                                    val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
-                                                    for (i in 0 until jobs.length()) {
-                                                        val job = jobs.optJSONObject(i) ?: continue
-                                                        val id = canonicalDeviceCode(job.optString("canonical_device_id"))
-                                                        if (id !in handedOff || id in merged) continue
-                                                        val state = job.optString("state")
-                                                        val cached = runCatching { remoteApi!!.latestDeviceResult(runHybridTenantId, id) }.getOrNull()
-                                                        val values = cached?.optJSONObject("values_json")
-                                                        val checkedAt = cached?.optString("checked_at").orEmpty()
-                                                        val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                                        val fresh = values != null && batchStart != null && resultTime != null &&
-                                                            resultTime >= batchStart && cached?.optString("job_id") == job.optString("id")
-                                                        if (fresh) {
-                                                            val v = values!!
-                                                            val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
-                                                            val status = if (v.optString("status") == "NOT_FOUND") AttemptStatus.NOT_FOUND else AttemptStatus.SUCCESS
-                                                            val result = SimRegResult(
-                                                                code = id, type = QueryType.from(id), receivedAt = receivedAt,
-                                                                today = v.optInt("todaySimRegCount").takeIf { v.has("todaySimRegCount") && !v.isNull("todaySimRegCount") },
-                                                                mtd = v.optInt("mtdSimRegCount").takeIf { v.has("mtdSimRegCount") && !v.isNull("mtdSimRegCount") },
-                                                                active = v.optInt("active").takeIf { v.has("active") && !v.isNull("active") },
-                                                                bar48 = v.optInt("bar48").takeIf { v.has("bar48") && !v.isNull("bar48") },
-                                                                bar96 = v.optInt("bar96").takeIf { v.has("bar96") && !v.isNull("bar96") },
-                                                                duplicates = v.optInt("duplicates").takeIf { v.has("duplicates") && !v.isNull("duplicates") },
-                                                                monthlyTarget = v.optInt("monthlyTarget").takeIf { v.has("monthlyTarget") && !v.isNull("monthlyTarget") },
-                                                                status = status, raw = v.toString()
-                                                            )
-                                                            updateRecord(id, QueryRecord(
-                                                                code = id, type = QueryType.from(id), attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
-                                                                repetitionsSent = 1, responseCount = 1, status = status, result = result,
-                                                                firstAttemptStatus = records[id]?.firstAttemptStatus
-                                                            ))
-                                                            val gateway = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
-                                                            val provenance = gateway + " • " + checkedAt
-                                                            hybridRemoteProvenance = hybridRemoteProvenance + (id to provenance)
-                                                            checkerStore.setSetting("gateway_hybrid_result_source:" + id, provenance)
-                                                            if (runTab != 6 && status == AttemptStatus.SUCCESS && records[id]?.qualityWarning == null) runProfileStore.recordObservation(result)
-                                                            merged.add(id)
-                                                        } else if (state == "FAILED" || state == "AMBIGUOUS" || state == "CANCELLED") {
-                                                            val ambiguous = state == "AMBIGUOUS"
-                                                            updateRecord(id, QueryRecord(
-                                                                id, QueryType.from(id), job.optInt("attempt_count", 1).coerceAtLeast(1), 0,
-                                                                status = if (state == "CANCELLED") AttemptStatus.SEND_FAILED else AttemptStatus.TIMEOUT,
-                                                                error = if (ambiguous) "Gateway attempt is ambiguous; cached data was not treated as fresh."
-                                                                    else if (state == "CANCELLED") "Gateway work was cancelled before a fresh result was received."
-                                                                    else "Gateway worker did not complete this check."
-                                                            ))
-                                                            merged.add(id)
-                                                        }
-                                                    }
-                                                    hybridRemoteCompleted = hybridRemoteCompleted.coerceAtLeast(0)
-                                                    OperationForegroundService.update(
-                                                        this@MainActivity, "SMS Checker",
-                                                        "Hybrid progress • Local " + processedCodes.size + "/" + localRequestedCodes.size +
-                                                            " • Gateway " + (hybridRemoteCompleted + merged.size) + "/" + hybridRemoteTotal,
-                                                        (processedCodes.size + hybridRemoteCompleted + merged.size).coerceAtMost(runTotal),
-                                                        runTotal, controls = true
-                                                    )
-                                                    if (merged.size >= handedOff.size) break
-                                                    if (cycles >= 12) cycles = 0
-                                                    delay(1_500)
-                                                }
-                                            } catch (failure: Exception) {
-                                                hybridRemoteSummary = "Reconnected Gateway progress is temporarily unavailable. Submitted jobs remain protected for reconciliation. " + failure.message.orEmpty()
-                                            } finally {
-                                                if (hybridCancellation.first.get()) {
-                                                    runCatching {
-                                                        withContext(kotlinx.coroutines.NonCancellable) {
-                                                            remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Operator cancelled combined Hybrid operation")
+                                                } catch (failure: Exception) {
+                                                    hybridRemoteSummary = "Reconnected Gateway progress is temporarily unavailable. Submitted jobs remain protected for reconciliation. " + failure.message.orEmpty()
+                                                } finally {
+                                                    if (hybridCancellation.first.get()) {
+                                                        runCatching {
+                                                            withContext(kotlinx.coroutines.NonCancellable) {
+                                                                remoteApi!!.cancelCheckBatch(batch.batchId, runHybridTenantId, "Operator cancelled combined Hybrid operation")
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -3144,11 +3141,21 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                            }.onFailure { failure ->
+                                hybridRemoteSummary = "Gateway readiness check failed; remaining work stays on this phone. " + failure.message.orEmpty()
                             }
-                        }.onFailure { failure ->
-                            hybridRemoteSummary = "Gateway readiness check failed; remaining work stays on this phone. " + failure.message.orEmpty()
                         }
+    
+                }
+
+                while (isActive) {
+                    while (pauseAfterCurrent && isActive) {
+                        OperationForegroundService.update(this@MainActivity, "SMS Checker", "Paused — waiting to resume", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, paused = true, pauseRequested = true, controls = true)
+                        delay(300)
                     }
+                    // Drain the original request first, then consume any device
+                    // Rechecks added from visible cards while this run is active.
+                    dynamicHandoffProbe()
                     val code: String
                     val codeRetryOnly: Boolean
                     when {
@@ -3259,6 +3266,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         val elapsed = System.currentTimeMillis() - start
                         secondsLeft = ((requestTimeoutMs - elapsed + 999) / 1000).coerceAtLeast(0)
+                        if (runHybridMode && elapsed >= 8_000L) dynamicHandoffProbe()
 
                         logSmsCheckerCrashStage("sms_inbox_poll")
                         for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
