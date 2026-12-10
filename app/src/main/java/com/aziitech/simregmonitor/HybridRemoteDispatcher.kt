@@ -78,28 +78,14 @@ class HybridRemoteDispatcher(
         if (readyGateways.isEmpty() && gatewayUnavailableReason == null) {
             gatewayUnavailableReason = "No Gateway is available right now"
         }
-        // Hybrid must reserve work for the Gateway pool even when no phone is
-        // currently dispatch-ready. A worker may be running while its latest
-        // readiness report/heartbeat is still catching up. Creating no remote
-        // assignments in that window silently turns Hybrid into local-only mode
-        // and leaves the Worker queue empty.
-        //
-        // When no explicit Gateway selection was made, use an unpinned pool worker.
-        // The controller will keep those jobs QUEUED and lease them when an eligible
-        // Gateway next heartbeats READY. Explicit selections remain restrictive.
-        val poolWorker = HybridWorker("gateway-pool", HybridWorkerKind.GATEWAY)
-        val dispatchGateways = when {
-            readyGateways.isNotEmpty() -> readyGateways
-            selectedGatewayIds.isNullOrEmpty() -> listOf(poolWorker)
-            else -> emptyList()
-        }
+        // Preserve the agreed Hybrid behavior: when no Gateway is ready,
+        // all devices stay local. A live Gateway is considered on the next
+        // availability reconciliation, not by parking work in an empty pool.
         val workers = when {
-            remoteOnly && dispatchGateways.isEmpty() ->
-                throw IllegalStateException("No selected Gateway is ready. No SMS has been sent.")
-            remoteOnly -> dispatchGateways
-            dispatchGateways.isNotEmpty() ->
-                listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL)) + dispatchGateways
-            else -> listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL))
+            remoteOnly && readyGateways.isEmpty() ->
+                listOf(HybridWorker("gateway-pool", HybridWorkerKind.GATEWAY))
+            remoteOnly -> readyGateways
+            else -> listOf(HybridWorker(localWorkerId, HybridWorkerKind.LOCAL)) + readyGateways
         }
         val plan = HybridDispatchPlanner.initialPlan(devices, workers)
         val localIds = plan.filter { it.workerId == localWorkerId }.map { it.deviceId }
