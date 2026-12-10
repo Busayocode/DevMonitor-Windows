@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: devmonitor-pc-release-${{ github.ref }}
@@ -89,21 +89,39 @@ jobs:
           if (-not $installer) { throw 'Windows installer EXE was not produced.' }
           Get-Item $installer.FullName | Format-List FullName,Length
 
-      - name: Upload Windows installer executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-PC-v${{ env.PC_VERSION }}-Windows-Installer
-          path: pc/dmpc/installer/DevMonitor-Setup-*.exe
-          if-no-files-found: error
-          retention-days: 90
+      - name: Prepare versioned PC release assets and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $installer = Get-ChildItem pc/dmpc/installer/DevMonitor-Setup-*.exe -File | Select-Object -First 1
+          if (-not $installer) { throw 'Expected Windows installer was not found.' }
+          Copy-Item $installer.FullName "release-assets/DevMonitor-PC-v$env:PC_VERSION-Setup.exe"
+          Copy-Item "pc/dmpc/publish/DevMonitor.exe" "release-assets/DevMonitor-PC-v$env:PC_VERSION-Portable.exe"
+          Get-ChildItem release-assets -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } |
+            Set-Content release-assets/SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem release-assets | Format-Table Name,Length
 
-      - name: Upload portable Windows executable
-        uses: actions/upload-artifact@v4
+      - name: Publish PC installer, portable app and checksums as GitHub Release assets
+        uses: softprops/action-gh-release@v2
         with:
-          name: DevMonitor-PC-v${{ env.PC_VERSION }}-Portable
-          path: pc/dmpc/publish/DevMonitor.exe
-          if-no-files-found: error
-          retention-days: 90
+          tag_name: devmonitor-pc-v${{ env.PC_VERSION }}
+          name: DevMonitor PC v${{ env.PC_VERSION }}
+          body: |
+            DevMonitor PC v${{ env.PC_VERSION }}.
+            Self-contained Windows x64 installer and portable executable.
+            SHA-256 checksums are attached.
+          draft: false
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            release-assets/DevMonitor-PC-v${{ env.PC_VERSION }}-Setup.exe
+            release-assets/DevMonitor-PC-v${{ env.PC_VERSION }}-Portable.exe
+            release-assets/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build summary
         shell: pwsh
