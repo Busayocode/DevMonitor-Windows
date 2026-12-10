@@ -2991,6 +2991,7 @@ class MainActivity : ComponentActivity() {
                         // not started are eligible; never transfer the active waitingCode.
                         val probeNow = System.currentTimeMillis()
                         if (runHybridMode && remoteApi != null &&
+                            (remoteBatch == null || (remotePollJob?.isCompleted == true && !remoteNeedsReview && !remoteFreshnessMiss)) &&
                             probeNow - lastDynamicGatewayProbeAt >= 8_000L &&
                             (dynamicRemotePollJob == null || dynamicRemotePollJob?.isCompleted == true)
                         ) {
@@ -3018,6 +3019,18 @@ class MainActivity : ComponentActivity() {
                                             dynamicRemoteCodes.addAll(handedOff)
                                             localRequestedCodes = localRequestedCodes.filterNot { it in handedOff }
                                             pendingRecheckCodes.removeAll(handedOff)
+                                            if (hybridActiveBatchId.isNullOrBlank()) {
+                                                hybridActiveBatchId = batch.batchId
+                                                checkerStore.setSetting("gateway_hybrid_active_batch_id", batch.batchId)
+                                            }
+                                            if (remoteBatch != null && remotePollJob?.isCompleted == true &&
+                                                !remoteNeedsReview && !remoteFreshnessMiss
+                                            ) {
+                                                // The original remote batch is fully reconciled; the new
+                                                // batch can now become the one recoverable active operation.
+                                                hybridActiveBatchId = null
+                                                checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                                            }
                                             if (hybridActiveBatchId.isNullOrBlank()) {
                                                 hybridActiveBatchId = batch.batchId
                                                 checkerStore.setSetting("gateway_hybrid_active_batch_id", batch.batchId)
