@@ -8,25 +8,19 @@ export interface PriorityGatewayStatus {
   revoked_at: string | null;
   health_state: string;
   heartbeat_at: string | null;
-  sms_permission_ready: number | boolean;
-  inbox_read_ready: number | boolean;
-  telephony_ready: number | boolean;
-  network_ready: number | boolean;
-  worker_service_running: number | boolean;
-  outbound_sms_enabled: number | boolean;
-  selected_sim_ready: number | boolean;
 }
 
-/** An owner-priority reservation is valid only while its own Gateway can actually claim work. */
+/** Owner priority is retained while the owner's Worker is present; per-operation
+ * readiness is evaluated separately by the controller's expiring challenge state. */
 export function isPriorityGatewayAvailable(
   gateway: PriorityGatewayStatus | null | undefined,
   ownerUserId: string,
   nowMs = Date.now()
 ): boolean {
-  if (!gateway || gateway.owner_user_id !== ownerUserId || gateway.revoked_at !== null || gateway.health_state !== "READY") return false;
+  if (!gateway || gateway.owner_user_id !== ownerUserId || gateway.revoked_at !== null || gateway.health_state === "QUARANTINED") return false;
   const heartbeatMs = gateway.heartbeat_at ? Date.parse(gateway.heartbeat_at) : NaN;
-  return Number.isFinite(heartbeatMs) && nowMs - heartbeatMs <= 90_000 &&
-    Boolean(gateway.sms_permission_ready) && Boolean(gateway.inbox_read_ready) && Boolean(gateway.telephony_ready) && Boolean(gateway.network_ready) && Boolean(gateway.worker_service_running) && Boolean(gateway.outbound_sms_enabled) && Boolean(gateway.selected_sim_ready);
+  const age = nowMs - heartbeatMs;
+  return Number.isFinite(heartbeatMs) && age >= 0 && age <= 60_000;
 }
 
 /** Keep the longer already-active global cooldown when a requester turn ends. */

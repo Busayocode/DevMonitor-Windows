@@ -169,16 +169,20 @@ class GatewayForegroundService : Service() {
                     failingStage = "on-demand readiness challenges"
                     val challenges = client.fetchReadinessChallenges()
                     for (challenge in challenges) {
-                        client.respondReadinessChallenge(
-                            challenge = challenge,
-                            smsPermissionReady = readiness.smsPermissionReady,
-                            inboxReadReady = readiness.inboxReadReady,
-                            telephonyReady = readiness.telephonyReady,
-                            networkReady = networkReady,
-                            workerServiceRunning = true,
-                            outboundSmsEnabled = outboundSmsEnabled,
-                            selectedSimReady = selectedSimReady
-                        )
+                        try {
+                            client.respondReadinessChallenge(
+                                challenge = challenge,
+                                smsPermissionReady = readiness.smsPermissionReady,
+                                inboxReadReady = readiness.inboxReadReady,
+                                telephonyReady = readiness.telephonyReady,
+                                networkReady = networkReady,
+                                workerServiceRunning = true,
+                                outboundSmsEnabled = outboundSmsEnabled,
+                                selectedSimReady = selectedSimReady
+                            )
+                        } catch (_: Exception) {
+                            // One expired/stale challenge must not interrupt reply forwarding or queue work.
+                        }
                     }
                     failingStage = "send-callback reconciliation"
                     val callbackNote = reconcileDurableSendCallback(client)

@@ -26,33 +26,19 @@ describe("adaptive Gateway policy", () => {
     expect(CANCELLATION_SAFETY_COOLDOWN_MS).toBe(240_000);
   });
 
-  it("releases owner priority when its Gateway is offline, revoked, or not SMS-ready", () => {
-    const ready = {
+  it("retains owner priority while the Gateway is present even before readiness is challenged", () => {
+    const online = {
       owner_user_id: "owner-a",
       revoked_at: null,
-      health_state: "READY",
-      heartbeat_at: "2026-11-22T12:00:00.000Z",
-      sms_permission_ready: 1,
-      inbox_read_ready: 1,
-      telephony_ready: 1,
-      network_ready: 1,
-      worker_service_running: 1,
-      outbound_sms_enabled: 1,
-      selected_sim_ready: 1
+      health_state: "NOT_READY",
+      heartbeat_at: "2026-11-22T12:00:30.000Z"
     };
     const now = Date.parse("2026-11-22T12:01:00.000Z");
-    expect(isPriorityGatewayAvailable(ready, "owner-a", now)).toBe(true);
-    expect(isPriorityGatewayAvailable({ ...ready, heartbeat_at: "2026-11-22T11:58:29.000Z" }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, health_state: "OFFLINE" }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, revoked_at: "2026-11-22T12:00:30.000Z" }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, sms_permission_ready: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, inbox_read_ready: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, telephony_ready: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, network_ready: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, worker_service_running: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, outbound_sms_enabled: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable({ ...ready, selected_sim_ready: 0 }, "owner-a", now)).toBe(false);
-    expect(isPriorityGatewayAvailable(ready, "owner-b", now)).toBe(false);
+    expect(isPriorityGatewayAvailable(online, "owner-a", now)).toBe(true);
+    expect(isPriorityGatewayAvailable({ ...online, heartbeat_at: "2026-11-22T11:58:59.000Z" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...online, health_state: "QUARANTINED" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable({ ...online, revoked_at: "2026-11-22T12:00:30.000Z" }, "owner-a", now)).toBe(false);
+    expect(isPriorityGatewayAvailable(online, "owner-b", now)).toBe(false);
     expect(isPriorityGatewayAvailable(null, "owner-a", now)).toBe(false);
   });
 
