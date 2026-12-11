@@ -51,7 +51,7 @@ val verifyGatewayEditionSmsBoundary by tasks.registering {
         require(main.contains("var hybridFullHandover by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting(\"gateway_hybrid_full_handover\") == \"true\") }")) {
             "Gateway Edition must force full Gateway handover."
         }
-        require(main.contains("var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting(\"gateway_hybrid_enabled\") != \"false\") }")) {
+        require(main.contains("var hybridMode by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting(\"gateway_hybrid_enabled\") != \"false\") }")) {
             "Gateway Edition must never default to local-only."
         }
     }
@@ -82,8 +82,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 367
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-LAUNCH-VERIFICATION-V367"
+        versionCode = 369
+        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V369"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")

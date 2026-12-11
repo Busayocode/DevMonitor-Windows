@@ -1,5 +1,5 @@
 # Revalidation trigger for shared device/partner code rules.
-name: DevMonitor PC v4.7.0.359 Release Build
+name: DevMonitor PC v4.7.0.360 Release Build
 
 on:
   push:

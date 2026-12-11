@@ -1526,7 +1526,7 @@ public partial class MainWindow : Window
         async Task RefreshBatchAsync()
         {
             if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId) || tenants.SelectedItem is not GatewayTenantChoice tenant) return;
-            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id);
+            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id, includeQueue: true);
             var rootNode = doc.RootElement;
             if (rootNode.TryGetProperty("batch", out var batch) && batch.TryGetProperty("status", out var batchState))
                 batchStatus.Text = $"Batch {_gatewayBatchId} • {batchState.GetString()}";
@@ -1540,14 +1540,22 @@ public partial class MainWindow : Window
             jobsGrid.ItemsSource = rows;
             var completed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "COMPLETED");
             var failed = rows.Count(x => x.GetType().GetProperty("State")?.GetValue(x)?.ToString() == "FAILED");
-            SetStatus($"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active. Results remain tenant-scoped on the controller.");
+            var workers = rootNode.TryGetProperty("workers", out var workerArray) && workerArray.ValueKind == JsonValueKind.Array
+                ? workerArray.EnumerateArray().ToList()
+                : new List<JsonElement>();
+            var readyWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "READY");
+            var checkingWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && (v.GetString() == "CHECKING_READINESS" || v.GetString() == "WAITING_FOR_READINESS_CHECK"));
+            var busyWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "BUSY");
+            var offlineWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "OFFLINE");
+            var dispatchVerdict = readyWorkers > 0 ? "Dispatch ready" : checkingWorkers > 0 ? "Checking Worker readiness" : "Waiting for an online Worker";
+            SetStatus($"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active. {dispatchVerdict} • {readyWorkers} ready • {checkingWorkers} checking • {busyWorkers} busy • {offlineWorkers} offline. Results remain tenant-scoped on the controller.");
         }
 
         async Task LoadCompletedResultsAsync()
         {
             if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId) || tenants.SelectedItem is not GatewayTenantChoice tenant)
                 throw new InvalidOperationException("Connect to a workspace and refresh a batch first.");
-            using var batchDoc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id);
+            using var batchDoc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenant.Id, includeQueue: true);
             var rootNode = batchDoc.RootElement;
             if (!rootNode.TryGetProperty("jobs", out var jobs) || jobs.ValueKind != JsonValueKind.Array)
                 throw new InvalidOperationException("The controller did not return batch jobs.");
@@ -1813,10 +1821,18 @@ public partial class MainWindow : Window
             if (_gatewayClient is null || string.IsNullOrWhiteSpace(_gatewayBatchId)) return;
             var tenantId = _db.GetSetting("gateway_pc_tenant_id");
             if (string.IsNullOrWhiteSpace(tenantId)) return;
-            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenantId);
+            using var doc = await _gatewayClient.GetCheckBatchAsync(_gatewayBatchId, tenantId, includeQueue: true);
             if (!doc.RootElement.TryGetProperty("batch", out var batch) || !batch.TryGetProperty("status", out var state)) return;
             var status = state.GetString() ?? "";
-            _gatewayBatchStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch {_gatewayBatchId} • {status}");
+            var workers = doc.RootElement.TryGetProperty("workers", out var workerArray) && workerArray.ValueKind == JsonValueKind.Array
+                ? workerArray.EnumerateArray().ToList()
+                : new List<JsonElement>();
+            var readyWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "READY");
+            var checkingWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && (v.GetString() == "CHECKING_READINESS" || v.GetString() == "WAITING_FOR_READINESS_CHECK"));
+            var busyWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "BUSY");
+            var offlineWorkers = workers.Count(x => x.TryGetProperty("worker_status", out var v) && v.GetString() == "OFFLINE");
+            var dispatchVerdict = readyWorkers > 0 ? "Dispatch ready" : checkingWorkers > 0 ? "Checking Worker readiness" : "Waiting for an online Worker";
+            _gatewayBatchStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch {_gatewayBatchId} • {status} • {dispatchVerdict}");
             if (doc.RootElement.TryGetProperty("jobs", out var jobs) && jobs.ValueKind == JsonValueKind.Array && _gatewayJobsGrid is not null)
             {
                 var rows = jobs.EnumerateArray().Select(job => new
@@ -1829,7 +1845,7 @@ public partial class MainWindow : Window
                 _gatewayJobsGrid.ItemsSource = rows;
                 var completed = rows.Count(x => x.State == "COMPLETED");
                 var failed = rows.Count(x => x.State == "FAILED");
-                _gatewayStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active.");
+                _gatewayStatusText?.SetCurrentValue(TextBlock.TextProperty, $"Batch progress: {completed} completed, {failed} failed, {rows.Count - completed - failed} waiting or active. {readyWorkers} ready • {checkingWorkers} checking • {busyWorkers} busy • {offlineWorkers} offline.");
             }
             if (status is "COMPLETED" or "PARTIAL" or "FAILED" or "CANCELLED") _gatewayPollTimer?.Stop();
         }
