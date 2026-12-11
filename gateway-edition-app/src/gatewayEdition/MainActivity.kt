@@ -660,7 +660,7 @@ class MainActivity : ComponentActivity() {
         var hybridTenantName by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_enabled") != "false") }
+        var hybridMode by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting("gateway_hybrid_enabled") != "false") }
         var hybridFullHandover by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting("gateway_hybrid_full_handover") == "true") }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -962,6 +962,59 @@ class MainActivity : ComponentActivity() {
             }
             hybridGatewayStatusUpdatedAt = System.currentTimeMillis()
             hybridGatewayStatusError = ""
+        }
+        suspend fun ensureGatewayEditionWorkspace(deviceIds: List<String>): String {
+            if (FirebaseAuth.getInstance().currentUser == null) {
+                throw IllegalStateException("Sign in with Google to start Gateway checks.")
+            }
+            val requested = deviceIds.map(::canonicalDeviceCode).filter(String::isNotBlank).distinct()
+            if (requested.isEmpty()) throw IllegalStateException("The preselected device list is empty.")
+            val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
+            val tenantsJson = api.listTenants().optJSONArray("tenants")
+            val tenants = buildList {
+                for (i in 0 until (tenantsJson?.length() ?: 0)) {
+                    val row = tenantsJson?.optJSONObject(i) ?: continue
+                    val id = row.optString("tenant_id").takeIf(String::isNotBlank) ?: continue
+                    add(Triple(id, row.optString("display_name", "DevMonitor Gateway"), row.optString("role", "MEMBER")))
+                }
+            }
+            suspend fun authorizedIds(tenantId: String): Set<String> {
+                val rows = api.listAuthorizedDevices(tenantId).optJSONArray("devices")
+                return buildSet {
+                    for (i in 0 until (rows?.length() ?: 0)) {
+                        rows?.optJSONObject(i)?.optString("canonical_device_id")
+                            ?.takeIf(String::isNotBlank)?.let(::add)
+                    }
+                }
+            }
+            val ownerWorkspace = tenants.firstOrNull { it.third == "OWNER" || it.third == "ADMIN" }
+            val savedWorkspace = tenants.firstOrNull { it.first == hybridTenantId }
+            var selected: Triple<String, String, String> =
+                savedWorkspace ?: ownerWorkspace ?: run {
+                    val created = api.createTenant("DevMonitor Gateway")
+                    Triple(created.getString("tenant_id"), created.optString("display_name", "DevMonitor Gateway"), "OWNER")
+                }
+            var granted = authorizedIds(selected.first)
+            if (requested.any { it !in granted } && selected.third !in setOf("OWNER", "ADMIN")) {
+                selected = ownerWorkspace ?: run {
+                    val created = api.createTenant("DevMonitor Gateway")
+                    Triple(created.getString("tenant_id"), created.optString("display_name", "DevMonitor Gateway"), "OWNER")
+                }
+                granted = authorizedIds(selected.first)
+            }
+            val missing = requested.filterNot { it in granted }
+            if (missing.isNotEmpty()) api.grantDevices(selected.first, missing)
+            hybridTenantId = selected.first
+            hybridTenantName = selected.second
+            hybridDevicesGranted = true
+            deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", selected.first)
+            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", selected.second)
+            deviceCheckerStore.setSetting("gateway_hybrid_enabled", "true")
+            deviceCheckerStore.setSetting("gateway_hybrid_full_handover", "true")
+            hybridMode = true
+            hybridFullHandover = true
+            return selected.first
         }
         LaunchedEffect(FirebaseAuth.getInstance().currentUser?.uid, hybridControllerUrl, hybridTenantId) {
             if (FirebaseAuth.getInstance().currentUser != null && hybridTenantId.isNotBlank()) {
@@ -2111,7 +2164,7 @@ class MainActivity : ComponentActivity() {
                         message = "No Zero Devices found. Every company-owned device in My Devices has recorded current-month sales activity."
                     } else {
                         message = "Zero Devices ready: ${candidates.size}. Checking only these My Devices; existing SMS Checker results will remain intact."
-                        if (!permissionOk) {
+                        if (!BuildConfig.GATEWAY_EDITION && !permissionOk) {
                             requestSmsPermissions(candidates, false)
                         } else {
                             beginRun(candidates, false)
@@ -2244,7 +2297,7 @@ class MainActivity : ComponentActivity() {
             // A default SIM already exists, so continue directly into the same
             // SMS workflow that the SIM dialog used to trigger.
             pendingMyDevicesSmsRunCodes = normalized
-            if (permissionOk) {
+            if (permissionOk || BuildConfig.GATEWAY_EDITION) {
                 scope.launch {
                     delay(150)
                     val pending = pendingMyDevicesSmsRunCodes
@@ -2418,7 +2471,7 @@ class MainActivity : ComponentActivity() {
             val runProfileStore = checkerStoreForProfile(activeProfileId)
             val runHybridMode = hybridMode
             val runHybridControllerUrl = hybridControllerUrl
-            val runHybridTenantId = hybridTenantId
+            var runHybridTenantId = hybridTenantId
             val runHybridFullHandover = hybridFullHandover
             val runSelectedGatewayIds = hybridSelectedGatewayIds.toList()
             val activeOwner = SmsOperationCoordinator.activeOwner()
@@ -2491,7 +2544,12 @@ class MainActivity : ComponentActivity() {
                 var remoteApi: GatewayHybridApiClient? = null
                 if (runHybridMode) {
                     try {
-                        if (runHybridControllerUrl.isBlank() || runHybridTenantId.isBlank()) {
+                        if (runHybridControllerUrl.isBlank()) {
+                            throw IllegalStateException("The Gateway controller URL is not configured.")
+                        }
+                        if (BuildConfig.GATEWAY_EDITION) {
+                            runHybridTenantId = ensureGatewayEditionWorkspace(requestedCodes)
+                        } else if (runHybridTenantId.isBlank()) {
                             throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
                         }
                         remoteApi = createGatewayHybridApiClient(runHybridControllerUrl.trim())
@@ -7078,7 +7136,7 @@ class MainActivity : ComponentActivity() {
                                                     } else {
                                                         "Checking ${enquiryCodes.size} new device${if (enquiryCodes.size == 1) "" else "s"} without changing My Devices…"
                                                     }
-                                                    if (!permissionOk) requestSmsPermissions(enquiryCodes, false) else beginRun(enquiryCodes, false)
+                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(enquiryCodes, false) else beginRun(enquiryCodes, false)
                                                 }
                                             },
                                             enabled = !running && input.isNotBlank(),
@@ -7168,11 +7226,13 @@ class MainActivity : ComponentActivity() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
-                                        Text("Hybrid setup")
+                                    if (!BuildConfig.GATEWAY_EDITION) {
+                                        DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
+                                            Text("Hybrid setup")
+                                        }
                                     }
                                 }
-                                if (hybridMode) {
+                                if (hybridMode && !BuildConfig.GATEWAY_EDITION) {
                                     val onlineReady = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 }
                                     val accepting = hybridGatewayStatusRows.count { it.optInt("can_accept_work") == 1 }
                                     val busyWorkers = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 && it.optInt("active_jobs") > 0 }
@@ -7258,7 +7318,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(if (hybridWorkerActionBusy) "Recovering Gateway results…" else "Recover saved Gateway results") }
                                 }
-                                if (hybridMode && !hybridActiveBatchId.isNullOrBlank()) {
+                                if (hybridMode && !BuildConfig.GATEWAY_EDITION && !hybridActiveBatchId.isNullOrBlank()) {
                                     DevMonitorOutlinedButton(
                                         onClick = {
                                             scope.launch {
@@ -7325,7 +7385,7 @@ class MainActivity : ComponentActivity() {
                                 val unresolvedCodes = codes.filter { records[it]?.result == null }
                                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     DevMonitorButton(
-                                        onClick = { if (!permissionOk) requestSmsPermissions(codes, false) else beginRun(codes, false) },
+                                        onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(codes, false) else beginRun(codes, false) },
                                         enabled = codes.isNotEmpty(),
                                         modifier = Modifier
                                             .fillMaxWidth(),
@@ -7338,28 +7398,30 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 recheckPriorityCodes.clear()
                                                 recheckPriorityCodes.addAll(checkedTodayCodes)
-                                                if (!permissionOk) requestSmsPermissions(checkedTodayCodes, false) else beginRun(checkedTodayCodes, false)
+                                                if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(checkedTodayCodes, false) else beginRun(checkedTodayCodes, false)
                                             },
                                             enabled = checkedTodayCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
                                         ) { Text("↻ Recheck (${checkedTodayCodes.size})", fontWeight = FontWeight.SemiBold) }
                                         DevMonitorOutlinedButton(
-                                            onClick = { if (!permissionOk) requestSmsPermissions(unresolvedCodes, true) else beginRun(unresolvedCodes, true) },
+                                            onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(unresolvedCodes, true) else beginRun(unresolvedCodes, true) },
                                             enabled = unresolvedCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
                                         ) { Text("Continue (${unresolvedCodes.size})", fontWeight = FontWeight.SemiBold) }
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        if (!BuildConfig.GATEWAY_EDITION) {
+                                            DevMonitorOutlinedButton(
+                                                onClick = { requestSmsRecoveryPermission() },
+                                                enabled = codes.isNotEmpty() && !running,
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(18.dp)
+                                            ) { Text(if (smsRecoveryPermissionOk) "Recover SMS" else "Enable recovery", fontWeight = FontWeight.SemiBold) }
+                                        }
                                         DevMonitorOutlinedButton(
-                                            onClick = { requestSmsRecoveryPermission() },
-                                            enabled = codes.isNotEmpty() && !running,
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(18.dp)
-                                        ) { Text(if (smsRecoveryPermissionOk) "Recover SMS" else "Enable recovery", fontWeight = FontWeight.SemiBold) }
-                                        DevMonitorOutlinedButton(
-                                            onClick = { if (!permissionOk) requestSmsPermissions(retryCodes, true) else beginRun(retryCodes, true) },
+                                            onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(retryCodes, true) else beginRun(retryCodes, true) },
                                             enabled = retryCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
@@ -7412,7 +7474,7 @@ class MainActivity : ComponentActivity() {
                                             TextButton(onClick = {
                                                 recheckPriorityCodes.clear()
                                                 recheckPriorityCodes.add(code)
-                                                if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                             }) { Text(if (selectedTab == 6) "Recheck partner code" else "Recheck this code") }
                                         }
                                     }
@@ -7686,7 +7748,7 @@ class MainActivity : ComponentActivity() {
                                                 onClick = {
                                                     recheckPriorityCodes.clear()
                                                     recheckPriorityCodes.add(code)
-                                                    if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                 },
                                                 enabled = !activeRunCodes.contains(code),
                                                 modifier = Modifier.fillMaxWidth()
@@ -7706,7 +7768,7 @@ class MainActivity : ComponentActivity() {
                                                     onClick = {
                                                     recheckPriorityCodes.clear()
                                                     recheckPriorityCodes.add(code)
-                                                    if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                 },
                                                     enabled = !activeRunCodes.contains(code),
                                                     modifier = Modifier.weight(1f)
@@ -7743,7 +7805,7 @@ class MainActivity : ComponentActivity() {
                                                             paymentGateMessageCode = null
                                                             recheckPriorityCodes.clear()
                                                             recheckPriorityCodes.add(code)
-                                                            if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                            if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                         },
                                                         modifier = Modifier.weight(1f)
                                                     ) { Text("Recheck Device") }
@@ -8632,7 +8694,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (showHybridSetup) {
+        if (showHybridSetup && !BuildConfig.GATEWAY_EDITION) {
             AlertDialog(
                 onDismissRequest = { if (!hybridSetupBusy) showHybridSetup = false },
                 title = { Text(if (BuildConfig.GATEWAY_EDITION) "DevMonitor Gateway Mode" else "DevMonitor Hybrid Mode") },
@@ -8948,7 +9010,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (showHybridWorkerManager) {
+        if (showHybridWorkerManager && !BuildConfig.GATEWAY_EDITION) {
             AlertDialog(
                 onDismissRequest = { if (!hybridWorkerActionBusy) showHybridWorkerManager = false },
                 title = { Text("Hybrid Gateway workers") },

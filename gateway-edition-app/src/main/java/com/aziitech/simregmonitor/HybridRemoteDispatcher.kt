@@ -79,8 +79,8 @@ class HybridRemoteDispatcher(
             gatewayUnavailableReason = "No Gateway is available right now"
         }
         // Gateway Edition still creates a controller batch when the pool is empty.
-        // With no pinned gateway IDs the controller keeps the jobs queued and assigns
-        // them automatically when an eligible worker next heartbeats READY.
+        // With no pinned Gateway IDs the controller keeps jobs queued. Workers are
+        // challenged per operation; no job can be claimed until a fresh READY response.
         val workers = when {
             remoteOnly && readyGateways.isEmpty() ->
                 listOf(HybridWorker("gateway-pool", HybridWorkerKind.GATEWAY))
