@@ -70,3 +70,10 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 - Validation still pending: the corrected Gateway Edition workflow must build v371 and verify the package/signature. The earlier v370 run is not evidence for the corrected Gateway Edition config.
 - Follow-up commit: [34b420bda8332cbe9fb3cbefe45d2502d930c0e1](https://github.com/Bubusoft/DevMonitor-Windows/commit/34b420bda8332cbe9fb3cbefe45d2502d930c0e1).
 
+
+## 2026-12-11 — Gateway Edition v371 release guard
+
+- Updated the Gateway Edition workflow title and added a pre-build source assertion for version code/name v371, the confirmed Drive folder ID, and property-driven folder/API-key BuildConfig wiring.
+- This workflow-only validation change is intended to trigger a fresh build from the corrected source after the intermediate v370 run was already underway.
+- Commit: [COMMIT_PENDING](https://github.com/Bubusoft/DevMonitor-Windows/commit/COMMIT_PENDING).
+

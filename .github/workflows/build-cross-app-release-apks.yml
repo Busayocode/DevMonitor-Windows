@@ -1,5 +1,5 @@
-# Revalidation trigger for shared device/partner code rules.
-name: DevMonitor Gateway Edition Startup Fix (APK only)
+# v371 — corrected shared Online Reports folder configuration.
+name: DevMonitor Gateway Edition — Online Reports Folder Fix (APK only)
 
 on:
   push:
@@ -82,6 +82,26 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS=$KEY_ALIAS"
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
+
+      - name: Verify Gateway Edition Online Reports BuildConfig and v371
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
+          required = [
+              "versionCode = 371",
+              "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V371",
+              'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
+              "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
+              'project.findProperty("DRIVE_REPORT_API_KEY")',
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
+          print("Gateway Edition v371 folder ID and API-key BuildConfig wiring verified.")
+          PY
 
       - name: Run Gateway Edition unit and SMS-boundary tests
         run: |
