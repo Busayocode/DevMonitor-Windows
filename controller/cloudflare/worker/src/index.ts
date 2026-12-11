@@ -540,31 +540,6 @@ async function handle(req:Request,env:Env):Promise<Response>{
    if(!changed.meta.changes)throw new ApiError(409,"Readiness challenge expired or was answered concurrently");
    return response({challenge_id:challengeId,batch_id:challenge.batch_id,readiness:ready?"READY":"NOT_READY",responded_at:n},200,origin);
   }
-   const g=await authGateway(req,env),b=await readBody(req);
-   const dispatchKeys=["worker_service_running","outbound_sms_enabled","selected_sim_ready"];
-   const hasDispatchReadiness=dispatchKeys.some(k=>Object.prototype.hasOwnProperty.call(b,k));
-   const reportsDispatchReadiness=dispatchKeys.every(k=>typeof b[k]==="boolean");
-   if(!onlyKeys(b,["app_version","sms_permission_ready","inbox_read_ready","telephony_ready","network_ready","worker_service_running","outbound_sms_enabled","selected_sim_ready","last_successful_3030_at"])||
-      !validText(b.app_version,40,0)||
-      ![b.sms_permission_ready,b.telephony_ready,b.network_ready].every(x=>typeof x==="boolean")||
-      (b.inbox_read_ready!=null&&typeof b.inbox_read_ready!=="boolean")||
-      (hasDispatchReadiness&&!reportsDispatchReadiness)||
-      (b.last_successful_3030_at!=null&&isNaN(new Date(b.last_successful_3030_at).getTime()))) throw new ApiError(400,"Invalid heartbeat");
-   // Legacy Gateway APKs continue operating under their local SMS/SIM guards.
-   // Their readiness is marked unverified until the updated Worker reports all three fields.
-   const workerServiceRunning=reportsDispatchReadiness?b.worker_service_running:true;
-   const outboundSmsEnabled=reportsDispatchReadiness?b.outbound_sms_enabled:true;
-   const selectedSimReady=reportsDispatchReadiness?b.selected_sim_ready:true;
-   const inboxReadReady=b.inbox_read_ready===true;
-   const state=g.health_state==="QUARANTINED"?"QUARANTINED":
-      (b.sms_permission_ready&&inboxReadReady&&b.telephony_ready&&b.network_ready&&workerServiceRunning&&outboundSmsEnabled&&selectedSimReady?"READY":"NOT_READY");
-   const n=now();
-   await run(db,"UPDATE dm_gateways SET app_version=?,sms_permission_ready=?,inbox_read_ready=?,telephony_ready=?,network_ready=?,worker_service_running=?,outbound_sms_enabled=?,selected_sim_ready=?,dispatch_readiness_reported=?,heartbeat_at=?,last_successful_3030_at=COALESCE(?,last_successful_3030_at),health_state=?,ready_since=CASE WHEN ?='READY' AND health_state<>'READY' THEN ? ELSE ready_since END,updated_at=? WHERE id=?",
-      b.app_version,+b.sms_permission_ready,+inboxReadReady,+b.telephony_ready,+b.network_ready,+workerServiceRunning,+outboundSmsEnabled,+selectedSimReady,+reportsDispatchReadiness,n,b.last_successful_3030_at||null,state,state,n,n,g.id);
-   if(state!==g.health_state) await run(db,"INSERT INTO dm_gateway_health_events(gateway_id,previous_state,new_state,event_at,app_version) VALUES(?,?,?,?,?)",g.id,g.health_state,state,n,b.app_version);
-   await rebalance(db);
-   return response({gateway_id:g.id,health_state:state,inbox_read_ready:inboxReadReady,worker_service_running:workerServiceRunning,outbound_sms_enabled:outboundSmsEnabled,selected_sim_ready:selectedSimReady,dispatch_readiness_reported:reportsDispatchReadiness},200,origin);
-  }
   if(m==="GET"&&p==="/v1/gateway/active-attempt"){const g=await authGateway(req,env),a=await first(db,"SELECT a.job_id,a.id attempt_id,a.state,a.lease_expires_at,j.canonical_device_id,j.query_profile,(b.cancellation_requested_at IS NOT NULL) batch_cancellation_requested,c.outcome cancellation_outcome,c.cooldown_until cancellation_cooldown_until FROM dm_job_attempts a JOIN dm_check_jobs j ON j.id=a.job_id JOIN dm_check_batches b ON b.id=j.batch_id LEFT JOIN dm_gateway_attempt_cancellations c ON c.attempt_id=a.id WHERE a.gateway_id=? AND a.state IN('LEASED','SENDING','AWAITING_REPLY','AMBIGUOUS') LIMIT 1",g.id);return response({active_attempt:a||null,note:"Lease tokens are never recoverable from the server; retain them securely on the Gateway."},200,origin)}
   if(m==="GET"&&p==="/v1/gateway/queue"){
    const g=await authGateway(req,env);
