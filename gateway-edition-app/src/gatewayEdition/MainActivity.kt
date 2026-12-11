@@ -7234,6 +7234,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                if (BuildConfig.GATEWAY_EDITION && FirebaseAuth.getInstance().currentUser == null) {
+                                    DevMonitorButton(
+                                        onClick = { googleSignInLauncher.launch(GoogleSignIn.getClient(this@MainActivity, googleOptions).signInIntent) },
+                                        enabled = !running,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp)
+                                    ) { Text("Sign in with Google", fontWeight = FontWeight.Bold) }
+                                }
                                 if (hybridMode && !BuildConfig.GATEWAY_EDITION) {
                                     val onlineReady = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 }
                                     val accepting = hybridGatewayStatusRows.count { it.optInt("can_accept_work") == 1 }
@@ -7388,7 +7396,7 @@ class MainActivity : ComponentActivity() {
                                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     DevMonitorButton(
                                         onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(codes, false) else beginRun(codes, false) },
-                                        enabled = codes.isNotEmpty(),
+                                        enabled = codes.isNotEmpty() && (!BuildConfig.GATEWAY_EDITION || FirebaseAuth.getInstance().currentUser != null),
                                         modifier = Modifier
                                             .fillMaxWidth(),
                                         shape = RoundedCornerShape(18.dp)
