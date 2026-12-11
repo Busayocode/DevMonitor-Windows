@@ -68,5 +68,5 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 - Advanced Gateway Edition from intermediate v370 to corrected v371 because the v370 workflow had already started against the earlier source revision. Treat any v370 output as superseded; the intended corrected release is v371.
 - Full Android remains v379. No additional Full version change was needed.
 - Validation still pending: the corrected Gateway Edition workflow must build v371 and verify the package/signature. The earlier v370 run is not evidence for the corrected Gateway Edition config.
-- Follow-up commit: [COMMIT_PENDING](https://github.com/Bubusoft/DevMonitor-Windows/commit/COMMIT_PENDING).
+- Follow-up commit: [34b420bda8332cbe9fb3cbefe45d2502d930c0e1](https://github.com/Bubusoft/DevMonitor-Windows/commit/34b420bda8332cbe9fb3cbefe45d2502d930c0e1).
 
