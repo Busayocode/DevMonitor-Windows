@@ -1,3 +1,10 @@
+# DevMonitor project records
+
+- [Changelog](CHANGELOG.md) — dated feature, fix, protocol and release summaries.
+- [Development history](DEVELOPMENT_HISTORY.md) — required recordkeeping rules, verification stages and workflow.
+
+Git commit history remains the authoritative file-by-file record.
+
 ## Latest Android source note — v314
 Broadcast diagnostics are available in Settings under “Broadcast connection check”; use “Retry broadcast check” to force a server read. See `VERSION_4.7.0_TARGET_BROADCAST_DIAGNOSTICS_V314.md`. This source ZIP is not a compiled APK.
 
