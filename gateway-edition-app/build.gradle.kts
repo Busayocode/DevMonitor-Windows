@@ -82,8 +82,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 370
-        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V370"
+        versionCode = 371
+        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V371"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
@@ -98,7 +98,7 @@ android {
         buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"fieldpulse_remove_ads_monthly\"")
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
-        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI\"")
+        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"${project.findProperty(\"DRIVE_REPORT_FOLDER_ID\") ?: \"1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI\"}\"")
         buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"${project.findProperty("DRIVE_REPORT_API_KEY") ?: ""}\"")
         manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-4714577695045180~3822025586"
     }

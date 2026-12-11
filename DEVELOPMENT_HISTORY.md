@@ -60,3 +60,13 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 - **Validation:** Source-level change reviewed in commit diff. Automated tests, live Drive preflight, signed APK builds, package/signature verification, publication and runtime behaviour are not yet verified; inspect the resulting GitHub Actions runs before claiming these stages.
 - **Implementation commit:** [dc0904b71e7fbc84fa84d59bebb4ae47328be6ad](https://github.com/Bubusoft/DevMonitor-Windows/commit/dc0904b71e7fbc84fa84d59bebb4ae47328be6ad).
 
+
+## 2026-12-11 — Gateway Edition folder-property correction
+
+- The first configuration commit exposed that Gateway Edition's `DRIVE_REPORT_FOLDER_ID` BuildConfig field was still a hardcoded stale value. The live CI preflight had passed against the root property, but that alone did not prove the APK's BuildConfig value was correct.
+- Changed Gateway Edition to read the root `DRIVE_REPORT_FOLDER_ID` Gradle property, with the user-confirmed folder ID as its fallback.
+- Advanced Gateway Edition from intermediate v370 to corrected v371 because the v370 workflow had already started against the earlier source revision. Treat any v370 output as superseded; the intended corrected release is v371.
+- Full Android remains v379. No additional Full version change was needed.
+- Validation still pending: the corrected Gateway Edition workflow must build v371 and verify the package/signature. The earlier v370 run is not evidence for the corrected Gateway Edition config.
+- Follow-up commit: [COMMIT_PENDING](https://github.com/Bubusoft/DevMonitor-Windows/commit/COMMIT_PENDING).
+
