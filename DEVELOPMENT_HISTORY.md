@@ -1,0 +1,42 @@
+# DevMonitor Development History
+
+## Source of truth
+1. **Git commits** are the permanent technical record. Each implementation commit must describe the change clearly. Git records the timestamp, author, parent revision, and exact file-level diff.
+2. **`CHANGELOG.md`** is the readable product/change summary. Update it in the same commit as each meaningful feature, fix, protocol, migration, or release-workflow change.
+3. **Version-specific notes** document app-specific details when a change is tied to a release or a component needs deeper technical notes.
+4. **GitHub Actions runs and release tags** record what was built from which source revision. A successful commit is not the same as a successful build; a successful build is not the same as a verified published APK/installer.
+
+## Required entry for each change
+- Date (UTC; include local Nigeria date/time in the entry when useful).
+- Short description and reason.
+- Exact app/component scope: Full Android, Gateway Edition, Gateway Worker, DevMonitor PC, Cloudflare controller, shared protocol, build/release workflow.
+- Important files changed, with paths.
+- Behaviour before/after and any compatibility or migration impact.
+- Tests/checks performed and their result.
+- Version code/name changes for every affected deliverable.
+- Commit SHA/link.
+- Build run IDs and release/download links only after verified success.
+- Known limitations or follow-up work.
+
+## Working rules
+- Continue on the current working branch unless the user explicitly requests a new branch. Keep `main` untouched unless explicitly authorized.
+- Keep feature/fix commits focused and use descriptive commit messages. Do not use workflow-trigger-only commits as substitutes for implementation commits.
+- For coordinated protocol changes, identify every participating app/controller and record which components were updated versus intentionally unchanged.
+- Advance each affected app's version before producing a new distributable. Never silently reuse an existing release version or overwrite a release tag.
+- Record the exact source commit SHA in every build/release summary. Verify the workflow run's head SHA matches the intended source revision.
+- Separate status labels: **implemented**, **committed**, **tests passed**, **built**, **signature/package verified**, **published**, and **runtime verified**. Never imply a later status from an earlier one.
+- Record failed/cancelled runs and the stage at which they stopped; do not erase failed history when retrying.
+- Do not delete historical commits, tags, release notes, or version-specific documentation as part of artifact cleanup.
+
+## Routine
+For each meaningful implementation:
+1. Inspect and modify the relevant source files.
+2. Run the relevant tests and validation.
+3. Update `CHANGELOG.md` with the change summary and exact commit reference (or update it in the same commit using the resulting commit link in a follow-up documentation commit).
+4. Commit on the current branch with a descriptive message.
+5. Build only after checking affected app versions and workflow configuration.
+6. Verify the build run's head SHA, test/build/signing steps, artifacts, and release assets.
+7. Report a concise changelog summary to the user, including exact commit and run links.
+
+## Initial baseline
+History tracking was introduced on 2026-12-11 on branch `feature/device-partner-code-rules-all-apps`, based on source head `5663fef6336423780f6aabeded71ca64e7261197`. The initial changelog summarizes verified December 11 work and links to the corresponding commits. Earlier history is preserved in Git and will be added to the human-readable changelog as it is audited.

@@ -1,0 +1,38 @@
+# DevMonitor Changelog
+
+This file records user-facing and operational changes. Git commit history is the authoritative record of the exact files and lines changed; every entry below links to its implementing commit where known.
+
+## 2026-12-11 — Gateway readiness and requester-flow work
+
+### Gateway protocol and dispatch
+- Added challenge-aware readiness checks for Gateway dispatch, including fresh operation-bound verdicts and expiry of stale requester readiness results.
+- Adjusted owner-priority and pool-fallback dispatch to account for readiness challenges.
+- Kept the Worker heartbeat transport backward-compatible during the protocol rollout.
+- Removed the obsolete heartbeat handler after the protocol split.
+- Deployment workflow was enabled for the feature branch; the Cloudflare controller deployment and public health check were verified successful in workflow run [#48795811166](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48795811166).
+
+### Gateway Edition requester experience
+- Put Google Sign-In directly on the Gateway Edition start screen.
+- Simplified Gateway Edition to a requester-only flow: devices remain preselected, and Start initiates the operation. Worker-side SMS permissions/readiness and sending remain the Gateway Worker’s responsibility.
+- Made emulator smoke-test failure non-blocking for APK publication, while retaining build, package/signature verification and publication gates.
+
+### Build and release workflow
+- Aligned the Full APK release verification workflow with the then-current v378 protocol build.
+- Triggered a synchronized rebuild of Full Android, Gateway Edition, Gateway Worker and DevMonitor PC from the same source commit, `5663fef6336423780f6aabeded71ca64e7261197`. This trigger-only commit changed workflow files, not application source. See [commit](https://github.com/Bubusoft/DevMonitor-Windows/commit/5663fef6336423780f6aabeded71ca64e7261197).
+- The four rebuilds are tracked separately in GitHub Actions; a trigger is not proof of a successful build or release.
+
+### Commits recorded on 2026-12-11
+- [d8c306c](https://github.com/Bubusoft/DevMonitor-Windows/commit/d8c306c45316429cdaed4d932fb964feb609fab) — align Full APK release verification with v378 protocol build.
+- [039497b](https://github.com/Bubusoft/DevMonitor-Windows/commit/039497b5fd539041fd2091b8f7ed423635b32b15) — validate the Gateway D1 migration chain locally.
+- [bd3f7b0](https://github.com/Bubusoft/DevMonitor-Windows/commit/bd3f7b065a73dea8e99997a187cb9a3506af1220) — make owner priority and pool fallback challenge-aware.
+- [c982ab7](https://github.com/Bubusoft/DevMonitor-Windows/commit/c982ab7b155f2c04d847f39da1ac3ccc0a4fa0ac) — initialize local D1 base schema before migration validation.
+- [3316ee3](https://github.com/Bubusoft/DevMonitor-Windows/commit/3316ee3c6c52a3203aac005c6cbc103b49ae0078) — finish challenge-aware fallback and requester-only Gateway Edition flow.
+- [93e320a](https://github.com/Bubusoft/DevMonitor-Windows/commit/93e320a074de546232b7e75f521bd92e85126c25) — expire requester readiness verdicts in live dispatch status.
+- [d30ea76](https://github.com/Bubusoft/DevMonitor-Windows/commit/d30ea76062605be421f004d114bcfabb0c382f5f) — put Google sign-in directly on the Gateway Edition start screen.
+- [a999334](https://github.com/Bubusoft/DevMonitor-Windows/commit/a99933474c2db6a76575fc9e7d343922a3d24973) — enable validated Gateway protocol branch deployment.
+- [fbd8b60](https://github.com/Bubusoft/DevMonitor-Windows/commit/fbd8b60e08b69aadbaa2961faf7deb49a1fd0fce) — keep legacy Worker heartbeat transport compatible during protocol rollout.
+- [aa7516c](https://github.com/Bubusoft/DevMonitor-Windows/commit/aa7516c54162835cdaedeb7ccc16ba7c68682bd4) — allow Gateway Edition APK publication even if emulator smoke fails.
+- [5663fef](https://github.com/Bubusoft/DevMonitor-Windows/commit/5663fef6336423780f6aabeded71ca64e7261197) — trigger synchronized rebuilds from latest source.
+
+## Historical note
+This changelog is being established on 2026-12-11. Earlier work remains available in the repository's Git commit history, release tags, workflow runs and version-specific notes. Entries will be backfilled only when the underlying commit/file history can be checked; undocumented details will not be guessed.
