@@ -134,26 +134,22 @@ class HybridRemoteDispatcher(
     }
 
     private fun isReady(row: JSONObject): Boolean {
-        // The controller exposes effective_health_state because the stored health_state
-        // can remain READY after a phone disappears. Never trust the stored value alone.
-        if (row.optString("effective_health_state", row.optString("health_state")) != "READY") return false
-        if (!row.has("can_accept_work") || !row.optBoolean("can_accept_work")) return false
-        if (!row.optBoolean("dispatch_readiness_reported")) return false
-        if (!row.optBoolean("worker_service_running") ||
-            !row.optBoolean("outbound_sms_enabled") ||
-            !row.optBoolean("selected_sim_ready")) return false
+        // Presence only determines whether this Worker should receive an operation-scoped
+        // readiness challenge. Actual SMS/SIM readiness is verified by the controller
+        // for the specific batch before any job can be claimed.
+        if (row.has("revoked_at") && !row.isNull("revoked_at")) return false
+        if (row.optString("health_state") == "QUARANTINED" ||
+            row.optString("effective_health_state") == "QUARANTINED" ||
+            row.optString("effective_health_state") == "OFFLINE"
+        ) return false
         if (row.optString("quality_state", "HEALTHY") == "SUSPENDED") return false
         val suspendedUntil = row.optString("suspended_until")
-        if (suspendedUntil.isNotBlank() && runCatching { Instant.parse(suspendedUntil).isAfter(Instant.now()) }.getOrDefault(false)) return false
-        if (!row.optBoolean("sms_permission_ready") ||
-            !row.optBoolean("inbox_read_ready") ||
-            !row.optBoolean("telephony_ready") ||
-            !row.optBoolean("network_ready") ||
-            row.has("revoked_at") && !row.isNull("revoked_at")
+        if (suspendedUntil.isNotBlank() &&
+            runCatching { Instant.parse(suspendedUntil).isAfter(Instant.now()) }.getOrDefault(false)
         ) return false
         val heartbeat = row.optString("heartbeat_at").takeIf(String::isNotBlank) ?: return false
         val age = runCatching { Instant.now().toEpochMilli() - Instant.parse(heartbeat).toEpochMilli() }
             .getOrNull() ?: return false
-        return age in 0..90_000L
+        return age in 0..60_000L
     }
 }
