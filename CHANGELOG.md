@@ -1,5 +1,15 @@
 # DevMonitor Changelog
 
+## 2026-12-11 — Google Drive Online Reports configuration
+
+- Confirmed the company reports folder ID directly from the user's Google Drive folder URL: `1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI`.
+- Corrected the Full Android root Gradle property and BuildConfig fallback to the confirmed ID. The phone release helper now rejects a mismatched folder ID before building.
+- Full Android release workflow now reapplies the canonical folder ID after injecting its protected Drive API key and rebuilds as v379.
+- Gateway Edition release workflow now requires the `DRIVE_REPORT_API_KEY` GitHub Secret, injects it into the build workspace, reapplies the same folder ID, and runs a non-blocking live listing preflight. Gateway Edition advances to v370.
+- The tracked API-key entry was deliberately left unchanged, as requested. No API-key removal, rotation, or restriction changes were made.
+- **Status at commit:** source and workflow configuration committed; GitHub Actions build/test and live preflight results are pending. The preflight is non-blocking so a listing diagnostic failure does not suppress APK compilation.
+- Implementation commit: [dc0904b](https://github.com/Bubusoft/DevMonitor-Windows/commit/dc0904b71e7fbc84fa84d59bebb4ae47328be6ad).
+
 This file records user-facing and operational changes. Git commit history is the authoritative record of the exact files and lines changed; every entry below links to its implementing commit where known.
 
 ## 2026-12-11 — Gateway readiness and requester-flow work

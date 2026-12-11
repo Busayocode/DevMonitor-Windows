@@ -47,3 +47,16 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 - Tracked root `gradle.properties` had plaintext release store/key password properties. They were removed in commit [6bb3fd8](https://github.com/Bubusoft/DevMonitor-Windows/commit/6bb3fd8847d9f58fe87dc18b245ffdf1b0c8b35d). CI/local signing must inject credentials from protected secrets at build time.
 - Security status: exposed credentials must be rotated; Git history still contains the earlier values unless history is explicitly rewritten. Do not disclose the values in logs, chat, or changelogs.
 - No app versions advanced and no APKs were built in this audit-only change.
+
+## 2026-12-11 — Google Drive Online Reports configuration
+
+- **Branch:** `feature/device-partner-code-rules-all-apps`; `main` was not modified.
+- **Scope:** Full Android and Gateway Edition build configuration; local phone release validation; CI release workflows.
+- **User-confirmed folder:** `1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI`, extracted from the exact Google Drive folder URL supplied in chat.
+- **Files changed:** `gradle.properties`, `app/build.gradle.kts`, `build-phone.sh`, `gateway-edition-app/build.gradle.kts`, `.github/workflows/build-full-hybrid-gateway-readiness.yml`, and `.github/workflows/build-cross-app-release-apks.yml`.
+- **Behaviour:** Full Android now uses the confirmed folder ID in both the root property and fallback; local release builds verify the ID before invoking Gradle; Full CI enforces the same canonical ID after key injection. Gateway Edition CI now requires `DRIVE_REPORT_API_KEY`, injects it only into the runner workspace, applies the confirmed folder ID, and runs a non-blocking live Drive listing diagnostic.
+- **Versions:** Full Android v378 → v379; Gateway Edition v369 → v370. Package IDs and release signing identity are unchanged.
+- **Security scope:** The tracked API-key entry was intentionally left untouched at the user's direction. No key rotation, deletion, or restriction changes were made. GitHub Secret availability/value cannot be inspected from this workflow.
+- **Validation:** Source-level change reviewed in commit diff. Automated tests, live Drive preflight, signed APK builds, package/signature verification, publication and runtime behaviour are not yet verified; inspect the resulting GitHub Actions runs before claiming these stages.
+- **Implementation commit:** [dc0904b71e7fbc84fa84d59bebb4ae47328be6ad](https://github.com/Bubusoft/DevMonitor-Windows/commit/dc0904b71e7fbc84fa84d59bebb4ae47328be6ad).
+
