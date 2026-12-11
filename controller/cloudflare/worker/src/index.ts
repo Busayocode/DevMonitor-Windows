@@ -527,10 +527,12 @@ async function handle(req:Request,env:Env):Promise<Response>{
   const gd=p.match(/^\/v1\/client\/gateways\/([0-9a-f-]+)$/i);if(gd&&m==="DELETE"){const me=await authUser(req,env),x=await run(db,"UPDATE dm_gateways SET revoked_at=?,health_state='OFFLINE',accept_pool_jobs=0,updated_at=? WHERE id=? AND owner_user_id=? AND revoked_at IS NULL",now(),now(),gd[1],me.id);if(!x.meta.changes)throw new ApiError(404,"Gateway not found");await run(db,"INSERT INTO dm_gateway_audit_events(actor_user_id,gateway_id,event_type,created_at) VALUES(?,?,?,?)",me.id,gd[1],"PERSONAL_GATEWAY_REVOKED",now());await rebalance(db);return response({gateway_id:gd[1],revoked:true},200,origin)}
   if(m==="POST"&&p==="/v1/gateway/heartbeat"){
    const g=await authGateway(req,env),b=await readBody(req);
-   if(!onlyKeys(b,["app_version"])||(b.app_version!=null&&!validText(b.app_version,40,0)))throw new ApiError(400,"Heartbeat accepts presence metadata only");
+   const legacyReadinessFields=["sms_permission_ready","inbox_read_ready","telephony_ready","network_ready","worker_service_running","outbound_sms_enabled","selected_sim_ready"];
+   if(!onlyKeys(b,["app_version","last_successful_3030_at",...legacyReadinessFields])||(b.app_version!=null&&!validText(b.app_version,40,0))||(b.last_successful_3030_at!=null&&!validText(b.last_successful_3030_at,64,0))||legacyReadinessFields.some(k=>b[k]!=null&&typeof b[k]!=="boolean"))throw new ApiError(400,"Heartbeat accepts presence metadata; legacy readiness fields are ignored");
+   const legacyReadinessIgnored=legacyReadinessFields.some(k=>Object.prototype.hasOwnProperty.call(b,k));
    const n=now();
    await run(db,"UPDATE dm_gateways SET app_version=COALESCE(?,app_version),heartbeat_at=?,updated_at=? WHERE id=?",b.app_version||null,n,n,g.id);
-   return response({gateway_id:g.id,presence:"ONLINE",server_time:n,presence_expires_at:new Date(Date.parse(n)+60000).toISOString()},200,origin);
+   return response({gateway_id:g.id,health_state:"ONLINE",presence:"ONLINE",legacy_readiness_ignored:legacyReadinessIgnored,server_time:n,presence_expires_at:new Date(Date.parse(n)+60000).toISOString()},200,origin);
   }
   if(m==="GET"&&p==="/v1/gateway/readiness-challenges"){
    const g=await authGateway(req,env),n=now(),expires=new Date(Date.now()+15000).toISOString();
