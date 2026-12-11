@@ -4523,9 +4523,7 @@ class MainActivity : ComponentActivity() {
             val cleanTradeCode = tradeCode.trim().uppercase(Locale.US)
             if (cleanTradeCode.isBlank() || partnerSummaryLoading) return
             if (BuildConfig.GATEWAY_EDITION) {
-                oneOffRunRequested = true
-                beginRun(listOf(cleanTradeCode), false)
-                message = "Partner enquiry queued through Gateway workers. Review its returned result in SMS Checker."
+                message = "Gateway Edition requester checks the preselected device list only. Use the Full DevMonitor app for partner enquiries."
                 return
             }
             if (!permissionOk) {
