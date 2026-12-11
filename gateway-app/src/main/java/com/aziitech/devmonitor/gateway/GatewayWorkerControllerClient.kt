@@ -150,21 +150,53 @@ class GatewayWorkerControllerClient(
         lastSuccessful3030At: String? = null
     ): GatewayHeartbeatState {
         require(appVersion.isNotBlank() && appVersion.length <= 40)
-        val body = JSONObject()
-            .put("app_version", appVersion)
-            .put("sms_permission_ready", smsPermissionReady)
-            .put("telephony_ready", telephonyReady)
-            .put("network_ready", networkReady)
-            .put("inbox_read_ready", inboxReadReady)
-            .put("worker_service_running", workerServiceRunning)
-            .put("outbound_sms_enabled", outboundSmsEnabled)
-            .put("selected_sim_ready", selectedSimReady)
-        if (!lastSuccessful3030At.isNullOrBlank()) body.put("last_successful_3030_at", lastSuccessful3030At)
+        val body = JSONObject().put("app_version", appVersion)
         val response = post("v1/gateway/heartbeat", body)
         return GatewayHeartbeatState(
             response.getString("gateway_id").also(::requireUuid),
-            response.getString("health_state")
+            response.optString("presence", "ONLINE")
         )
+    }
+
+    data class ReadinessChallenge(val challengeId: String, val batchId: String, val expiresAt: String)
+
+    /** Presence heartbeat is deliberately independent of device/SMS readiness. */
+    suspend fun fetchReadinessChallenges(): List<ReadinessChallenge> {
+        val response = get("v1/gateway/readiness-challenges")
+        val items = response.optJSONArray("challenges") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { index ->
+            val item = items.optJSONObject(index) ?: return@mapNotNull null
+            ReadinessChallenge(
+                challengeId = item.getString("challenge_id").also(::requireUuid),
+                batchId = item.getString("batch_id").also(::requireUuid),
+                expiresAt = item.getString("expires_at")
+            )
+        }
+    }
+
+    suspend fun respondReadinessChallenge(
+        challenge: ReadinessChallenge,
+        smsPermissionReady: Boolean,
+        inboxReadReady: Boolean,
+        telephonyReady: Boolean,
+        networkReady: Boolean,
+        workerServiceRunning: Boolean,
+        outboundSmsEnabled: Boolean,
+        selectedSimReady: Boolean
+    ): String {
+        val body = JSONObject()
+            .put("sms_permission_ready", smsPermissionReady)
+            .put("inbox_read_ready", inboxReadReady)
+            .put("telephony_ready", telephonyReady)
+            .put("network_ready", networkReady)
+            .put("worker_service_running", workerServiceRunning)
+            .put("outbound_sms_enabled", outboundSmsEnabled)
+            .put("selected_sim_ready", selectedSimReady)
+        val response = post(
+            "v1/gateway/readiness-challenges/${challenge.challengeId}/response",
+            body
+        )
+        return response.optString("readiness", "NOT_READY")
     }
 
     /** Read server-side active work and compare it with locally retained lease material.

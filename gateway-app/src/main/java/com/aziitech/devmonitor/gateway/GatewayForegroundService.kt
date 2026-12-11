@@ -166,6 +166,20 @@ class GatewayForegroundService : Service() {
                         outboundSmsEnabled = outboundSmsEnabled,
                         selectedSimReady = selectedSimReady
                     )
+                    failingStage = "on-demand readiness challenges"
+                    val challenges = client.fetchReadinessChallenges()
+                    for (challenge in challenges) {
+                        client.respondReadinessChallenge(
+                            challenge = challenge,
+                            smsPermissionReady = readiness.smsPermissionReady,
+                            inboxReadReady = readiness.inboxReadReady,
+                            telephonyReady = readiness.telephonyReady,
+                            networkReady = networkReady,
+                            workerServiceRunning = true,
+                            outboundSmsEnabled = outboundSmsEnabled,
+                            selectedSimReady = selectedSimReady
+                        )
+                    }
                     failingStage = "send-callback reconciliation"
                     val callbackNote = reconcileDurableSendCallback(client)
                     failingStage = "incoming SMS reply processing"
@@ -748,7 +762,7 @@ class GatewayForegroundService : Service() {
         private const val REQUEST_OPEN_APP = 5301
         private const val REQUEST_TOGGLE = 5302
         private const val REQUEST_STOP = 5303
-        private const val HEARTBEAT_INTERVAL_MS = 60_000L
+        private const val HEARTBEAT_INTERVAL_MS = 5_000L
 
         const val STATE_RUNNING = "RUNNING"
         const val STATE_PAUSED = "PAUSED"
