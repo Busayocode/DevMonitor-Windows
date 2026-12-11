@@ -75,5 +75,5 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 
 - Updated the Gateway Edition workflow title and added a pre-build source assertion for version code/name v371, the confirmed Drive folder ID, and property-driven folder/API-key BuildConfig wiring.
 - This workflow-only validation change is intended to trigger a fresh build from the corrected source after the intermediate v370 run was already underway.
-- Commit: [COMMIT_PENDING](https://github.com/Bubusoft/DevMonitor-Windows/commit/COMMIT_PENDING).
+- Commit: [0b1f380781554b468437cb39f9a4869519807f18](https://github.com/Bubusoft/DevMonitor-Windows/commit/0b1f380781554b468437cb39f9a4869519807f18).
 
