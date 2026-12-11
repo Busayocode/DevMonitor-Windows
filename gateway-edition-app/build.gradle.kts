@@ -98,7 +98,7 @@ android {
         buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"fieldpulse_remove_ads_monthly\"")
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
-        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"${project.findProperty(\"DRIVE_REPORT_FOLDER_ID\") ?: \"1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI\"}\"")
+        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"${project.findProperty("DRIVE_REPORT_FOLDER_ID") ?: "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI"}\"")
         buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"${project.findProperty("DRIVE_REPORT_API_KEY") ?: ""}\"")
         manifestPlaceholders["ADMOB_APP_ID"] = "ca-app-pub-4714577695045180~3822025586"
     }
