@@ -104,7 +104,8 @@ jobs:
           tag_name: gateway-worker-v384
           name: DevMonitor Gateway Worker v384
           body: |
-            Gateway Worker v384 with shared device/partner-code rules.
+            Gateway Worker v384 with shared device/partner-code rules, built from the same feature branch as Full v377.
+            The Worker controller and immediate 3030-reply contract were checked against Full v377; no Worker protocol change was required.
             Regression tests, package/version checks and release signing certificate verification passed before publication.
             SHA-256 checksum is attached.
           draft: false
