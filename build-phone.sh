@@ -56,6 +56,13 @@ RELEASE_STORE_FILE="${RELEASE_STORE_FILE:-/storage/emulated/0/Download/1app/fiel
 RELEASE_KEY_ALIAS="${RELEASE_KEY_ALIAS:-fieldpulse-release}"
 
 if [ "$IS_RELEASE" -eq 1 ]; then
+  EXPECTED_DRIVE_REPORT_FOLDER_ID="1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI"
+  CONFIGURED_DRIVE_REPORT_FOLDER_ID="$(sed -n 's/^DRIVE_REPORT_FOLDER_ID=//p' "$PROJECT_DIR/gradle.properties" | tail -n 1)"
+  if [ "$CONFIGURED_DRIVE_REPORT_FOLDER_ID" != "$EXPECTED_DRIVE_REPORT_FOLDER_ID" ]; then
+    echo "ERROR: Online Reports folder ID does not match the confirmed company reports folder." >&2
+    echo "Update DRIVE_REPORT_FOLDER_ID in the top-level gradle.properties before building." >&2
+    exit 1
+  fi
   if [ ! -f "$RELEASE_STORE_FILE" ]; then
     echo "ERROR: Release keystore not found:" >&2
     echo "  $RELEASE_STORE_FILE" >&2

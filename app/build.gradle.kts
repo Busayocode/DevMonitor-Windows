@@ -29,8 +29,8 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
         applicationId = "com.aziitech.simregmonitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 378
-        versionName = "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V378"
+        versionCode = 379
+        versionName = "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V379"
         buildConfigField("String", "ADMOB_APP_ID", "\"${project.findProperty("ADMOB_APP_ID") ?: "ca-app-pub-4714577695045180~3822025586"}\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"${project.findProperty("ADMOB_BANNER_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/2678615670"}\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"${project.findProperty("ADMOB_INTERSTITIAL_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/7739370665"}\"")
@@ -39,7 +39,7 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
         buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"${project.findProperty("BILLING_MONTHLY_PRODUCT_ID") ?: "fieldpulse_remove_ads_monthly"}\"")
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"${project.findProperty("BILLING_YEARLY_PRODUCT_ID") ?: "fieldpulse_remove_ads_yearly"}\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"${project.findProperty("FEEDBACK_WEB_APP_URL") ?: ""}\"")
-        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"${project.findProperty("DRIVE_REPORT_FOLDER_ID") ?: "1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI"}\"")
+        buildConfigField("String", "DRIVE_REPORT_FOLDER_ID", "\"${project.findProperty("DRIVE_REPORT_FOLDER_ID") ?: "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI"}\"")
         buildConfigField("String", "DRIVE_REPORT_API_KEY", "\"${project.findProperty("DRIVE_REPORT_API_KEY") ?: ""}\"")
         manifestPlaceholders["ADMOB_APP_ID"] = project.findProperty("ADMOB_APP_ID") ?: "ca-app-pub-4714577695045180~3822025586"
     }

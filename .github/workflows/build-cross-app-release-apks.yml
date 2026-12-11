@@ -9,6 +9,8 @@ on:
     paths:
       - 'gateway-edition-app/**'
       - 'hybrid-core/**'
+      - 'gradle.properties'
+      - 'trial-overlays/android/scripts/**'
       - 'gradle/**'
       - 'gradlew'
       - 'settings.gradle.kts'
@@ -42,6 +44,20 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gateway Edition Online Reports
+        shell: bash
+        env:
+          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$DRIVE_REPORT_API_KEY" ] || { echo "::error::DRIVE_REPORT_API_KEY GitHub Secret is missing."; exit 1; }
+          python3 trial-overlays/android/scripts/set_drive_report_folder.py
+          python3 trial-overlays/android/scripts/configure_drive_api_key.py
+
+      - name: Preflight Google Drive Online Reports listing
+        continue-on-error: true
+        run: python3 trial-overlays/android/scripts/verify_online_reports_live.py
 
       - name: Prepare existing release signing key
         shell: bash

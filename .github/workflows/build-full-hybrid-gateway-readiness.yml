@@ -1,5 +1,5 @@
 name: DevMonitor Full APK — Hybrid Gateway Readiness Fix
-# v378 release; publishes the standalone Full APK directly to GitHub Releases.
+# v379 release; publishes the standalone Full APK directly to GitHub Releases.
 # v376 foreground service promotion fix
 
 on:
@@ -16,6 +16,8 @@ on:
     paths:
       - 'app/**'
       - 'hybrid-core/**'
+      - 'gradle.properties'
+      - 'trial-overlays/android/scripts/**'
       - '.github/workflows/build-full-hybrid-gateway-readiness.yml'
   workflow_dispatch:
 
@@ -28,7 +30,7 @@ concurrency:
 
 jobs:
   build-full:
-    name: Test and build signed Full DevMonitor v378
+    name: Test and build signed Full DevMonitor v379
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -67,13 +69,14 @@ jobs:
             printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
             printf 'DRIVE_REPORT_API_KEY=%s\n' "$DRIVE_REPORT_API_KEY"
           } >> gradle.properties
+          python3 trial-overlays/android/scripts/set_drive_report_folder.py
 
       - name: Confirm preserved Full app version
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 378' app/build.gradle.kts
-          grep -q 'versionName = "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V378"' app/build.gradle.kts
+          grep -q 'versionCode = 379' app/build.gradle.kts
+          grep -q 'versionName = "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V379"' app/build.gradle.kts
 
       - name: Verify Firebase Crashlytics release instrumentation
         shell: bash
@@ -109,8 +112,8 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "378"
-          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V378"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "379"
+          "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V379"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -118,16 +121,16 @@ jobs:
           EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
           [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
-          cp "$APK" release-apks/DevMonitor-Full-v378-Local-Default-Foreground-Service-Fix.apk
+          cp "$APK" release-apks/DevMonitor-Full-v379-Local-Default-Foreground-Service-Fix.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
 
       - name: Publish signed Full DevMonitor APK as a GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: full-devmonitor-v378
-          name: DevMonitor Full v378
+          tag_name: full-devmonitor-v379
+          name: DevMonitor Full v379
           body: |
-            Full DevMonitor v378 — Local Only is the default until Hybrid is explicitly enabled; operation service is promoted immediately and creates its notification channel safely.
+            Full DevMonitor v379 — Local Only is the default until Hybrid is explicitly enabled; operation service is promoted immediately and creates its notification channel safely.
 
             Built and verified by GitHub Actions. The APK package ID, version metadata and release signing certificate are checked before publication. SHA-256 checksum is attached.
           draft: false
@@ -135,7 +138,7 @@ jobs:
           make_latest: false
           overwrite_files: true
           files: |
-            release-apks/DevMonitor-Full-v378-Local-Default-Foreground-Service-Fix.apk
+            release-apks/DevMonitor-Full-v379-Local-Default-Foreground-Service-Fix.apk
             release-apks/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
