@@ -32,5 +32,7 @@ jobs:
         run: npm run typecheck
       - name: Run controller regression tests
         run: npm test
+      - name: Apply the complete D1 migration chain to a disposable local database
+        run: npx wrangler d1 migrations apply devmonitor-gateway --local
       - name: Validate Wrangler deployment bundle without deploying
         run: npm run build
