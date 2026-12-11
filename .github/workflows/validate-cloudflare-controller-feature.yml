@@ -1,0 +1,36 @@
+name: Validate DevMonitor Cloudflare Gateway Protocol
+
+on:
+  push:
+    branches:
+      - feature/device-partner-code-rules-all-apps
+    paths:
+      - 'controller/cloudflare/worker/**'
+      - '.github/workflows/validate-cloudflare-controller-feature.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-controller:
+    name: Typecheck, test and dry-run the feature controller
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: controller/cloudflare/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: controller/cloudflare/worker/package.json
+      - name: Install controller dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck controller
+        run: npm run typecheck
+      - name: Run controller regression tests
+        run: npm test
+      - name: Validate Wrangler deployment bundle without deploying
+        run: npm run build
