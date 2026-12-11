@@ -36,3 +36,11 @@ This file records user-facing and operational changes. Git commit history is the
 
 ## Historical note
 This changelog is being established on 2026-12-11. Earlier work remains available in the repository's Git commit history, release tags, workflow runs and version-specific notes. Entries will be backfilled only when the underlying commit/file history can be checked; undocumented details will not be guessed.
+
+## 2026-12-11 — Firebase and release-signing audit
+
+- Verified Gateway Edition package `com.aziitech.devmonitor.gatewayedition` uses Firebase project `fieldpulse-b3eb3`, its dedicated Firebase App ID, and the existing project Web OAuth client. Its configured release SHA-1 matches the established Firebase registration fingerprint. The module intentionally initializes Firebase through explicit `FirebaseOptions`; no `google-services.json` is required for this module.
+- Removed plaintext `RELEASE_STORE_PASSWORD` and `RELEASE_KEY_PASSWORD` entries from tracked `gradle.properties`. CI/local release builds must supply these at build time through protected secrets/environment variables.
+- No app source, package ID, signing certificate, or version code was changed. Firebase Console state was not independently queried during this repository audit.
+- Security follow-up: rotate both keystore passwords and update protected CI/local secret stores. Removing current-file values does not erase earlier Git history; history cleanup/secret revocation remains required.
+- Commit: [6bb3fd8](https://github.com/Bubusoft/DevMonitor-Windows/commit/6bb3fd8847d9f58fe87dc18b245ffdf1b0c8b35d).
