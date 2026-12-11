@@ -40,3 +40,10 @@ For each meaningful implementation:
 
 ## Initial baseline
 History tracking was introduced on 2026-12-11 on branch `feature/device-partner-code-rules-all-apps`, based on source head `5663fef6336423780f6aabeded71ca64e7261197`. The initial changelog summarizes verified December 11 work and links to the corresponding commits. Earlier history is preserved in Git and will be added to the human-readable changelog as it is audited.
+
+## 2026-12-11 — Firebase and signing audit
+- Repository branch audited: `feature/device-partner-code-rules-all-apps`.
+- Gateway Edition Firebase package ID and explicit FirebaseOptions were checked against the documented registration. The configured SHA-1 matches `RELEASE_SHA1`; Firebase project and Web OAuth client are aligned in source. Firebase Console was not queried live in this audit.
+- Tracked root `gradle.properties` had plaintext release store/key password properties. They were removed in commit [6bb3fd8](https://github.com/Bubusoft/DevMonitor-Windows/commit/6bb3fd8847d9f58fe87dc18b245ffdf1b0c8b35d). CI/local signing must inject credentials from protected secrets at build time.
+- Security status: exposed credentials must be rotated; Git history still contains the earlier values unless history is explicitly rewritten. Do not disclose the values in logs, chat, or changelogs.
+- No app versions advanced and no APKs were built in this audit-only change.
