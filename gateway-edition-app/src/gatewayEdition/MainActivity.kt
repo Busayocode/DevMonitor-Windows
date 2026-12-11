@@ -2459,6 +2459,10 @@ class MainActivity : ComponentActivity() {
         }
 
         beginRun = fun(list: List<String>, retryOnly: Boolean) {
+            if (BuildConfig.GATEWAY_EDITION && selectedTab == 6) {
+                message = "Gateway Edition requester runs the preselected device list; Partner Menu operations are not available here."
+                return
+            }
             if (list.isEmpty()) return
             val requestedCodes = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (requestedCodes.isEmpty()) return
