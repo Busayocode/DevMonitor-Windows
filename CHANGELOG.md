@@ -22,7 +22,7 @@ This file records user-facing and operational changes. Git commit history is the
 - The four rebuilds are tracked separately in GitHub Actions; a trigger is not proof of a successful build or release.
 
 ### Commits recorded on 2026-12-11
-- [d8c306c](https://github.com/Bubusoft/DevMonitor-Windows/commit/d8c306c45316429cdaed4d932fb964feb609fab) — align Full APK release verification with v378 protocol build.
+- [d8c306c](https://github.com/Bubusoft/DevMonitor-Windows/commit/d8c306c45316429c0588d4f658dc614f27f618a5) — align Full APK release verification with v378 protocol build.
 - [039497b](https://github.com/Bubusoft/DevMonitor-Windows/commit/039497b5fd539041fd2091b8f7ed423635b32b15) — validate the Gateway D1 migration chain locally.
 - [bd3f7b0](https://github.com/Bubusoft/DevMonitor-Windows/commit/bd3f7b065a73dea8e99997a187cb9a3506af1220) — make owner priority and pool fallback challenge-aware.
 - [c982ab7](https://github.com/Bubusoft/DevMonitor-Windows/commit/c982ab7b155f2c04d847f39da1ac3ccc0a4fa0ac) — initialize local D1 base schema before migration validation.
