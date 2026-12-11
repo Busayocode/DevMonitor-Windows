@@ -131,3 +131,5 @@ jobs:
           "Branch: $env:GITHUB_REF_NAME" >> $env:GITHUB_STEP_SUMMARY
           "Commit: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           "Installer and portable executable uploaded as separate artifacts." >> $env:GITHUB_STEP_SUMMARY
+
+# Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.

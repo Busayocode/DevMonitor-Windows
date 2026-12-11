@@ -117,3 +117,5 @@ jobs:
             release-apks/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+# Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
