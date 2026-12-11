@@ -82,5 +82,5 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 
 - Corrected the property lookup expression in the Gateway Edition Gradle BuildConfig field to use valid Kotlin DSL interpolation syntax, matching the established Full-app pattern.
 - This preserves the v371 release version and ensures the confirmed folder ID supplied by the CI setup script is actually compiled into Gateway Edition.
-- Commit: [COMMIT_PENDING](https://github.com/Bubusoft/DevMonitor-Windows/commit/COMMIT_PENDING).
+- Commit: [2c6df77e2a149cdf93b1ecb228fce3874e5ecabb](https://github.com/Bubusoft/DevMonitor-Windows/commit/2c6df77e2a149cdf93b1ecb228fce3874e5ecabb).
 
