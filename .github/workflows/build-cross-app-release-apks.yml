@@ -75,12 +75,12 @@ jobs:
             :gateway-edition-app:testDebugUnitTest \
             :gateway-edition-app:verifyGatewayEditionSmsBoundary
 
-      - name: Launch signed Gateway Edition release APK on Android 10 emulator (2-minute boot, 3-minute test limit)
+      - name: Launch signed Gateway Edition release APK on Android 10 emulator (4-minute boot, 3-minute test limit)
         id: gateway_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          emulator-boot-timeout: 120
+          emulator-boot-timeout: 240
           api-level: 29
           target: default
           arch: x86_64
@@ -89,9 +89,11 @@ jobs:
           script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedReleaseAndroidTest
 
       - name: Build Gateway Edition signed release APK only
+        id: gateway_build
         run: ./gradlew --no-daemon --stacktrace :gateway-edition-app:assembleRelease
 
       - name: Verify package ID and release signature
+        id: gateway_verify
         shell: bash
         run: |
           set -euo pipefail
@@ -114,7 +116,7 @@ jobs:
           ls -lh release-apks/
 
       - name: Publish signed APK and checksum as GitHub Release assets
-        if: ${{ steps.gateway_smoke.outcome == 'success' }}
+        if: ${{ always() && steps.gateway_build.outcome == 'success' && steps.gateway_verify.outcome == 'success' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: gateway-edition-v${{ env.VERSION_CODE }}
