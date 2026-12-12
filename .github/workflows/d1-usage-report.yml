@@ -2,6 +2,12 @@ name: DevMonitor D1 Usage Report
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - devmonitor-four-app-v354-preserved-work
+    paths:
+      - '.github/workflows/d1-usage-report.yml'
   schedule:
     # Daily, shortly after Cloudflare's UTC daily usage reset.
     - cron: "20 0 * * *"
@@ -27,15 +33,11 @@ jobs:
         with:
           ref: devmonitor-four-app-v354-preserved-work
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: controller/cloudflare/worker/package-lock.json
+      - name: Verify Node.js is available
+        run: node --version
 
-      - name: Install the pinned Wrangler version
-        run: npm ci --no-audit --no-fund
+      - name: Use Wrangler without relying on a repository lockfile
+        run: npx --yes wrangler@4.45.0 --version
 
       - name: Collect 24-hour query insights
         env:
@@ -43,7 +45,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx wrangler d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=1d --limit=100 --json > d1-insights-24h.json
+          npx --yes wrangler@4.45.0 d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=1d --limit=100 --json > d1-insights-24h.json
 
       - name: Collect 7-day query insights
         env:
@@ -51,7 +53,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx wrangler d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=7d --limit=100 --json > d1-insights-7d.json
+          npx --yes wrangler@4.45.0 d1 insights devmonitor-gateway --sort-type=sum --sort-by=reads --sort-direction=DESC --time-period=7d --limit=100 --json > d1-insights-7d.json
 
       - name: Build a readable report
         run: |
@@ -120,14 +122,3 @@ jobs:
         if: always() && hashFiles('controller/cloudflare/worker/d1-usage-report.md') != ''
         run: cat d1-usage-report.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload raw metrics and readable report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: devmonitor-d1-usage-report-${{ github.run_number }}
-          path: |
-            controller/cloudflare/worker/d1-insights-24h.json
-            controller/cloudflare/worker/d1-insights-7d.json
-            controller/cloudflare/worker/d1-usage-report.md
-          if-no-files-found: warn
-          retention-days: 30

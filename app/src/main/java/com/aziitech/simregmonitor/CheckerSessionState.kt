@@ -9,14 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Job
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Returns a dedicated database filename for a Partner Menu profile. */
-internal fun partnerCheckerDatabaseName(profileId: String?): String {
-    val id = profileId?.takeIf(String::isNotBlank) ?: "default"
-    val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
-    return "sms_checker_partners_$safe.db"
-}
-
-/** Independent state for one SMS checker menu; runs retain this object across navigation. */
+/**
+ * Independent, long-lived state for one checker menu. Each run retains this
+ * session when navigation changes the selected menu.
+ */
 class CheckerSessionState(
     initialCodes: List<String> = emptyList(),
     initialRecords: Map<String, QueryRecord> = emptyMap(),
@@ -53,22 +49,6 @@ class CheckerSessionState(
     val oneOffRunRequested = mutableStateOf(false)
     val oneOffCodes: MutableState<List<String>> = mutableStateOf(emptyList())
     val smsListSearchQuery: MutableState<String> = mutableStateOf("")
-    val partnerReportSearchQuery: MutableState<String> = mutableStateOf("")
-    val showSmsHistory = mutableStateOf(false)
-    val smsHistoryDeviceCode: MutableState<String?> = mutableStateOf(null)
-    val showSmsDeviceManager = mutableStateOf(false)
-    val showSmsDeviceDeleteConfirm = mutableStateOf(false)
-    val selectedSmsDeviceCodes = mutableStateListOf<String>()
-    val smsDeviceEditTarget: MutableState<String?> = mutableStateOf(null)
-    val smsDeviceEditValue: MutableState<String> = mutableStateOf("")
-    val showHybridCacheDialog = mutableStateOf(false)
-    val hybridCacheDeviceCode: MutableState<String?> = mutableStateOf(null)
-    val hybridCacheLatest: MutableState<org.json.JSONObject?> = mutableStateOf(null)
-    val hybridCacheHistory: MutableState<List<org.json.JSONObject>> = mutableStateOf(emptyList())
-    val hybridCacheLoading = mutableStateOf(false)
-    val hybridCacheMessage: MutableState<String> = mutableStateOf("")
-    val hybridWorkerRows: MutableState<List<org.json.JSONObject>> = mutableStateOf(emptyList())
-    val hybridWorkerActionBusy = mutableStateOf(false)
     val hybridActiveBatchId: MutableState<String?> = mutableStateOf(initialHybridBatchId)
     val hybridRemoteSummary: MutableState<String> = mutableStateOf("")
     val hybridRemoteCompleted = mutableIntStateOf(0)

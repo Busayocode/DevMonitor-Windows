@@ -5,11 +5,6 @@ on:
     branches:
       - main
       - devmonitor-four-app-v354-preserved-work
-      - devmonitor-admin-console-2026-11-25
-      - devmonitor-admin-ops-reset-2026-11-27
-      - devmonitor-menu-profile-isolation-admin-v369
-      - fix-hybrid-gateway-live-readiness-v369
-      - feature/device-partner-code-rules-all-apps
     paths:
       - '.github/workflows/deploy-cloudflare-controller.yml'
       - 'controller/cloudflare/worker/**'
@@ -24,7 +19,7 @@ permissions:
 jobs:
   deploy:
     name: Validate, migrate and deploy Cloudflare controller
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work' || github.ref == 'refs/heads/devmonitor-admin-console-2026-11-25' || github.ref == 'refs/heads/devmonitor-admin-ops-reset-2026-11-27' || github.ref == 'refs/heads/devmonitor-menu-profile-isolation-admin-v369' || github.ref == 'refs/heads/fix-hybrid-gateway-live-readiness-v369' || github.ref == 'refs/heads/feature/device-partner-code-rules-all-apps')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work')
     runs-on: ubuntu-latest
     defaults:
       run:

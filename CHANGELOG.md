@@ -1,3 +1,12 @@
+## 2026-12-12 — Gateway Edition v368 startup protections made permanent
+
+- Confirmed the v368 startup-hardening baseline is present in the current development branch: explicit Firebase app initialization, defensive isolation of optional startup integrations, and immediate foreground-service promotion for user-started operations.
+- Added `trial-overlays/android/scripts/verify_gateway_startup_invariants.py`, a CI regression guard that checks the Application, Activity, foreground-service implementation and manifest. The Gateway build now fails before packaging if any of these protections are removed or weakened.
+- Advanced Gateway Edition only from v371 to v372. Full Android, Gateway Worker and DevMonitor PC source/version numbers are unchanged.
+- Corrected release reporting: the Android emulator smoke-test result is now recorded as its actual workflow outcome. An unavailable/failed emulator is not described as a successful launch test; APK build and signature verification remain separately reported.
+- The v368 startup protections are now explicit release invariants for subsequent Gateway Edition versions.
+- Implementation commit: pending at time of entry.
+
 # DevMonitor Changelog
 
 ## 2026-12-12 — Rebuild synchronized four-app release set

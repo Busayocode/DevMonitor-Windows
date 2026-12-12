@@ -301,6 +301,9 @@ class MainActivity : ComponentActivity() {
     private var paymentDataRevision by mutableLongStateOf(0L)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store by lazy { StateStore(this) }
+    // Daily SMS Checker history is kept in two independent databases, separate from live working lists.
+    private val deviceSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_devices_history.db") }
+    private val partnerSmsHistoryStore by lazy { SmsCheckerDailyHistoryStore(this, "sms_checker_partners_history.db") }
     private val database: DatabaseStore get() = store.database
     private val companyActivations by lazy { CompanyActivationStore(this) }
     private val companySkeleton by lazy { CompanySkeletonStore(this) }
@@ -311,13 +314,6 @@ class MainActivity : ComponentActivity() {
     // A checker run owns a stable database handle for the profile/menu it started in.
     // These handles are cached until Activity teardown so profile switching cannot
     // redirect an in-flight write to the newly selected profile.
-    private val checkerSessionCache = mutableMapOf<String, CheckerSessionState>()
-    private fun checkerSessionForProfile(profileId: String?, menu: String, store: StateStore, readyMessage: String): CheckerSessionState {
-        val key = "$menu:${profileId?.takeIf(String::isNotBlank) ?: "default"}"
-        return synchronized(checkerSessionCache) {
-            checkerSessionCache.getOrPut(key) { CheckerSessionState.fromStore(store, readyMessage) }
-        }
-    }
     private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
     private fun checkerStoreForProfile(profileId: String?): StateStore {
         val id = profileId?.takeIf(String::isNotBlank)
@@ -330,56 +326,37 @@ class MainActivity : ComponentActivity() {
     }
     private fun partnerCheckerStoreForProfile(profileId: String?): StateStore {
         val id = profileId?.takeIf(String::isNotBlank) ?: "default"
+        val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
         val key = "partner:$id"
-        // Partner Menu must never share the Device Monitor database, including
-        // the legacy/default profile. Clone the existing shared data once so
-        // the current Partner Menu list/results survive the split.
-        val databaseName = partnerCheckerDatabaseName(id)
-        val migrationKey = "partner_checker_migrated_${id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }}"
+        val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
+        }
+    }
+
+    // Immutable per-profile checker stores. A running job keeps its original DB handle
+    // even after the user selects another profile in the main app.
+    private val checkerProfileStoreCache = mutableMapOf<String, StateStore>()
+    private fun checkerStoreForProfile(profileId: String?): StateStore {
+        val key = profileId?.takeIf(String::isNotBlank) ?: "__legacy__"
         return synchronized(checkerProfileStoreCache) {
             checkerProfileStoreCache.getOrPut(key) {
-                copyLegacyCheckerDatabaseOnce("sms_checker_2.db", databaseName, migrationKey)
+                val databaseName = profileId?.takeIf(String::isNotBlank)
+                    ?.let(ProfileDatabaseNames::deviceMonitor)
+                    ?: ProfileDatabaseNames.LEGACY_DATABASE
                 StateStore(this, databaseName)
             }
         }
     }
-
-    private fun copyLegacyCheckerDatabaseOnce(legacyName: String, targetName: String, migrationKey: String) {
-        val prefs = getSharedPreferences("fieldpulse_profiles", MODE_PRIVATE)
-        if (prefs.getBoolean(migrationKey, false)) return
-        val legacy = getDatabasePath(legacyName)
-        val target = getDatabasePath(targetName)
-        if (!target.exists() && legacy.isFile) {
-            runCatching {
-                target.parentFile?.mkdirs()
-                legacy.copyTo(target, overwrite = false)
-                listOf("-wal", "-shm").forEach { suffix ->
-                    val sidecar = java.io.File(legacy.path + suffix)
-                    if (sidecar.isFile) sidecar.copyTo(java.io.File(target.path + suffix), overwrite = false)
-                }
-            }
-        }
-        prefs.edit().putBoolean(migrationKey, true).apply()
-    }
-    private val checkerHistoryStoreCache = mutableMapOf<String, SmsCheckerDailyHistoryStore>()
-    private fun deviceSmsHistoryStoreForProfile(profileId: String?): SmsCheckerDailyHistoryStore =
-        historyStoreForProfile(profileId, "device")
-    private fun partnerSmsHistoryStoreForProfile(profileId: String?): SmsCheckerDailyHistoryStore =
-        historyStoreForProfile(profileId, "partner")
-    private fun historyStoreForProfile(profileId: String?, menu: String): SmsCheckerDailyHistoryStore {
+    private fun partnerCheckerStoreForProfile(profileId: String?): StateStore {
         val id = profileId?.takeIf(String::isNotBlank) ?: "default"
         val safe = id.filter(Char::isLetterOrDigit).take(24).ifBlank { "profile" }
-        val base = if (menu == "device") "sms_checker_devices_history" else "sms_checker_partners_history"
-        val databaseName = if (id == "default") "$base.db" else "${base}_$safe.db"
-        val key = "$menu:$id"
-        return synchronized(checkerHistoryStoreCache) {
-            checkerHistoryStoreCache.getOrPut(key) {
-                if (id != "default") copyLegacyCheckerDatabaseOnce("$base.db", databaseName, "${menu}_history_profile_migrated")
-                SmsCheckerDailyHistoryStore(this, databaseName)
-            }
+        val databaseName = if (id == "default") "sms_checker_2.db" else "sms_checker_partners_$safe.db"
+        val key = "partner:$id"
+        return synchronized(checkerProfileStoreCache) {
+            checkerProfileStoreCache.getOrPut(key) { StateStore(this, databaseName) }
         }
     }
-
     private val feedback by lazy { DevMonitorSound(this) }
 
     private suspend fun rebuildMyDevicesWorkingSet(codesToUse: List<String>) {
@@ -523,9 +500,9 @@ class MainActivity : ComponentActivity() {
         scope.cancel()
         billingManager.close()
         runCatching { myDevicesDatabase.close() }
-        synchronized(checkerSessionCache) { checkerSessionCache.clear() }
         synchronized(checkerProfileStoreCache) { checkerProfileStoreCache.values.distinct().forEach { runCatching { it.close() } }; checkerProfileStoreCache.clear() }
-        synchronized(checkerHistoryStoreCache) { checkerHistoryStoreCache.values.forEach { runCatching { it.close() } }; checkerHistoryStoreCache.clear() }
+        runCatching { deviceSmsHistoryStore.close() }
+        runCatching { partnerSmsHistoryStore.close() }
         runCatching { companyActivations.close() }
         runCatching { feedback.release() }
         super.onDestroy()
@@ -638,10 +615,8 @@ class MainActivity : ComponentActivity() {
 
         val deviceCheckerStore = remember(activeProfileId) { checkerStoreForProfile(activeProfileId) }
         val partnerCheckerStore = remember(activeProfileId) { partnerCheckerStoreForProfile(activeProfileId) }
-        val deviceSmsHistoryStore = remember(activeProfileId) { deviceSmsHistoryStoreForProfile(activeProfileId) }
-        val partnerSmsHistoryStore = remember(activeProfileId) { partnerSmsHistoryStoreForProfile(activeProfileId) }
-        val deviceCheckerSession = remember(activeProfileId, deviceCheckerStore) { checkerSessionForProfile(activeProfileId, "device", deviceCheckerStore, "SMS Checker ready") }
-        val partnerCheckerSession = remember(activeProfileId, partnerCheckerStore) { checkerSessionForProfile(activeProfileId, "partner", partnerCheckerStore, "Partner Menu ready") }
+        val deviceCheckerSession = remember(deviceCheckerStore) { CheckerSessionState(deviceCheckerStore, "SMS Checker ready") }
+        val partnerCheckerSession = remember(partnerCheckerStore) { CheckerSessionState(partnerCheckerStore, "Partner Menu ready") }
         val checkerSession = if (selectedTab == 6) partnerCheckerSession else deviceCheckerSession
         val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
@@ -649,55 +624,52 @@ class MainActivity : ComponentActivity() {
         var codes by checkerSession.codes
         var records by checkerSession.records
         var smsListSearchQuery by checkerSession.smsListSearchQuery
-        var partnerReportSearchQuery by checkerSession.partnerReportSearchQuery
-        var showSmsHistory by checkerSession.showSmsHistory
+        var partnerReportSearchQuery by remember { mutableStateOf("") }
+        var showSmsHistory by remember { mutableStateOf(false) }
         var showHybridSetup by remember { mutableStateOf(false) }
         var hybridSetupBusy by remember { mutableStateOf(false) }
         var hybridSetupMessage by remember { mutableStateOf("") }
         var gatewayClaimCode by remember { mutableStateOf("") }
-        var hybridControllerUrl by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
-        var hybridTenantId by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
-        var hybridTenantName by remember(activeProfileId) { mutableStateOf(deviceCheckerStore.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
+        var hybridControllerUrl by remember { mutableStateOf(store.getSetting("gateway_hybrid_controller_url").orEmpty().ifBlank { "https://devmonitor-windows.isaiahoyegun.workers.dev" }) }
+        var hybridTenantId by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_id").orEmpty()) }
+        var hybridTenantName by remember { mutableStateOf(store.getSetting("gateway_hybrid_tenant_name").orEmpty().ifBlank { "DevMonitor Hybrid" }) }
         var hybridTenantOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridTenantMenuExpanded by remember { mutableStateOf(false) }
-        var hybridMode by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting("gateway_hybrid_enabled") != "false") }
-        var hybridFullHandover by remember(activeProfileId) { mutableStateOf(BuildConfig.GATEWAY_EDITION || deviceCheckerStore.getSetting("gateway_hybrid_full_handover") == "true") }
+        var hybridMode by remember { mutableStateOf(true) }
+        var hybridFullHandover by remember { mutableStateOf(true) }
         var hybridGatewayOptions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var hybridGatewayPoolParticipation by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
         var hybridGatewayOwnership by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-        var hybridGatewayStatusRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-        var hybridGatewayStatusUpdatedAt by remember { mutableStateOf<Long?>(null) }
-        var hybridGatewayStatusError by remember { mutableStateOf("") }
-        val hybridSelectedGatewayIds = remember(activeProfileId) { mutableStateListOf<String>().apply { addAll(deviceCheckerStore.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
+        val hybridSelectedGatewayIds = remember { mutableStateListOf<String>().apply { addAll(store.getSetting("gateway_hybrid_selected_gateway_ids").orEmpty().split("\n").filter(String::isNotBlank)) } }
         var hybridActiveBatchId by checkerSession.hybridActiveBatchId
         var hybridRemoteSummary by checkerSession.hybridRemoteSummary
         var hybridRemoteCompleted by checkerSession.hybridRemoteCompleted
         var hybridRemoteTotal by checkerSession.hybridRemoteTotal
         var hybridDevicesGranted by remember { mutableStateOf(false) }
         var hybridRemoteProvenance by checkerSession.hybridRemoteProvenance
-        var showHybridCacheDialog by checkerSession.showHybridCacheDialog
-        var hybridCacheDeviceCode by checkerSession.hybridCacheDeviceCode
-        var hybridCacheLatest by checkerSession.hybridCacheLatest
-        var hybridCacheHistory by checkerSession.hybridCacheHistory
-        var hybridCacheLoading by checkerSession.hybridCacheLoading
-        var hybridCacheMessage by checkerSession.hybridCacheMessage
+        var showHybridCacheDialog by remember { mutableStateOf(false) }
+        var hybridCacheDeviceCode by remember { mutableStateOf<String?>(null) }
+        var hybridCacheLatest by remember { mutableStateOf<JSONObject?>(null) }
+        var hybridCacheHistory by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var hybridCacheLoading by remember { mutableStateOf(false) }
+        var hybridCacheMessage by remember { mutableStateOf("") }
         LaunchedEffect(codes) {
             hybridRemoteProvenance = codes.mapNotNull { code ->
-                checkerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
+                deviceCheckerStore.getSetting("gateway_hybrid_result_source:$code")?.takeIf(String::isNotBlank)?.let { code to it }
             }.toMap()
         }
         var showHybridWorkerManager by remember { mutableStateOf(false) }
-        var hybridWorkerRows by checkerSession.hybridWorkerRows
-        var hybridWorkerActionBusy by checkerSession.hybridWorkerActionBusy
-        var showSmsDeviceManager by checkerSession.showSmsDeviceManager
-        var showSmsDeviceDeleteConfirm by checkerSession.showSmsDeviceDeleteConfirm
-        val selectedSmsDeviceCodes = checkerSession.selectedSmsDeviceCodes
-        var smsDeviceEditTarget by checkerSession.smsDeviceEditTarget
-        var smsDeviceEditValue by checkerSession.smsDeviceEditValue
-        var smsHistoryDeviceCode by checkerSession.smsHistoryDeviceCode
-        LaunchedEffect(deviceSmsHistoryStore, partnerSmsHistoryStore, deviceCheckerStore, partnerCheckerStore) {
+        var hybridWorkerRows by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var hybridWorkerActionBusy by remember { mutableStateOf(false) }
+        var showSmsDeviceManager by remember { mutableStateOf(false) }
+        var showSmsDeviceDeleteConfirm by remember { mutableStateOf(false) }
+        val selectedSmsDeviceCodes = remember { mutableStateListOf<String>() }
+        var smsDeviceEditTarget by remember { mutableStateOf<String?>(null) }
+        var smsDeviceEditValue by remember { mutableStateOf("") }
+        var smsHistoryDeviceCode by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
-                runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(deviceCheckerStore.loadHistory(3000)) }
+                runCatching { deviceSmsHistoryStore.migrateLegacyHistoryOnce(store.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Device legacy history migration failed: ${it.message}", it) }
                 runCatching { partnerSmsHistoryStore.migrateLegacyHistoryOnce(partnerCheckerStore.loadHistory(3000)) }
                     .onFailure { DevMonitorLogger.error("SMS_HISTORY", "Partner legacy history migration failed: ${it.message}", it) }
@@ -754,7 +726,7 @@ class MainActivity : ComponentActivity() {
                 partnerReportSearchQuery = ""
             }
         }
-        LaunchedEffect(selectedTab, codes, partnerDirectoryRows, deviceCheckerStore) {
+        LaunchedEffect(selectedTab, codes, partnerDirectoryRows) {
             if (selectedTab != 6 || codes.isEmpty() || partnerDirectoryRows.isEmpty()) {
                 fork3PartnerPerformance = emptyMap()
                 fork3PerformanceLoading = false
@@ -950,80 +922,6 @@ class MainActivity : ComponentActivity() {
         fun markNotificationRead(id: String) {
             NotificationStore.markRead(this@MainActivity, notificationProfileId, id)
             notifications = NotificationStore.list(this@MainActivity, notificationProfileId)
-        }
-        suspend fun refreshHybridGatewayStatus() {
-            if (FirebaseAuth.getInstance().currentUser == null || hybridTenantId.isBlank() || hybridControllerUrl.isBlank()) return
-            val response = createGatewayHybridApiClient(hybridControllerUrl.trim()).listTenantGateways(hybridTenantId)
-            val gateways = response.optJSONArray("gateways")
-            hybridGatewayStatusRows = buildList {
-                for (i in 0 until (gateways?.length() ?: 0)) {
-                    gateways?.optJSONObject(i)?.let(::add)
-                }
-            }
-            hybridGatewayStatusUpdatedAt = System.currentTimeMillis()
-            hybridGatewayStatusError = ""
-        }
-        suspend fun ensureGatewayEditionWorkspace(deviceIds: List<String>): String {
-            if (FirebaseAuth.getInstance().currentUser == null) {
-                throw IllegalStateException("Sign in with Google to start Gateway checks.")
-            }
-            val requested = deviceIds.map(::canonicalDeviceCode).filter(String::isNotBlank).distinct()
-            if (requested.isEmpty()) throw IllegalStateException("The preselected device list is empty.")
-            val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
-            val tenantsJson = api.listTenants().optJSONArray("tenants")
-            val tenants = buildList {
-                for (i in 0 until (tenantsJson?.length() ?: 0)) {
-                    val row = tenantsJson?.optJSONObject(i) ?: continue
-                    val id = row.optString("tenant_id").takeIf(String::isNotBlank) ?: continue
-                    add(Triple(id, row.optString("display_name", "DevMonitor Gateway"), row.optString("role", "MEMBER")))
-                }
-            }
-            suspend fun authorizedIds(tenantId: String): Set<String> {
-                val rows = api.listAuthorizedDevices(tenantId).optJSONArray("devices")
-                return buildSet {
-                    for (i in 0 until (rows?.length() ?: 0)) {
-                        rows?.optJSONObject(i)?.optString("canonical_device_id")
-                            ?.takeIf(String::isNotBlank)?.let(::add)
-                    }
-                }
-            }
-            val ownerWorkspace = tenants.firstOrNull { it.third == "OWNER" || it.third == "ADMIN" }
-            val savedWorkspace = tenants.firstOrNull { it.first == hybridTenantId }
-            var selected: Triple<String, String, String> =
-                savedWorkspace ?: ownerWorkspace ?: run {
-                    val created = api.createTenant("DevMonitor Gateway")
-                    Triple(created.getString("tenant_id"), created.optString("display_name", "DevMonitor Gateway"), "OWNER")
-                }
-            var granted = authorizedIds(selected.first)
-            if (requested.any { it !in granted } && selected.third !in setOf("OWNER", "ADMIN")) {
-                selected = ownerWorkspace ?: run {
-                    val created = api.createTenant("DevMonitor Gateway")
-                    Triple(created.getString("tenant_id"), created.optString("display_name", "DevMonitor Gateway"), "OWNER")
-                }
-                granted = authorizedIds(selected.first)
-            }
-            val missing = requested.filterNot { it in granted }
-            if (missing.isNotEmpty()) api.grantDevices(selected.first, missing)
-            hybridTenantId = selected.first
-            hybridTenantName = selected.second
-            hybridDevicesGranted = true
-            deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", selected.first)
-            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", selected.second)
-            deviceCheckerStore.setSetting("gateway_hybrid_enabled", "true")
-            deviceCheckerStore.setSetting("gateway_hybrid_full_handover", "true")
-            hybridMode = true
-            hybridFullHandover = true
-            return selected.first
-        }
-        LaunchedEffect(FirebaseAuth.getInstance().currentUser?.uid, hybridControllerUrl, hybridTenantId) {
-            if (FirebaseAuth.getInstance().currentUser != null && hybridTenantId.isNotBlank()) {
-                while (isActive) {
-                    runCatching { refreshHybridGatewayStatus() }
-                        .onFailure { hybridGatewayStatusError = it.message ?: "Gateway status is temporarily unavailable." }
-                    delay(60_000L)
-                }
-            }
         }
         fun refreshAdminOverview() {
             if (FirebaseAuth.getInstance().currentUser == null) {
@@ -2164,7 +2062,7 @@ class MainActivity : ComponentActivity() {
                         message = "No Zero Devices found. Every company-owned device in My Devices has recorded current-month sales activity."
                     } else {
                         message = "Zero Devices ready: ${candidates.size}. Checking only these My Devices; existing SMS Checker results will remain intact."
-                        if (!BuildConfig.GATEWAY_EDITION && !permissionOk) {
+                        if (!permissionOk) {
                             requestSmsPermissions(candidates, false)
                         } else {
                             beginRun(candidates, false)
@@ -2297,7 +2195,7 @@ class MainActivity : ComponentActivity() {
             // A default SIM already exists, so continue directly into the same
             // SMS workflow that the SIM dialog used to trigger.
             pendingMyDevicesSmsRunCodes = normalized
-            if (permissionOk || BuildConfig.GATEWAY_EDITION) {
+            if (permissionOk) {
                 scope.launch {
                     delay(150)
                     val pending = pendingMyDevicesSmsRunCodes
@@ -2381,7 +2279,7 @@ class MainActivity : ComponentActivity() {
                         firstAttemptStatus = existing?.firstAttemptStatus,
                         completedAt = sms.receivedAt
                     ))
-                    if (checkerSession === deviceCheckerSession) deviceCheckerStore.recordObservation(parsed)
+                    if (selectedTab != 6) store.recordObservation(parsed)
                     recovered++
                 }
                 checkerStore.pruneSmsQueryAttempts()
@@ -2459,23 +2357,16 @@ class MainActivity : ComponentActivity() {
         }
 
         beginRun = fun(list: List<String>, retryOnly: Boolean) {
-            if (BuildConfig.GATEWAY_EDITION && selectedTab == 6) {
-                message = "Gateway Edition requester runs the preselected device list; Partner Menu operations are not available here."
-                return
-            }
             if (list.isEmpty()) return
             val requestedCodes = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (requestedCodes.isEmpty()) return
 
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
             val runTab = selectedTab
-            // Pin asynchronous writes and recovery to the menu that started this run.
-            val runSession = if (runTab == 6) partnerCheckerSession else deviceCheckerSession
-            val runCheckerStore = if (runTab == 6) partnerCheckerStore else deviceCheckerStore
             val runProfileStore = checkerStoreForProfile(activeProfileId)
             val runHybridMode = hybridMode
             val runHybridControllerUrl = hybridControllerUrl
-            var runHybridTenantId = hybridTenantId
+            val runHybridTenantId = hybridTenantId
             val runHybridFullHandover = hybridFullHandover
             val runSelectedGatewayIds = hybridSelectedGatewayIds.toList()
             val activeOwner = SmsOperationCoordinator.activeOwner()
@@ -2548,12 +2439,7 @@ class MainActivity : ComponentActivity() {
                 var remoteApi: GatewayHybridApiClient? = null
                 if (runHybridMode) {
                     try {
-                        if (runHybridControllerUrl.isBlank()) {
-                            throw IllegalStateException("The Gateway controller URL is not configured.")
-                        }
-                        if (BuildConfig.GATEWAY_EDITION) {
-                            runHybridTenantId = ensureGatewayEditionWorkspace(requestedCodes)
-                        } else if (runHybridTenantId.isBlank()) {
+                        if (runHybridControllerUrl.isBlank() || runHybridTenantId.isBlank()) {
                             throw IllegalStateException("Connect a Gateway workspace and authorise this device list first.")
                         }
                         remoteApi = createGatewayHybridApiClient(runHybridControllerUrl.trim())
@@ -2572,7 +2458,7 @@ class MainActivity : ComponentActivity() {
                         hybridRemoteTotal = split.remoteDeviceIds.size
                         hybridRemoteCompleted = 0
                         hybridActiveBatchId = remoteBatch?.batchId
-                        checkerStore.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
+                        runProfileStore.setSetting("gateway_hybrid_active_batch_id", hybridActiveBatchId)
                         hybridRemoteSummary = when {
                             remoteBatch != null && split.gatewayUnavailableReason != null ->
                                 "No Gateway is available right now. Your check is safely queued and will start automatically when an eligible Gateway comes online. No SMS has been sent yet."
@@ -2630,60 +2516,51 @@ class MainActivity : ComponentActivity() {
                                     val code = canonicalDeviceCode(job.optString("canonical_device_id"))
                                     if (code !in remoteCodes || code in merged) continue
                                     val state = job.optString("state")
-                                    // A Gateway can persist a valid, job-linked SMS result just
-                                    // before its queue state flips to COMPLETED. Consume that fresh
-                                    // result immediately instead of leaving this menu Awaiting result.
-                                    val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
-                                    val values = cached?.optJSONObject("values_json")
-                                    val checkedAt = cached?.optString("checked_at").orEmpty()
-                                    val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
-                                    val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
-                                    val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
-                                    val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
-                                    val freshResultAvailable = values != null && batchStart != null &&
-                                        resultTime != null && resultTime >= batchStart && cacheBelongsToThisJob
-                                    if (freshResultAvailable) {
-                                            val resultValues = values ?: continue
-                                        val resultStatus = AttemptStatus.SUCCESS
-                                        val result = SimRegResult(
-                                            code = code,
-                                            type = QueryType.from(code),
-                                            receivedAt = receivedAt,
-                                            today = resultValues.optInt("todaySimRegCount").takeIf { resultValues.has("todaySimRegCount") && !resultValues.isNull("todaySimRegCount") },
-                                            mtd = resultValues.optInt("mtdSimRegCount").takeIf { resultValues.has("mtdSimRegCount") && !resultValues.isNull("mtdSimRegCount") },
-                                            active = resultValues.optInt("active").takeIf { resultValues.has("active") && !resultValues.isNull("active") },
-                                            bar48 = resultValues.optInt("bar48").takeIf { resultValues.has("bar48") && !resultValues.isNull("bar48") },
-                                            bar96 = resultValues.optInt("bar96").takeIf { resultValues.has("bar96") && !resultValues.isNull("bar96") },
-                                            duplicates = resultValues.optInt("duplicates").takeIf { resultValues.has("duplicates") && !resultValues.isNull("duplicates") },
-                                            monthlyTarget = resultValues.optInt("monthlyTarget").takeIf { resultValues.has("monthlyTarget") && !resultValues.isNull("monthlyTarget") },
-                                            status = resultStatus,
-                                            raw = resultValues.toString()
-                                        )
-                                        updateRecord(
-                                            code,
-                                            QueryRecord(
-                                                code = code,
-                                                type = QueryType.from(code),
-                                                attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
-                                                repetitionsSent = 1,
-                                                responseCount = 1,
-                                                status = resultStatus,
-                                                result = result,
-                                                firstAttemptStatus = records[code]?.firstAttemptStatus
-                                            )
-                                        )
-                                        val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
-                                        val provenance = "$gatewayId • $checkedAt"
-                                        hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
-                                        checkerStore.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                        if (runTab != 6) runProfileStore.recordObservation(result)
-                                        merged.add(code)
-                                        continue
-                                    }
                                     when (state) {
                                         "COMPLETED" -> {
-                                            // The job is terminal, but its matching fresh result has not
-                                            // reached the result endpoint yet. Never use an older cache.
+                                            val cached = runCatching { api.latestDeviceResult(runHybridTenantId, code) }.getOrNull()
+                                            val values = cached?.optJSONObject("values_json")
+                                            val checkedAt = cached?.optString("checked_at").orEmpty()
+                                            val receivedAt = cached?.optString("received_at").orEmpty().ifBlank { checkedAt }
+                                            val batchStart = runCatching { java.time.Instant.parse(createdAt).toEpochMilli() }.getOrNull()
+                                            val resultTime = runCatching { java.time.Instant.parse(checkedAt).toEpochMilli() }.getOrNull()
+                                            val cacheBelongsToThisJob = cached?.optString("job_id") == job.optString("id")
+                                            if (values == null || batchStart == null || resultTime == null ||
+                                                resultTime < batchStart || !cacheBelongsToThisJob
+                                            ) continue
+                                            val result = SimRegResult(
+                                                code = code,
+                                                type = QueryType.from(code),
+                                                receivedAt = receivedAt,
+                                                today = values.optInt("todaySimRegCount").takeIf { values.has("todaySimRegCount") && !values.isNull("todaySimRegCount") },
+                                                mtd = values.optInt("mtdSimRegCount").takeIf { values.has("mtdSimRegCount") && !values.isNull("mtdSimRegCount") },
+                                                active = values.optInt("active").takeIf { values.has("active") && !values.isNull("active") },
+                                                bar48 = values.optInt("bar48").takeIf { values.has("bar48") && !values.isNull("bar48") },
+                                                bar96 = values.optInt("bar96").takeIf { values.has("bar96") && !values.isNull("bar96") },
+                                                duplicates = values.optInt("duplicates").takeIf { values.has("duplicates") && !values.isNull("duplicates") },
+                                                monthlyTarget = values.optInt("monthlyTarget").takeIf { values.has("monthlyTarget") && !values.isNull("monthlyTarget") },
+                                                status = AttemptStatus.SUCCESS,
+                                                raw = values.toString()
+                                            )
+                                            updateRecord(
+                                                code,
+                                                QueryRecord(
+                                                    code = code,
+                                                    type = QueryType.from(code),
+                                                    attempt = job.optInt("attempt_count", 1).coerceAtLeast(1),
+                                                    repetitionsSent = 1,
+                                                    responseCount = 1,
+                                                    status = AttemptStatus.SUCCESS,
+                                                    result = result,
+                                                    firstAttemptStatus = records[code]?.firstAttemptStatus
+                                                )
+                                            )
+                                            val gatewayId = cached?.optString("gateway_id")?.takeIf(String::isNotBlank)?.take(8) ?: "Gateway"
+                                            val provenance = "$gatewayId • $checkedAt"
+                                            hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
+                                            runProfileStore.setSetting("gateway_hybrid_result_source:$code", provenance)
+                                            if (runTab != 6) runProfileStore.recordObservation(result)
+                                            merged.add(code)
                                         }
                                         "FAILED", "AMBIGUOUS", "CANCELLED" -> {
                                             if (state == "AMBIGUOUS") remoteNeedsReview = true
@@ -2915,7 +2792,7 @@ class MainActivity : ComponentActivity() {
                 remotePollJob?.join()
                 if (remoteBatch != null && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
-                    checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                    runProfileStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
@@ -2941,44 +2818,11 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!retryOnly) refreshDashboard()
             }.also { job ->
-                job.invokeOnCompletion { cause ->
-                    SmsOperationCoordinator.release(operationLease)
-                    // Do not leave controls disabled if an unexpected coroutine
-                    // failure interrupts this menu's check before normal completion.
-                    if (cause != null && runSession.runJob.value === job && runSession.running.value) {
-                        val unfinishedCodes = runSession.activeRunCodes.toList()
-                        if (cause !is kotlinx.coroutines.CancellationException) {
-                            val updated = runSession.records.value.toMutableMap()
-                            unfinishedCodes.forEach { code ->
-                                val current = updated[code]
-                                if (current == null || current.status == AttemptStatus.QUEUED) {
-                                    updated[code] = QueryRecord(
-                                        code, QueryType.from(code), 0, 0,
-                                        status = AttemptStatus.UNRECOGNIZED,
-                                        error = "The check stopped unexpectedly before a result was saved."
-                                    )
-                                }
-                            }
-                            runSession.records.value = updated
-                            runSession.message.value = "The check stopped unexpectedly. Incomplete items were marked for review; completed results were kept."
-                        }
-                        runSession.pendingRecheckCodes.clear()
-                        runSession.queuedRecheckRetryModes.clear()
-                        runSession.activeRunCodes.clear()
-                        runSession.recheckPriorityCodes.clear()
-                        runSession.running.value = false
-                        runSession.pauseAfterCurrent.value = false
-                        runSession.waitingCode.value = null
-                        runSession.secondsLeft.longValue = 0L
-                        runSession.runJob.value = null
-                        runCatching { runCheckerStore.saveCurrent(runSession.codes.value, runSession.records.value) }
-                        OperationForegroundService.stop(this@MainActivity)
-                    }
-                }
+                job.invokeOnCompletion { SmsOperationCoordinator.release(operationLease) }
             }
         }
 
-        LaunchedEffect(checkerSession) {
+        LaunchedEffect(Unit) {
             while (true) {
                 val remaining = (cooldownUntil - System.currentTimeMillis()).coerceAtLeast(0L)
                 if (cooldownUntil > 0L && remaining == 0L && pendingCooldownCodes.isNotEmpty() && !running) {
@@ -2988,9 +2832,9 @@ class MainActivity : ComponentActivity() {
                     // Clear the persisted queue before dispatch to prevent duplicate starts
                     // after recomposition or process recreation.
                     pendingCooldownCodes = emptyList()
-                    checkerStore.setSetting("sms_checker_pending_codes", "")
-                    checkerStore.setSetting("sms_checker_pending_retry", "false")
-                    checkerStore.setSetting("sms_checker_cooldown_until", "0")
+                    store.setSetting("sms_checker_pending_codes", "")
+                    store.setSetting("sms_checker_pending_retry", "false")
+                    store.setSetting("sms_checker_cooldown_until", "0")
                     cooldownUntil = 0L
                     if (selectedTab != queuedTab) selectedTab = queuedTab
                     delay(500L) // allow the selected checker's list/store to restore
@@ -3102,7 +2946,7 @@ class MainActivity : ComponentActivity() {
                                     ))
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
-                                    checkerStore.setSetting("gateway_hybrid_result_source:$code", source)
+                                    deviceCheckerStore.setSetting("gateway_hybrid_result_source:$code", source)
                                     completed++
                                 } else {
                                     freshnessMiss = true
@@ -3142,7 +2986,7 @@ class MainActivity : ComponentActivity() {
                     }
                     if (allTerminal && !ambiguous && !freshnessMiss) {
                         hybridActiveBatchId = null
-                        checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                        deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
                     }
                 } catch (failure: Exception) {
                     hybridRemoteSummary = "Saved Gateway batch could not be recovered: " + (failure.message ?: "controller unavailable")
@@ -3207,24 +3051,14 @@ class MainActivity : ComponentActivity() {
             message = "Stopped — completed results were kept."
         }
 
-        val selectedOperationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
-        val leasedOperationOwner = SmsOperationCoordinator.activeOwner()
-        if (running && leasedOperationOwner == selectedOperationOwner) {
-            // Navigation/profile changes must not replace callbacks belonging to the
-            // still-running session with callbacks for an idle checker session.
-            OperationServiceCallbacks.onStopRequested = { stopRun() }
-            OperationServiceCallbacks.onPauseRequested = {
-                pauseAfterCurrent = true
-                message = "Pause requested — the current device check will finish first."
-            }
-            OperationServiceCallbacks.onResumeRequested = {
-                pauseAfterCurrent = false
-                message = "Resuming SMS Checker."
-            }
-        } else if (leasedOperationOwner == null) {
-            OperationServiceCallbacks.onStopRequested = null
-            OperationServiceCallbacks.onPauseRequested = null
-            OperationServiceCallbacks.onResumeRequested = null
+        OperationServiceCallbacks.onStopRequested = { stopRun() }
+        OperationServiceCallbacks.onPauseRequested = {
+            pauseAfterCurrent = true
+            message = "Pause requested — the current device check will finish first."
+        }
+        OperationServiceCallbacks.onResumeRequested = {
+            pauseAfterCurrent = false
+            message = "Resuming SMS Checker."
         }
 
         val retryCodes = codes.filter {
@@ -4488,42 +4322,85 @@ class MainActivity : ComponentActivity() {
         suspend fun resolvePartnerTradeCode(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext null
-            val exactCode = companyActivations.exactPartnerTradeCode(q)
-            if (!exactCode.isNullOrBlank()) return@withContext exactCode
-            val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
+            val rows = companyActivations.latestDeviceScopeRows()
+            val exactTrade = rows.firstOrNull { it.tradeCode.equals(q, ignoreCase = true) }?.tradeCode?.trim()
+            if (!exactTrade.isNullOrBlank()) return@withContext exactTrade.uppercase(Locale.US)
+
+            val exactNames = rows.filter { it.partnerName.equals(q, ignoreCase = true) }
+                .map { it.tradeCode.trim().uppercase(Locale.US) }
+                .filter { it.isNotBlank() }
+                .distinct()
             if (exactNames.size == 1) return@withContext exactNames.first()
             if (exactNames.size > 1) return@withContext null
-            companyActivations.partnerTradeCodesForQuery(q, exactName = false).singleOrNull()
+
+            val partialNames = rows.filter { it.partnerName.contains(q, ignoreCase = true) }
+                .map { it.tradeCode.trim().uppercase(Locale.US) }
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (partialNames.size == 1) partialNames.first() else null
         }
 
         suspend fun partnerLookupMessage(query: String): String? = withContext(Dispatchers.IO) {
             val q = query.trim()
             if (q.isBlank()) return@withContext "Enter a Trade Code or Channel Partner Name."
-            if (companyActivations.exactPartnerTradeCode(q) != null) return@withContext null
-            val matches = companyActivations.partnerTradeCodesForQuery(q, exactName = false)
-            val exactNames = companyActivations.partnerTradeCodesForQuery(q, exactName = true)
-            if (exactNames.size > 1) return@withContext "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
-            if (exactNames.size == 1) return@withContext null
+            val rows = companyActivations.latestDeviceScopeRows()
+            if (rows.any { it.tradeCode.equals(q, ignoreCase = true) }) return@withContext null
+            val exact = rows.filter { it.partnerName.equals(q, ignoreCase = true) }
+                .map { it.tradeCode.trim().uppercase(Locale.US) }.filter { it.isNotBlank() }.distinct()
+            if (exact.size > 1) return@withContext "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
+            val partial = rows.filter { it.partnerName.contains(q, ignoreCase = true) }
+                .map { it.tradeCode.trim().uppercase(Locale.US) }.filter { it.isNotBlank() }.distinct()
             when {
-                matches.size > 1 -> "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
-                matches.isEmpty() -> "No Trade Code or Channel Partner Name matched the loaded data."
+                partial.size > 1 -> "That Channel Partner Name matches more than one Trade Code. Please use the Trade Code."
+                partial.isEmpty() -> "No Trade Code or Channel Partner Name matched the loaded data."
                 else -> null
             }
         }
 
         suspend fun loadPartnerSummaryLoadedReport(tradeCode: String): SimRegReport? = withContext(Dispatchers.IO) {
-            companyActivations.loadPartnerLoadedReport(tradeCode, summaryOnly = true)
+            val report = companyActivations.loadContinuousReport() ?: return@withContext null
+            val matches = report.rows.filter { it.tradeCode.equals(tradeCode.trim(), ignoreCase = true) }
+            if (matches.isEmpty()) return@withContext report.copy(rows = emptyList())
+            val byDate = linkedMapOf<java.time.LocalDate, Int>()
+            matches.forEach { row ->
+                row.dailyByDate.forEach { (date, value) -> byDate[date] = (byDate[date] ?: 0) + value }
+            }
+            val dailyByDay = byDate.entries.associate { it.key.dayOfMonth to it.value }
+            val summaryRow = SimRegReportRow(
+                tradeCode = tradeCode.trim().uppercase(Locale.US),
+                partnerName = matches.firstOrNull { it.partnerName.isNotBlank() }?.partnerName.orEmpty(),
+                deviceId = tradeCode.trim().uppercase(Locale.US),
+                cluster = matches.map { it.cluster }.firstOrNull { it.isNotBlank() }.orEmpty(),
+                region = "",
+                territory = "",
+                staffName = "",
+                daily = dailyByDay,
+                grandTotal = byDate.values.sum(),
+                dailyByDate = byDate
+            )
+            report.copy(
+                sourceName = "Partner Summary — ${tradeCode.trim().uppercase(Locale.US)}",
+                rows = listOf(summaryRow)
+            )
         }
 
         suspend fun loadPartnerDevicesLoadedReport(tradeCode: String): SimRegReport? = withContext(Dispatchers.IO) {
-            companyActivations.loadPartnerLoadedReport(tradeCode, summaryOnly = false)
+            val report = companyActivations.loadContinuousReport() ?: return@withContext null
+            val partnerCodes = companyActivations.latestDeviceScopeRows()
+                .filter { it.tradeCode.equals(tradeCode.trim(), ignoreCase = true) }
+                .map { canonicalDeviceCode(it.deviceId) }
+                .filter { it.isNotBlank() }
+                .toSet()
+            report.copy(rows = report.rows.filter { canonicalDeviceCode(it.deviceId) in partnerCodes })
         }
 
         fun beginPartnerSummary(tradeCode: String) {
             val cleanTradeCode = tradeCode.trim().uppercase(Locale.US)
             if (cleanTradeCode.isBlank() || partnerSummaryLoading) return
             if (BuildConfig.GATEWAY_EDITION) {
-                message = "Gateway Edition requester checks the preselected device list only. Use the Full DevMonitor app for partner enquiries."
+                oneOffRunRequested = true
+                beginRun(listOf(cleanTradeCode), false)
+                message = "Partner enquiry queued through Gateway workers. Review its returned result in SMS Checker."
                 return
             }
             if (!permissionOk) {
@@ -7138,7 +7015,7 @@ class MainActivity : ComponentActivity() {
                                                     } else {
                                                         "Checking ${enquiryCodes.size} new device${if (enquiryCodes.size == 1) "" else "s"} without changing My Devices…"
                                                     }
-                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(enquiryCodes, false) else beginRun(enquiryCodes, false)
+                                                    if (!permissionOk) requestSmsPermissions(enquiryCodes, false) else beginRun(enquiryCodes, false)
                                                 }
                                             },
                                             enabled = !running && input.isNotBlank(),
@@ -7228,92 +7105,8 @@ class MainActivity : ComponentActivity() {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    if (!BuildConfig.GATEWAY_EDITION) {
-                                        DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
-                                            Text("Hybrid setup")
-                                        }
-                                    }
-                                }
-                                if (BuildConfig.GATEWAY_EDITION && FirebaseAuth.getInstance().currentUser == null) {
-                                    DevMonitorButton(
-                                        onClick = { googleSignInLauncher.launch(GoogleSignIn.getClient(this@MainActivity, googleOptions).signInIntent) },
-                                        enabled = !running,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(18.dp)
-                                    ) { Text("Sign in with Google", fontWeight = FontWeight.Bold) }
-                                }
-                                if (hybridMode && !BuildConfig.GATEWAY_EDITION) {
-                                    val onlineReady = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 }
-                                    val accepting = hybridGatewayStatusRows.count { it.optInt("can_accept_work") == 1 }
-                                    val busyWorkers = hybridGatewayStatusRows.count { it.optInt("worker_ready") == 1 && it.optInt("active_jobs") > 0 }
-                                    val offlineWorkers = hybridGatewayStatusRows.count { it.optString("effective_health_state") == "OFFLINE" }
-                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                        HorizontalDivider()
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("LIVE GATEWAY NETWORK", fontWeight = FontWeight.Bold)
-                                            TextButton(onClick = { scope.launch { runCatching { refreshHybridGatewayStatus() }.onFailure { hybridGatewayStatusError = it.message ?: "Refresh failed." } } }) {
-                                                Text("Refresh")
-                                            }
-                                        }
-                                        Text(
-                                            "$accepting ready to accept shared work • $onlineReady online and SMS-ready • $busyWorkers busy • $offlineWorkers offline",
-                                            fontWeight = FontWeight.SemiBold,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (accepting > 0) Color(0xFF16834A) else MaterialTheme.colorScheme.error
-                                        )
-                                        if (hybridGatewayStatusRows.isEmpty()) {
-                                            Text(
-                                                if (hybridGatewayStatusError.isNotBlank()) hybridGatewayStatusError else "No Gateway heartbeat has been received for this workspace yet.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        } else {
-                                            hybridGatewayStatusRows.forEach { gateway ->
-                                                val name = gateway.optString("display_name").ifBlank { "Gateway phone" }
-                                                val state = gateway.optString("effective_health_state", "UNKNOWN")
-                                                val ready = gateway.optInt("worker_ready") == 1
-                                                val accepts = gateway.optInt("can_accept_work") == 1
-                                                val readinessVerified = gateway.optInt("dispatch_readiness_reported") == 1
-                                                val active = gateway.optInt("active_jobs")
-                                                val completed = gateway.optInt("completed_24h")
-                                                val failed = gateway.optInt("failed_24h")
-                                                val avgReply = gateway.optDouble("average_reply_seconds", Double.NaN)
-                                                val status = when {
-                                                    !readinessVerified && ready -> "ONLINE • WORKER UPDATE NEEDED"
-                                                    ready && active > 0 -> "BUSY • ONLINE"
-                                                    accepts -> "READY FOR SHARED WORK"
-                                                    ready && gateway.optInt("accept_pool_jobs") != 1 -> "OWNER-ONLY READY"
-                                                    ready -> "ONLINE • NOT IN SHARED POOL"
-                                                    else -> state
-                                                }
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                                        Text(status, style = MaterialTheme.typography.labelSmall, color = if (accepts) Color(0xFF16834A) else MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    }
-                                                    if (!readinessVerified) Text("This Worker is using the older heartbeat format. It can continue its local guarded workflow, but live dispatch readiness is not verified until its Worker app is updated.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-                                                    Text(
-                                                        "SMS ${if (gateway.optInt("sms_permission_ready") == 1) "OK" else "NO"} • Inbox ${if (gateway.optInt("inbox_read_ready") == 1) "OK" else "NO"} • SIM ${if (gateway.optInt("selected_sim_ready") == 1) "READY" else "NOT READY"} • Network ${if (gateway.optInt("network_ready") == 1) "OK" else "NO"} • Service ${if (gateway.optInt("worker_service_running") == 1) "RUNNING" else "STOPPED"} • Dispatch ${if (gateway.optInt("outbound_sms_enabled") == 1) "ON" else "OFF"}",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    Text("Heartbeat: " + gateway.optString("heartbeat_at", "Not seen") + " • Last 3030 success: " + gateway.optString("last_successful_3030_at", "Not yet"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(
-                                                        "Active $active • Waiting ${gateway.optInt("waiting_jobs")} • Completed 24h $completed • Failed 24h $failed" +
-                                                            if (avgReply.isFinite()) " • Avg reply ${avgReply.toInt()}s" else "",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                            }
-                                        }
-                                        if (hybridGatewayStatusUpdatedAt != null) {
-                                            Text("Last status sync: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(hybridGatewayStatusUpdatedAt!!)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        if (hybridGatewayStatusError.isNotBlank()) {
-                                            Text("Status refresh: $hybridGatewayStatusError", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                        }
+                                    DevMonitorOutlinedButton(onClick = { showHybridSetup = true }, enabled = !running) {
+                                        Text("Hybrid setup")
                                     }
                                 }
                                 if (hybridMode && hybridRemoteSummary.isNotBlank()) {
@@ -7328,7 +7121,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text(if (hybridWorkerActionBusy) "Recovering Gateway results…" else "Recover saved Gateway results") }
                                 }
-                                if (hybridMode && !BuildConfig.GATEWAY_EDITION && !hybridActiveBatchId.isNullOrBlank()) {
+                                if (hybridMode && !hybridActiveBatchId.isNullOrBlank()) {
                                     DevMonitorOutlinedButton(
                                         onClick = {
                                             scope.launch {
@@ -7395,8 +7188,8 @@ class MainActivity : ComponentActivity() {
                                 val unresolvedCodes = codes.filter { records[it]?.result == null }
                                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     DevMonitorButton(
-                                        onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(codes, false) else beginRun(codes, false) },
-                                        enabled = codes.isNotEmpty() && (!BuildConfig.GATEWAY_EDITION || FirebaseAuth.getInstance().currentUser != null),
+                                        onClick = { if (!permissionOk) requestSmsPermissions(codes, false) else beginRun(codes, false) },
+                                        enabled = codes.isNotEmpty(),
                                         modifier = Modifier
                                             .fillMaxWidth(),
                                         shape = RoundedCornerShape(18.dp)
@@ -7408,30 +7201,28 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 recheckPriorityCodes.clear()
                                                 recheckPriorityCodes.addAll(checkedTodayCodes)
-                                                if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(checkedTodayCodes, false) else beginRun(checkedTodayCodes, false)
+                                                if (!permissionOk) requestSmsPermissions(checkedTodayCodes, false) else beginRun(checkedTodayCodes, false)
                                             },
                                             enabled = checkedTodayCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
                                         ) { Text("↻ Recheck (${checkedTodayCodes.size})", fontWeight = FontWeight.SemiBold) }
                                         DevMonitorOutlinedButton(
-                                            onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(unresolvedCodes, true) else beginRun(unresolvedCodes, true) },
+                                            onClick = { if (!permissionOk) requestSmsPermissions(unresolvedCodes, true) else beginRun(unresolvedCodes, true) },
                                             enabled = unresolvedCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
                                         ) { Text("Continue (${unresolvedCodes.size})", fontWeight = FontWeight.SemiBold) }
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                        if (!BuildConfig.GATEWAY_EDITION) {
-                                            DevMonitorOutlinedButton(
-                                                onClick = { requestSmsRecoveryPermission() },
-                                                enabled = codes.isNotEmpty() && !running,
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(18.dp)
-                                            ) { Text(if (smsRecoveryPermissionOk) "Recover SMS" else "Enable recovery", fontWeight = FontWeight.SemiBold) }
-                                        }
                                         DevMonitorOutlinedButton(
-                                            onClick = { if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(retryCodes, true) else beginRun(retryCodes, true) },
+                                            onClick = { requestSmsRecoveryPermission() },
+                                            enabled = codes.isNotEmpty() && !running,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(18.dp)
+                                        ) { Text(if (smsRecoveryPermissionOk) "Recover SMS" else "Enable recovery", fontWeight = FontWeight.SemiBold) }
+                                        DevMonitorOutlinedButton(
+                                            onClick = { if (!permissionOk) requestSmsPermissions(retryCodes, true) else beginRun(retryCodes, true) },
                                             enabled = retryCodes.isNotEmpty(),
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(18.dp)
@@ -7471,7 +7262,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                             if (flag != null) AssistChip(onClick = { showFlags = true }, label = { Text(flag.severity) })
                                         }
-                                        Text("${record?.status?.name ?: "NOT CHECKED"} • Sent ${record?.repetitionsSent ?: 0}×")
+                                        Text("${record?.status ?: AttemptStatus.QUEUED} • Sent ${record?.repetitionsSent ?: 0}×")
                                         record?.result?.let { result -> Text("Today ${result.today ?: "-"}  •  MTD ${result.mtd ?: "-"}  •  B48 ${result.bar48 ?: "-"}  •  B96 ${result.bar96 ?: "-"}") }
                                         record?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                                         if (!running && record?.result != null) {
@@ -7484,7 +7275,7 @@ class MainActivity : ComponentActivity() {
                                             TextButton(onClick = {
                                                 recheckPriorityCodes.clear()
                                                 recheckPriorityCodes.add(code)
-                                                if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                             }) { Text(if (selectedTab == 6) "Recheck partner code" else "Recheck this code") }
                                         }
                                     }
@@ -7559,7 +7350,7 @@ class MainActivity : ComponentActivity() {
                             val flag = liveDashboard.flags.firstOrNull { it.code == code }
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
-                            val statusLabel = record?.status?.name ?: "NOT CHECKED"
+                            val statusLabel = record?.status?.name ?: AttemptStatus.QUEUED.name
                             val cardAccent = if (flag != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
@@ -7758,7 +7549,7 @@ class MainActivity : ComponentActivity() {
                                                 onClick = {
                                                     recheckPriorityCodes.clear()
                                                     recheckPriorityCodes.add(code)
-                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                    if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                 },
                                                 enabled = !activeRunCodes.contains(code),
                                                 modifier = Modifier.fillMaxWidth()
@@ -7778,7 +7569,7 @@ class MainActivity : ComponentActivity() {
                                                     onClick = {
                                                     recheckPriorityCodes.clear()
                                                     recheckPriorityCodes.add(code)
-                                                    if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                    if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                 },
                                                     enabled = !activeRunCodes.contains(code),
                                                     modifier = Modifier.weight(1f)
@@ -7815,7 +7606,7 @@ class MainActivity : ComponentActivity() {
                                                             paymentGateMessageCode = null
                                                             recheckPriorityCodes.clear()
                                                             recheckPriorityCodes.add(code)
-                                                            if (!BuildConfig.GATEWAY_EDITION && !permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
+                                                            if (!permissionOk) requestSmsPermissions(listOf(code), false) else beginRun(listOf(code), false)
                                                         },
                                                         modifier = Modifier.weight(1f)
                                                     ) { Text("Recheck Device") }
@@ -8704,7 +8495,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (showHybridSetup && !BuildConfig.GATEWAY_EDITION) {
+        if (showHybridSetup) {
             AlertDialog(
                 onDismissRequest = { if (!hybridSetupBusy) showHybridSetup = false },
                 title = { Text(if (BuildConfig.GATEWAY_EDITION) "DevMonitor Gateway Mode" else "DevMonitor Hybrid Mode") },
@@ -8811,8 +8602,8 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 hybridTenantId = id
                                                 hybridTenantName = name
-                                                deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", id)
-                                                deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", name)
+                                                store.setSetting("gateway_hybrid_tenant_id", id)
+                                                store.setSetting("gateway_hybrid_tenant_name", name)
                                                 hybridDevicesGranted = false
                                                 hybridGatewayOptions = emptyList()
                                                 hybridSelectedGatewayIds.clear()
@@ -8829,8 +8620,8 @@ class MainActivity : ComponentActivity() {
                                 scope.launch {
                                     hybridSetupBusy = true
                                     try {
-                                        deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-                                        deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
+                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                        store.setSetting("gateway_hybrid_tenant_name", hybridTenantName.trim())
                                         val api = createGatewayHybridApiClient(hybridControllerUrl.trim())
                                         val tenants = api.listTenants().optJSONArray("tenants")
                                         hybridTenantOptions = buildList {
@@ -8847,14 +8638,14 @@ class MainActivity : ComponentActivity() {
                                             hybridTenantId = created.getString("tenant_id")
                                             hybridTenantName = created.optString("display_name", hybridTenantName)
                                             hybridTenantOptions = listOf(hybridTenantId to hybridTenantName)
-                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Workspace created. You are its owner. Next, explicitly grant the current device list."
                                         } else {
                                             hybridTenantId = existing.first
                                             hybridTenantName = existing.second
-                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
+                                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                                            store.setSetting("gateway_hybrid_tenant_name", hybridTenantName)
                                             hybridSetupMessage = "Connected to your existing workspace."
                                         }
                                         val authorised = api.listAuthorizedDevices(hybridTenantId).optJSONArray("devices")
@@ -8887,7 +8678,7 @@ class MainActivity : ComponentActivity() {
                                         val grant = api.grantDevices(hybridTenantId, deviceIds)
                                         hybridDevicesGranted = grant.optInt("granted_devices") == deviceIds.size
                                         hybridSetupMessage = "Authorised ${deviceIds.size} device IDs for this workspace."
-                                        deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                                        store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
                                     } catch (failure: Exception) {
                                         hybridSetupMessage = "Device authorisation failed: " + (failure.message ?: "Unknown controller error")
                                     } finally {
@@ -8992,11 +8783,11 @@ class MainActivity : ComponentActivity() {
                     TextButton(
                         onClick = {
                             hybridMode = true
-                            deviceCheckerStore.setSetting("gateway_hybrid_enabled", "true")
-                            deviceCheckerStore.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())
-                            deviceCheckerStore.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
-                            deviceCheckerStore.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
-                            deviceCheckerStore.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
+                            store.setSetting("gateway_hybrid_enabled", "true")
+                            store.setSetting("gateway_hybrid_full_handover", (BuildConfig.GATEWAY_EDITION || hybridFullHandover).toString())
+                            store.setSetting("gateway_hybrid_controller_url", hybridControllerUrl.trim())
+                            store.setSetting("gateway_hybrid_tenant_id", hybridTenantId)
+                            store.setSetting("gateway_hybrid_selected_gateway_ids", hybridSelectedGatewayIds.joinToString("\n"))
                             showHybridSetup = false
                             message = if (hybridFullHandover) "Hybrid Mode enabled with full Gateway handover. All SMS Checker jobs will be queued or sent by Gateway workers; this phone will not use its local SIM for those jobs." else "Hybrid Mode enabled. Ready Gateway workers will be discovered and assigned automatically; this phone can also handle local work."
                         },
@@ -9009,7 +8800,7 @@ class MainActivity : ComponentActivity() {
                         if (!BuildConfig.GATEWAY_EDITION) {
                             TextButton(onClick = {
                                 hybridMode = false
-                                deviceCheckerStore.setSetting("gateway_hybrid_enabled", "false")
+                                store.setSetting("gateway_hybrid_enabled", "false")
                                 showHybridSetup = false
                                 message = "Local-only mode selected. Existing direct-SMS behaviour is unchanged."
                             }) { Text("Use Local Only") }
@@ -9020,7 +8811,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        if (showHybridWorkerManager && !BuildConfig.GATEWAY_EDITION) {
+        if (showHybridWorkerManager) {
             AlertDialog(
                 onDismissRequest = { if (!hybridWorkerActionBusy) showHybridWorkerManager = false },
                 title = { Text("Hybrid Gateway workers") },
@@ -9155,7 +8946,7 @@ class MainActivity : ComponentActivity() {
                                         hybridRemoteSummary = "Batch cancellation requested.$cooldownLabel $inFlight attempt(s) remain in flight.$uncertainLabel"
                                         if (inFlight == 0) {
                                             hybridActiveBatchId = null
-                                            deviceCheckerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                                            store.setSetting("gateway_hybrid_active_batch_id", "")
                                         }
                                         showHybridWorkerManager = false
                                     } catch (failure: Exception) {

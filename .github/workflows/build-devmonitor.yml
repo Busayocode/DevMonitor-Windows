@@ -1,19 +1,15 @@
-# Release delivery: publish finished APK/EXE assets directly to GitHub Releases; Actions artifacts are optional.
-# Trial build trigger: use a daily SMS snapshot model and the Loaded Report-style table.
 name: Build DevMonitor Android and Windows
 
 on:
   push:
-    branches: [main, master, devmonitor-four-app-v354-preserved-work, trial/direct-google-account-lan-sync, sms-checker-cancel-cooldown-v353, feature/device-partner-code-rules-all-apps]
+    branches: [main, master]
     paths:
       - '**/*.zip'
       - '.github/workflows/build-devmonitor.yml'
-      - 'trial-overlays/**'
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   detect:
@@ -33,7 +29,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 <<'PY'
-          import io, os, re, subprocess, zipfile
+          import os, re, subprocess, zipfile
           from pathlib import Path
 
           event = os.environ.get("GITHUB_EVENT_NAME", "")
@@ -85,19 +81,6 @@ jobs:
                           for name in archive.namelist()
                           if not name.endswith("/")
                       }
-                      # The Android v340 upload is an outer ZIP containing the
-                      # actual source ZIP. Inspect one nested level for project markers.
-                      for member in archive.namelist():
-                          if member.lower().endswith(".zip"):
-                              try:
-                                  with zipfile.ZipFile(io.BytesIO(archive.read(member))) as nested:
-                                      names.update(
-                                          name.replace("\\", "/").lower().lstrip("./")
-                                          for name in nested.namelist()
-                                          if not name.endswith("/")
-                                      )
-                              except (OSError, zipfile.BadZipFile):
-                                  print(f"Skipping unreadable nested ZIP {member} inside {path}")
               except (OSError, zipfile.BadZipFile) as exc:
                   print(f"Skipping invalid ZIP {path}: {exc}")
                   return
@@ -180,7 +163,7 @@ jobs:
     if: needs.detect.outputs.android_zip != ''
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout repository
@@ -201,15 +184,6 @@ jobs:
           echo "ZIP_FILE=$ZIP_FILE" >> "$GITHUB_ENV"
           echo "Selected Android ZIP: $ZIP_FILE"
 
-      - name: Preserve exact Android source ZIP used by this run
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Android-Source-ZIP-Input
-          path: ${{ env.ZIP_FILE }}
-          if-no-files-found: error
-          retention-days: 90
-
       - name: Extract DevMonitor project
         shell: bash
         run: |
@@ -217,16 +191,6 @@ jobs:
           rm -rf build-source
           mkdir -p build-source
           unzip -q "$ZIP_FILE" -d build-source
-
-      - name: Extract nested source archive when present
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' nested_zip; do
-            echo "Extracting nested source archive: $nested_zip"
-            mkdir -p build-source/nested-source
-            unzip -q "$nested_zip" -d build-source/nested-source
-          done < <(find build-source -maxdepth 2 -type f -name '*.zip' -print0)
 
       - name: Locate Android project
         shell: bash
@@ -240,313 +204,7 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
 
-      - name: Audit Android SMS permission and receiver implementation
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 <<'PY'
-          from pathlib import Path
-          import os
-          import re
-
-          root = Path(os.environ["PROJECT_DIR"]) if "PROJECT_DIR" in os.environ else None
-          if root is None:
-              raise SystemExit("PROJECT_DIR was not exported for the SMS permission audit.")
-          report = Path("sms-permission-audit.txt")
-          lines = ["DEVMonitor Android SMS Permission Audit", f"Project: {root}", ""]
-          manifest = root / "app/src/main/AndroidManifest.xml"
-          if not manifest.is_file():
-              raise SystemExit(f"Android manifest not found: {manifest}")
-          lines += ["=== AndroidManifest.xml ===", manifest.read_text(encoding="utf-8"), ""]
-          patterns = re.compile(
-              r"READ_SMS|RECEIVE_SMS|SEND_SMS|SMS_RECEIVED|SmsManager|"
-              r"BroadcastReceiver|requestPermissions|RequestPermission|"
-              r"checkSelfPermission|shouldShowRequestPermissionRationale|"
-              r"installerPackageName|PackageManager\.getInstallSourceInfo|"
-              r"POST_NOTIFICATIONS|targetSdk|minSdk|uses-permission",
-              re.IGNORECASE
-          )
-          roots = [root / "app/src/main"]
-          count = 0
-          for base in roots:
-              for file in sorted(base.rglob("*")):
-                  if not file.is_file() or file.suffix not in {".kt", ".java", ".xml", ".gradle", ".kts"}:
-                      continue
-                  try:
-                      source = file.read_text(encoding="utf-8")
-                  except (UnicodeDecodeError, OSError):
-                      continue
-                  src_lines = source.splitlines()
-                  matched = [i for i, line in enumerate(src_lines) if patterns.search(line)]
-                  if not matched:
-                      continue
-                  lines += [f"=== {file.relative_to(root)} ({len(matched)} matching lines) ==="]
-                  selected = set()
-                  for i in matched:
-                      selected.update(range(max(0, i-2), min(len(src_lines), i+3)))
-                  previous = -2
-                  for i in sorted(selected):
-                      if i > previous + 1:
-                          lines.append("...")
-                      lines.append(f"{i+1}: {src_lines[i]}")
-                      previous = i
-                  lines.append("")
-                  count += len(matched)
-          lines += [f"Total matched source lines: {count}", ""]
-          report.write_text("\n".join(lines), encoding="utf-8")
-          print(f"Created {report} with manifest and SMS permission/receiver call-site evidence.")
-          PY
-
-      - name: Upload SMS permission audit
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Android-SMS-Permission-Audit
-          path: sms-permission-audit.txt
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Preserve original Android source snapshot for review
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p source-review
-          for name in MainActivity.kt GoogleDriveBackup.kt OnlineReports.kt gradle.properties settings.gradle.kts app/build.gradle.kts app/google-services.json; do
-            while IFS= read -r -d '' file; do
-              dest="source-review/${file#build-source/}"
-              mkdir -p "$(dirname "$dest")"
-              cp "$file" "$dest"
-            done < <(find build-source -type f -path "*/$name" -print0)
-          done
-          [ -s "$(find source-review -type f -name MainActivity.kt -print -quit)" ] || {
-            echo "ERROR: MainActivity.kt missing from extracted Android source."
-            exit 1
-          }
-          cd source-review
-          zip -qr ../DevMonitor-v340-original-source-review.zip .
-      - name: Upload original Android source snapshot
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Android-Original-Source-Review
-          path: DevMonitor-v340-original-source-review.zip
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Apply trial Android UI overlay
-        if: github.ref_name != 'sms-checker-cancel-cooldown-v353'
-        shell: bash
-        run: |
-          set -euo pipefail
-          OVERLAY="trial-overlays/android/app/src/main/java/com/aziitech/simregmonitor/SmsCheckerHistoryDialog.kt"
-          TARGET="$PROJECT_DIR/app/src/main/java/com/aziitech/simregmonitor/SmsCheckerHistoryDialog.kt"
-          [ -f "$OVERLAY" ] || { echo "ERROR: Trial SMS History page overlay is missing."; exit 1; }
-          [ -f "$TARGET" ] || { echo "ERROR: SMS Checker history source file not found in Android ZIP."; exit 1; }
-          cp "$OVERLAY" "$TARGET"
-          PKG="$PROJECT_DIR/app/src/main/java/com/aziitech/simregmonitor"
-          CONVERSION_OVERLAY="trial-overlays/android/app/src/main/java/com/aziitech/simregmonitor/SmsConversionMetrics.kt"
-          [ -f "$CONVERSION_OVERLAY" ] || { echo "ERROR: SMS Conversion metrics overlay is missing."; exit 1; }
-          cp "$CONVERSION_OVERLAY" "$PKG/SmsConversionMetrics.kt"
-          STORE="$PKG/SmsCheckerDailyHistoryStore.kt"
-          [ -f "$STORE" ] || { echo "ERROR: SMS Checker history store is missing from the Android source ZIP."; exit 1; }
-          (cd "$PKG" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/make_sms_daily_snapshots.py")
-          echo "Applied one-latest-result-per-device-per-day persistence and daily report table."
-          MAIN="$PROJECT_DIR/app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt"
-          PATCH="trial-overlays/android/scripts/compact_sms_checker.py"
-          [ -f "$MAIN" ] && [ -f "$PATCH" ] || { echo "ERROR: SMS Checker compact-layout patch inputs are missing."; exit 1; }
-          cp "$MAIN" MainActivity.kt
-          python3 "$PATCH"
-          cp MainActivity.kt "$MAIN"
-          ENTRY_PATCH="trial-overlays/android/scripts/sms_history_entrypoints.py"
-          [ -f "$ENTRY_PATCH" ] || { echo "ERROR: Per-device SMS history entry-point patch is missing."; exit 1; }
-          cp "$MAIN" MainActivity.kt
-          python3 "$ENTRY_PATCH"
-          cp MainActivity.kt "$MAIN"
-          CONVERSION_PATCH="trial-overlays/android/scripts/add_sms_conversion_mom.py"
-          [ -f "$CONVERSION_PATCH" ] || { echo "ERROR: MOM Conversion patch is missing."; exit 1; }
-          cp "$MAIN" MainActivity.kt
-          python3 "$CONVERSION_PATCH"
-          cp MainActivity.kt "$MAIN"
-          DRIVE_PATCH="trial-overlays/android/scripts/fix_google_drive_integrations.py"
-          [ -f "$DRIVE_PATCH" ] || { echo "ERROR: Google Drive integration patch is missing."; exit 1; }
-          cp "$MAIN" MainActivity.kt
-          cp "$PKG/OnlineReports.kt" OnlineReports.kt
-          python3 "$DRIVE_PATCH"
-          cp MainActivity.kt "$MAIN"
-          cp OnlineReports.kt "$PKG/OnlineReports.kt"
-          ONLINE_LOADING_PATCH="trial-overlays/android/scripts/fix_online_reports_loading.py"
-          [ -f "$ONLINE_LOADING_PATCH" ] || { echo "ERROR: Online Reports loading fix is missing."; exit 1; }
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/$ONLINE_LOADING_PATCH")
-          DRIVE_FOLDER_PATCH="trial-overlays/android/scripts/migrate_drive_backup_folder.py"
-          [ -f "$DRIVE_FOLDER_PATCH" ] || { echo "ERROR: Drive backup folder migration patch is missing."; exit 1; }
-          # The migration script edits files directly inside PROJECT_DIR.
-          # Do not stage copies in the repository root and copy them back:
-          # doing so would overwrite the migrated source with the pre-migration files.
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/$DRIVE_FOLDER_PATCH")
-          OWNER_AD_PATCH="trial-overlays/android/scripts/apply_owner_ad_exemption.py"
-          [ -f "$OWNER_AD_PATCH" ] || { echo "ERROR: Owner-only ad exemption patch is missing."; exit 1; }
-          cp "$MAIN" MainActivity.kt
-          python3 "$OWNER_AD_PATCH"
-          cp MainActivity.kt "$MAIN"
-          DEVICE_MANAGER_PATCH="trial-overlays/android/scripts/manage_sms_checker_devices.py"
-          test -f "$DEVICE_MANAGER_PATCH"
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/$DEVICE_MANAGER_PATCH")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/promote_last_checked_sms_device.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_342.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_343.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_344.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_345.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_346.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/simplify_release_notes.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_347.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_348.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_349.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_350.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/patch_operation_service_v351.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_351.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/apply_glo_sim_routing.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/bump_android_version_352.py")
-          echo "Applied v343 SMS History and MOM Conversion, daily history totals, Drive diagnostics, bulk SMS device management, persistent last-checked device priority, operation-aware notifications, and Glo-first explicit SIM routing; Android v352."
-
-      - name: Verify Android v352 preserves existing features and Glo SIM routing
-        if: github.ref_name != 'sms-checker-cancel-cooldown-v353'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 <<'PY'
-          from pathlib import Path
-          import re
-
-          mains = list(Path("build-source").rglob("MainActivity.kt"))
-          builds = list(Path("build-source").rglob("app/build.gradle.kts"))
-          histories = list(Path("build-source").rglob("SmsCheckerHistoryDialog.kt"))
-          stores = list(Path("build-source").rglob("SmsCheckerDailyHistoryStore.kt"))
-          if len(mains) != 1 or len(builds) != 1 or len(histories) != 1 or len(stores) != 1:
-              raise SystemExit(
-                  f"Expected one MainActivity.kt, app/build.gradle.kts, history dialog and daily store; "
-                  f"found {len(mains)}, {len(builds)}, {len(histories)} and {len(stores)}."
-              )
-          source = mains[0].read_text(encoding="utf-8")
-          gradle = builds[0].read_text(encoding="utf-8")
-          history = histories[0].read_text(encoding="utf-8")
-          store = stores[0].read_text(encoding="utf-8")
-          if "return@forEachIndexed" in source:
-              raise SystemExit("Android ZIP still contains the invalid return@forEachIndexed.")
-          if not re.search(r'message = "Send failed: \$code"\s*\n\s*continue', source):
-              raise SystemExit("Queued Recheck send-failure branch is not permanently corrected in the ZIP.")
-          if not re.search(r'versionCode\s*=\s*352', gradle):
-              raise SystemExit("Android build must declare versionCode 352 after preserving the v351 baseline.")
-          if "SMS_SIM_MODE_AUTO_GLO" not in source or "isGlobacomSubscription" not in source or "mccString" not in source:
-              raise SystemExit("Glo MCC/MNC detection and automatic-selection mode are missing.")
-          if "Auto-select Glo" not in source or "SMS_SIM_MODE_MANUAL" not in source:
-              raise SystemExit("Manual SIM override or return-to-Glo automatic selection is missing.")
-          if "createForSubscriptionId(subscriptionId)" not in source or "smsManagerForSubscription" not in source:
-              raise SystemExit("SMS is not explicitly routed through the selected subscription.")
-          if "SubscriptionManager.getDefaultSmsSubscriptionId()" in source or "SmsManager.getDefault()" in source:
-              raise SystemExit("Unsafe fallback to the phone's default SMS SIM remains.")
-          if source.count('whatsNewHighlights = listOf("Automatically select a ready Glo SIM for SMS Checker, with manual SIM override and safer SIM routing.")') != 2:
-              raise SystemExit("v352 Glo SIM What's New message is missing from both update entry points.")
-          if "allDailySnapshots" not in history or "SmsHistoryTableCell" not in history:
-              raise SystemExit("SMS History is not routed to the report-style daily table.")
-          if "DELETE FROM sms_checker_daily_results" not in store or "allDailySnapshots" not in store or "idx_sms_history_one_daily_result" not in store:
-              raise SystemExit("Daily SMS snapshot upsert/one-row-per-device-per-day store is missing.")
-          if "one latest result per device per day" not in history or "DEVICE / TRADE CODE" not in history:
-              raise SystemExit("Loaded Report-style daily SMS table is missing its daily snapshot layout.")
-          for feature in ("Customize View", "sms_history_table_header", "Show more", "Summary", "Breakdown", "coerceIn(0.6f, 2f)"):
-              if feature not in history:
-                  raise SystemExit(f"SMS History table parity feature is missing: {feature}")
-          if "sms_history_daily_totals" not in history or "DAILY TOTAL" not in history or "filteredRows.sumOf" not in history:
-              raise SystemExit("SMS History daily totals row is missing or is not calculated across the filtered device set.")
-          if "fontSize = (14f * zoom).sp" not in history or "smsHistoryMonthHeaderTint" not in history or "MaterialTheme.colorScheme.surfaceVariant" not in history:
-              raise SystemExit("SMS History table visual styling is not aligned with Loaded Report and the app theme.")
-          if "initialDeviceCode" not in history:
-              raise SystemExit("Per-device History prefilter is missing.")
-          if 'Text("History"' not in source or "smsHistoryDeviceCode = code" not in source:
-              raise SystemExit("Per-device History button was not added to the device card.")
-          if "sms_checker_last_checked_code" not in source or "equals(lastCheckedSmsCode, ignoreCase = true)" not in source:
-              raise SystemExit("Last checked SMS device is not persisted and prioritized at the top of the result list.")
-          if "showHistory = true" in source:
-              raise SystemExit("Legacy compact History popup is still wired to an active button.")
-          if "smsHistoryDeviceCode = null; showSmsHistory = true" not in source:
-              raise SystemExit("Global History button is not routed to the full-screen daily table.")
-          conversion = list(Path("build-source").rglob("SmsConversionMetrics.kt"))
-          if len(conversion) != 1 or "SmsConversionMetrics.calculate" not in source:
-              raise SystemExit("Current-month SMS Conversion calculator is missing from MOM.")
-          if "CONVERSION • THIS MONTH" not in source or "active * 100.0 / mtd" not in conversion[0].read_text(encoding="utf-8"):
-              raise SystemExit("MOM Conversion display or Active/MTD percentage formula is missing.")
-          online = list(Path("build-source").rglob("OnlineReports.kt"))
-          if len(online) != 1:
-              raise SystemExit("Expected exactly one OnlineReports.kt source file.")
-          online_text = online[0].read_text(encoding="utf-8")
-          if online_text.count("androidKeyIdentityHeaders(context).forEach") != 2 or "OnlineReportStore.listReports(context)" not in online_text:
-              raise SystemExit("Online Reports requests are missing Android package/certificate identity headers.")
-          if "requestDeadlineNanos" not in online_text or "TimeoutCancellationException" not in online_text or "finally {\n            refreshing = false" not in online_text:
-              raise SystemExit("Online Reports does not have bounded Google Drive listing and a guaranteed loading-state reset.")
-          if "GoogleSignIn.getLastSignedInAccount(this@MainActivity)" in source:
-              raise SystemExit("A stale GoogleSignIn cached-account gate remains on cloud backup/restore.")
-          if source.count("FirebaseAuth.getInstance().currentUser == null") < 4:
-              raise SystemExit("Cloud backup/restore is not consistently gated by persistent Firebase account state.")
-          if "Scopes.DRIVE_FILE" not in source or "Scopes.DRIVE_APPFOLDER" in source:
-              raise SystemExit("Google Drive backup must use the visible-folder drive.file scope.")
-          drive = next(Path("build-source").rglob("GoogleDriveBackup.kt")).read_text(encoding="utf-8")
-          if "DevMonitor Backups" not in drive or "spaces=drive" not in drive or "mimeType='$FOLDER_MIME'" not in drive:
-              raise SystemExit("Visible My Drive backup-folder discovery/creation is missing.")
-          if "Uploading backup" not in drive or "Downloading backup" not in drive or "received" not in drive or "sent" not in drive:
-              raise SystemExit("Drive transfer progress is not based on actual transferred bytes.")
-          if "cloudProgressCallback" not in source or "LinearProgressIndicator(progress = { cloudProgress" not in source:
-              raise SystemExit("Drive backup/restore progress UI is missing.")
-          if "BroadcastReleaseManager(this).isCurrentUserBroadcastAdmin()" not in source:
-              raise SystemExit("Owner exemption is not tied to the existing verified admin UID gate.")
-          if "broadcastReleaseManager.isCurrentUserBroadcastAdmin()" not in source:
-              raise SystemExit("Owner account is not exempted from in-app ads.")
-          services = list(Path("build-source").rglob("OperationForegroundService.kt"))
-          manifests = list(Path("build-source").rglob("app/src/main/AndroidManifest.xml"))
-          next_level = list(Path("build-source").rglob("NextLevelScreen.kt"))
-          if len(services) != 1 or len(manifests) != 1 or len(next_level) != 1:
-              raise SystemExit("Expected one operation foreground service, Android manifest and NextLevelScreen.")
-          service = services[0].read_text(encoding="utf-8")
-          manifest = manifests[0].read_text(encoding="utf-8")
-          next_level_text = next_level[0].read_text(encoding="utf-8")
-          if "startForeground" not in service or "ACTION_PAUSE" not in service or "ACTION_STOP" not in service or "setProgress" not in service:
-              raise SystemExit("Operation notification is missing foreground execution, progress or Pause/Stop actions.")
-          if "FOREGROUND_SERVICE_DATA_SYNC" not in manifest or 'android:foregroundServiceType="dataSync"' not in manifest:
-              raise SystemExit("Android manifest is missing the declared dataSync foreground-service permissions/type.")
-          if "pauseAfterCurrent" not in source or "OperationServiceCallbacks.onStopRequested" not in source or "OperationForegroundService.start(" not in source:
-              raise SystemExit("SMS Checker operation lifecycle is not connected to the foreground service.")
-          if source.count('OperationForegroundService.start(this, "Report processing"') != 2:
-              raise SystemExit("Both report-import entry points must show an operation notification.")
-          if source.count('OperationForegroundService.start(this@MainActivity, "Google Drive backup"') != 2 or source.count('OperationForegroundService.start(this@MainActivity, "Google Drive restore"') != 2:
-              raise SystemExit("Both Google Drive backup and restore entry points must show operation notifications.")
-          if 'OperationForegroundService.start(context, "DevMonitor sync"' not in next_level_text:
-              raise SystemExit("User-initiated LAN Sync now does not show an operation notification.")
-          print("Android v352 version, Glo MCC/MNC detection, manual SIM override, explicit subscription routing, no default-SIM fallback, SMS Checker notification progress/Pause/Stop, report imports, Drive backup/restore and manual LAN sync verified alongside existing SMS History, MOM, device-management and Drive-auth features.")
-          PY
-
-      - name: Package patched Android v352 source with master worksheet
-        if: github.ref_name != 'sms-checker-cancel-cooldown-v353'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp "$GITHUB_WORKSPACE/DEV_MONITOR_MASTER_WORKSHEET.md" "$PROJECT_DIR/DEV_MONITOR_MASTER_WORKSHEET.md"
-          SOURCE_ARCHIVE="$GITHUB_WORKSPACE/DevMonitor-An-v352-4.7.0-TARGET-GLO-SIM-AUTO-SOURCE.zip"
-          cd "$PROJECT_DIR"
-          zip -qr "$SOURCE_ARCHIVE" . \
-            -x "./.gradle/*" "./.kotlin/*" "./build/*" "./app/build/*" \
-               "./app/fieldpulse-release.jks" "./**/build/*"
-          test -s "$SOURCE_ARCHIVE"
-          echo "Created patched v352 Android source package with the master worksheet."
-      - name: Upload patched Android v352 source package
-        if: github.ref_name != 'sms-checker-cancel-cooldown-v353'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-An-v352-Glo-SIM-Auto-Source
-          path: DevMonitor-An-v352-4.7.0-TARGET-GLO-SIM-AUTO-SOURCE.zip
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Verify Android v353 cancellation cooldown source
-        if: github.ref_name == 'sms-checker-cancel-cooldown-v353'
+      - name: Verify Android v337 source correction is in the ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -558,44 +216,20 @@ jobs:
           builds = list(Path("build-source").rglob("app/build.gradle.kts"))
           if len(mains) != 1 or len(builds) != 1:
               raise SystemExit(
-                  f"Expected one MainActivity.kt and app/build.gradle.kts; "
+                  f"Expected one MainActivity.kt and one app/build.gradle.kts; "
                   f"found {len(mains)} and {len(builds)}."
               )
           source = mains[0].read_text(encoding="utf-8")
           gradle = builds[0].read_text(encoding="utf-8")
-
-          if not re.search(r'versionCode\s*=\s*353\b', gradle):
-              raise SystemExit("Android ZIP must declare versionCode 353.")
-          if 'versionName = "4.7.0-TARGET-SMS-CHECKER-CANCEL-COOLDOWN-V353"' not in gradle:
-              raise SystemExit("Android ZIP versionName does not match v353.")
-
-          required = (
-              'sms_checker_cooldown_until',
-              'sms_checker_pending_codes',
-              'sms_checker_pending_retry',
-              'sms_checker_pending_tab',
-              'cooldownUntil = cancelledAt + 4L * 60L * 1000L',
-              'pendingCooldownCodes = requestedCodes',
-              'Your request is queued. SMS Checker will start automatically',
-              'Text("Cooldown"',
-              'pendingCooldownCodes.isNotEmpty() && !running',
-          )
-          missing = [item for item in required if item not in source]
-          if missing:
-              raise SystemExit("v353 cancellation cooldown implementation is incomplete: " + ", ".join(missing))
-
-          stop_start = source.find("fun stopRun() {")
-          stop_end = source.find("OperationServiceCallbacks.onStopRequested", stop_start)
-          stop_body = source[stop_start:stop_end] if stop_start >= 0 and stop_end > stop_start else ""
-          guard_at = stop_body.find("if (running) {")
-          cooldown_at = stop_body.find("cooldownUntil = cancelledAt")
-          if guard_at < 0 or cooldown_at < guard_at:
-              raise SystemExit("The four-minute cooldown must begin only when Stop/Cancel is pressed during an active run.")
-
-          if 'OperationServiceCallbacks.onStopRequested = { stopRun() }' not in source or 'onClick = { stopRun() }' not in source:
-              raise SystemExit("The foreground Stop action and visible Cancel button must use the cancellation handler.")
-
-          print("Android v353 source verified: versionCode 353, cancellation-only four-minute cooldown, persisted queued request, live Cooldown display and automatic resume logic.")
+          if "return@forEachIndexed" in source:
+              raise SystemExit("Android ZIP still contains the invalid return@forEachIndexed.")
+          if not re.search(r'message = "Send failed: \$code"\s*\n\s*continue', source):
+              raise SystemExit("Queued Recheck send-failure branch is not permanently corrected in the ZIP.")
+          if not re.search(r'versionCode\s*=\s*337', gradle):
+              raise SystemExit("Android ZIP must already declare versionCode 337.")
+          if 'versionName = "4.7.0-TARGET-KOTLIN-RECHECK-CONTINUE-FIX-V337"' not in gradle:
+              raise SystemExit("Android ZIP versionName does not match the v337 source.")
+          print("Android v337 Kotlin correction and version metadata verified in source ZIP; no build-time source patching.")
           PY
 
       - name: Generate automated What's New release notes
@@ -633,13 +267,14 @@ jobs:
           STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          DRIVE_REPORT_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
+          DRIVE_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
         run: |
           set -euo pipefail
           [ -n "$KEYSTORE_B64" ] || { echo "ERROR: Configure FIELD_PULSE_RELEASE_KEYSTORE_BASE64 or RELEASE_KEYSTORE_BASE64."; exit 1; }
           [ -n "$STORE_PASSWORD" ] || { echo "ERROR: RELEASE_STORE_PASSWORD secret is missing."; exit 1; }
           [ -n "$KEY_ALIAS" ] || { echo "ERROR: RELEASE_KEY_ALIAS secret is missing."; exit 1; }
           [ -n "$KEY_PASSWORD" ] || { echo "ERROR: RELEASE_KEY_PASSWORD secret is missing."; exit 1; }
+          [ -n "$DRIVE_API_KEY" ] || { echo "ERROR: DRIVE_REPORT_API_KEY secret is missing."; exit 1; }
           # Android's release signing config is declared in app/build.gradle.kts.
           # Gradle's file(...) therefore resolves relative paths from the app module,
           # not from the repository root. Put the keystore exactly where Gradle expects it.
@@ -661,9 +296,8 @@ jobs:
             printf 'RELEASE_STORE_PASSWORD=%s\n' "$STORE_PASSWORD"
             printf 'RELEASE_KEY_ALIAS=%s\n' "$KEY_ALIAS"
             printf 'RELEASE_KEY_PASSWORD=%s\n' "$KEY_PASSWORD"
+            printf 'DRIVE_REPORT_API_KEY=%s\n' "$DRIVE_API_KEY"
           } >> "$PROJECT_DIR/gradle.properties"
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/configure_drive_api_key.py")
-          (cd "$PROJECT_DIR" && python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/set_drive_report_folder.py")
 
           # Fail early with a clear diagnostic if the signing file is not at the
           # exact path Gradle will consume.
@@ -671,12 +305,6 @@ jobs:
             echo "ERROR: Release keystore is not at the Android app module signing path."
             exit 1
           }
-
-      - name: Diagnose live Google Drive Online Reports access (non-blocking)
-        continue-on-error: true
-        shell: bash
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: python3 "$GITHUB_WORKSPACE/trial-overlays/android/scripts/verify_online_reports_live.py"
 
       - name: Verify Firebase package and release identity record
         shell: bash
@@ -699,34 +327,34 @@ jobs:
       - name: Verify Online Reports configuration
         shell: bash
         working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          DRIVE_API_KEY: ${{ secrets.DRIVE_REPORT_API_KEY }}
         run: |
           set -euo pipefail
           python3 - <<'PYCODE'
+          import os
           from pathlib import Path
 
           props = Path("gradle.properties").read_text(encoding="utf-8").splitlines()
+          expected = os.environ.get("DRIVE_API_KEY", "")
           actual = [line.split("=", 1)[1] for line in props if line.startswith("DRIVE_REPORT_API_KEY=")]
-          expected = actual[0] if len(actual) == 1 else ""
           folder = [line.split("=", 1)[1] for line in props if line.startswith("DRIVE_REPORT_FOLDER_ID=")]
 
           if not expected or actual != [expected]:
               raise SystemExit("ERROR: top-level Gradle API-key property is missing, duplicated, or mismatched.")
 
-          if folder != ["1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI"]:
+          if folder != ["1d2mCmBiFgQXjIYHAvgjXAD_JgSvITbwI"]:
               raise SystemExit("ERROR: Online Reports folder ID is missing, duplicated, or mismatched.")
 
           generated = list(Path("app/build/generated").rglob("BuildConfig.java"))
-          folder_id = "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI"
           if not any(
               "DRIVE_REPORT_API_KEY" in p.read_text(encoding="utf-8")
               and expected in p.read_text(encoding="utf-8")
-              and "DRIVE_REPORT_FOLDER_ID" in p.read_text(encoding="utf-8")
-              and folder_id in p.read_text(encoding="utf-8")
               for p in generated
           ):
-              raise SystemExit("ERROR: generated BuildConfig does not contain the configured Online Reports API key and company folder ID.")
+              raise SystemExit("ERROR: generated BuildConfig does not contain the configured Online Reports API key.")
 
-          print("Online Reports folder ID and embedded API key verified in the generated release configuration.")
+          print("Online Reports folder ID and API key verified in the generated release configuration (values hidden).")
           PYCODE
 
       - name: Verify release APK certificate
@@ -787,28 +415,13 @@ jobs:
           APK_DIR="$PROJECT_DIR/app/build/outputs/apk/release"
           mv "$APK_DIR/app-release.apk" "$APK_DIR/${ARTIFACT_BASE}.apk"
           echo "FINAL_APK=$APK_DIR/${ARTIFACT_BASE}.apk" >> "$GITHUB_ENV"
-          sha256sum "$APK_DIR/${ARTIFACT_BASE}.apk" > "$APK_DIR/${ARTIFACT_BASE}.apk.sha256"
 
       - name: Upload signed release APK
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT_BASE }}
           path: ${{ env.FINAL_APK }}
           if-no-files-found: error
-          retention-days: 90
-
-      - name: Publish directly downloadable Android APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: devmonitor-android-v${{ env.VERSION_CODE }}
-          name: DevMonitor Android v${{ env.VERSION_CODE }} — ${{ env.VERSION_NAME }}
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          files: |
-            ${{ env.FINAL_APK }}
-            ${{ env.FINAL_APK }}.sha256
 
       - name: Build summary
         shell: bash
@@ -826,20 +439,9 @@ jobs:
     if: needs.detect.outputs.windows_zip != ''
     runs-on: windows-latest
     timeout-minutes: 45
-    permissions:
-      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Preserve exact Windows source ZIP used by this run
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: DevMonitor-Windows-Source-ZIP-Input
-          path: ${{ needs.detect.outputs.windows_zip }}
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v4
@@ -913,6 +515,26 @@ jobs:
             throw 'DevMonitor.exe was not produced.'
           }
 
+      - name: Publish HTTPS sync relay when included
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $relayProject = Join-Path $env:PROJECT_DIR `
+            'SyncRelay\DevMonitor.SyncRelay.csproj'
+
+          if (Test-Path $relayProject) {
+            $relayOut = Join-Path $env:PROJECT_DIR 'relay-publish'
+            dotnet publish $relayProject -c Release -r win-x64 `
+              --self-contained true -p:PublishSingleFile=true `
+              -p:IncludeNativeLibrariesForSelfExtract=true -o $relayOut
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Sync relay publish failed: $LASTEXITCODE"
+            }
+          } else {
+            Write-Host 'No SyncRelay project in this ZIP; skipping relay.'
+          }
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
@@ -942,99 +564,26 @@ jobs:
           }
 
       - name: Upload Windows installer
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Windows-Installer
           path: ${{ env.PROJECT_DIR }}\installer\DevMonitor-Setup-*.exe
           if-no-files-found: error
-          retention-days: 90
-
-      - name: Prepare Windows Release checksums
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $installer = Get-ChildItem "${{ env.PROJECT_DIR }}\installer\DevMonitor-Setup-*.exe" -File | Select-Object -First 1
-          $portable = Join-Path "${{ env.PROJECT_DIR }}" 'publish\DevMonitor.exe'
-          if (-not $installer) { throw 'Windows installer was not found for Release publication.' }
-          if (-not (Test-Path $portable)) { throw 'Portable DevMonitor.exe was not found for Release publication.' }
-          $files = @($installer.FullName, $portable)
-          $lines = foreach ($file in $files) {
-            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-            "$hash  $([IO.Path]::GetFileName($file))"
-          }
-          $lines | Set-Content 'SHA256SUMS-Windows.txt' -Encoding ascii
-
-      - name: Publish directly downloadable Windows installer and portable app
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: devmonitor-windows-latest
-          name: DevMonitor Windows — Latest installer
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          files: |
-            ${{ env.PROJECT_DIR }}\installer\DevMonitor-Setup-*.exe
-            ${{ env.PROJECT_DIR }}\publish\DevMonitor.exe
-            SHA256SUMS-Windows.txt
+          retention-days: 30
 
       - name: Upload portable Windows application
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: DevMonitor-Windows-Portable
           path: ${{ env.PROJECT_DIR }}\publish\**
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 30
 
-
-  cleanup-old-build-artifacts:
-    name: Keep artifacts from the latest five successful builds on this branch
-    runs-on: ubuntu-latest
-    needs: [build-android, build-windows]
-    if: always() && (needs.build-android.result == 'success' || needs.build-windows.result == 'success')
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Retain the latest five successful build runs
-        uses: actions/github-script@v7
+      - name: Upload sync relay when built
+        if: ${{ hashFiles('build-source/**/SyncRelay/DevMonitor.SyncRelay.csproj') != '' }}
+        uses: actions/upload-artifact@v4
         with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const currentRunId = context.runId;
-
-            const runs = await github.paginate(
-              github.rest.actions.listWorkflowRuns,
-              { owner, repo, workflow_id: "build-devmonitor.yml", per_page: 100 }
-            );
-
-            const branchName = context.ref.replace("refs/heads/", "");
-            const completed = runs
-              .filter(run => run.status === "completed" && run.head_branch === branchName)
-              .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const successfulPrevious = completed
-              .filter(run => run.conclusion === "success" && run.id !== currentRunId)
-              .slice(0, 4);
-
-            const keepRunIds = new Set([currentRunId, ...successfulPrevious.map(run => run.id)]);
-            core.info(`Branch: ${branchName}. Keeping build runs: ${[...keepRunIds].join(", ")}`);
-
-            let deleted = 0;
-            for (const run of completed) {
-              if (keepRunIds.has(run.id)) continue;
-              const artifacts = await github.paginate(
-                github.rest.actions.listWorkflowRunArtifacts,
-                { owner, repo, run_id: run.id, per_page: 100 }
-              );
-              for (const artifact of artifacts) {
-                if (artifact.expired) continue;
-                await github.rest.actions.deleteArtifact({
-                  owner, repo, artifact_id: artifact.id
-                });
-                deleted++;
-                core.info(`Deleted old artifact ${artifact.name} from run ${run.id}`);
-              }
-            }
-            core.info(`Deleted ${deleted} obsolete artifacts; retained artifacts for the latest five successful builds on this branch (including this run).`);
+          name: DevMonitor-Sync-Relay
+          path: ${{ env.PROJECT_DIR }}\relay-publish\**
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,5 +1,5 @@
-# v371 — corrected shared Online Reports folder configuration.
-name: DevMonitor Gateway Edition — Online Reports Folder Fix (APK only)
+# v372 — preserve and regression-test v368 startup protections.
+name: DevMonitor Gateway Edition — Startup Protection Regression (APK only)
 
 on:
   push:
@@ -83,7 +83,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition Online Reports BuildConfig and v371
+      - name: Verify Gateway Edition v372 release configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -91,8 +91,8 @@ jobs:
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
           required = [
-              "versionCode = 371",
-              "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V371",
+              "versionCode = 372",
+              "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V372",
               'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
               "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
               'project.findProperty("DRIVE_REPORT_API_KEY")',
@@ -100,8 +100,11 @@ jobs:
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
-          print("Gateway Edition v371 folder ID and API-key BuildConfig wiring verified.")
+          print("Gateway Edition v372 release configuration and Drive BuildConfig wiring verified.")
           PY
+
+      - name: Enforce permanent Gateway Edition startup protections
+        run: python3 trial-overlays/android/scripts/verify_gateway_startup_invariants.py
 
       - name: Run Gateway Edition unit and SMS-boundary tests
         run: |
@@ -160,7 +163,7 @@ jobs:
           body: |
             Gateway Edition APK with the shared device/partner-code rules.
             Package ID and release signing certificate are verified before publication.
-            Signed release APK launch smoke test passed on Android emulator.
+            Android emulator launch smoke-test outcome: ${{ steps.gateway_smoke.outcome }}. A failed or unavailable emulator is explicitly NOT verified; it does not silently count as a pass.
             SHA-256 checksum is attached.
           draft: false
           prerelease: true
