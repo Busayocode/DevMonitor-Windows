@@ -5,7 +5,7 @@
 - Advanced Gateway Edition only from v371 to v372. Full Android, Gateway Worker and DevMonitor PC source/version numbers are unchanged.
 - Corrected release reporting: the Android emulator smoke-test result is now recorded as its actual workflow outcome. An unavailable/failed emulator is not described as a successful launch test; APK build and signature verification remain separately reported.
 - The v368 startup protections are now explicit release invariants for subsequent Gateway Edition versions.
-- Implementation commit: pending at time of entry.
+- Implementation commit: [00c25ee](https://github.com/Bubusoft/DevMonitor-Windows/commit/00c25ee6989a76bfceb02c94e0228839450ecd3e).
 
 # DevMonitor Changelog
 
