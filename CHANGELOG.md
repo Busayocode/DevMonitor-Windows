@@ -1,5 +1,14 @@
 # DevMonitor Changelog
 
+## 2026-12-12 — Rebuild synchronized four-app release set
+
+- User requested a fresh release set from the current working branch `feature/device-partner-code-rules-all-apps`; `main` remains untouched and no new branch was created.
+- Full Android v379 build is already running from the preceding Drive-folder fix commit; its Full-app source/configuration is unchanged by the later Gateway-only corrections.
+- Gateway Edition v371 build is queued from the corrected branch head, including the user-confirmed Google Drive folder ID and shared Drive API-key injection.
+- Updated only the Gateway Worker and DevMonitor PC workflow trigger comments to queue their packaging workflows from this branch; no Worker or PC app source changed, so their current app versions remain Worker v385 and PC v4.7.0.360.
+- Deliverables remain separate: Full APK, Gateway Edition APK, Gateway Worker APK, and PC installer plus portable executable. No combined ZIP bundle.
+- Build/test/signature/package/publication status is pending for each run until verified from GitHub Actions.
+
 ## 2026-12-11 — Google Drive Online Reports configuration
 
 - Confirmed the company reports folder ID directly from the user's Google Drive folder URL: `1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI`.

@@ -84,3 +84,13 @@ History tracking was introduced on 2026-12-11 on branch `feature/device-partner-
 - This preserves the v371 release version and ensures the confirmed folder ID supplied by the CI setup script is actually compiled into Gateway Edition.
 - Commit: [2c6df77e2a149cdf93b1ecb228fce3874e5ecabb](https://github.com/Bubusoft/DevMonitor-Windows/commit/2c6df77e2a149cdf93b1ecb228fce3874e5ecabb).
 
+
+## 2026-12-12 — Synchronized four-app release rebuild
+
+- **Branch:** `feature/device-partner-code-rules-all-apps`; no new branch; `main` untouched.
+- **Release set:** Full Android v379, Gateway Edition v371, Gateway Worker v385, and DevMonitor PC v4.7.0.360.
+- **Trigger:** updated only the Gateway Worker and PC release-workflow trigger comments to queue their existing release workflows from the current branch. App versions were not incremented for Worker/PC because their app source did not change.
+- **Existing builds:** Full v379 run was already active from the preceding Drive configuration commit; Gateway v371 run was queued from the corrected Gateway source head.
+- **Packaging:** separate APKs for the three Android apps; separate PC installer and portable executable; no ZIP bundle.
+- **Validation:** final tests, APK signing identity, package/version checks, PC packaging and release publication must be confirmed from the four Actions runs before delivery.
+

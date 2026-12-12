@@ -1,4 +1,4 @@
-# Revalidation trigger for shared device/partner code rules.
+# Release-set rebuild trigger: package the current Gateway Worker source from the shared feature branch.
 name: DevMonitor Gateway Worker v385 (live reply + sending screen)
 
 on:

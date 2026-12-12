@@ -1,4 +1,4 @@
-# Revalidation trigger for shared device/partner code rules.
+# Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
 name: DevMonitor PC v4.7.0.360 Release Build
 
 on:
