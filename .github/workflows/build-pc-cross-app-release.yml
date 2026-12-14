@@ -47,6 +47,10 @@ jobs:
           "PC_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Building DevMonitor PC version $version"
 
+      - name: Verify 26th–25th payment-cycle rules
+        working-directory: pc/dmpc
+        run: python scripts/verify_payment_cycle.py
+
       - name: Restore dependencies
         working-directory: pc/dmpc
         run: dotnet restore .\DevMonitor.Windows.csproj
