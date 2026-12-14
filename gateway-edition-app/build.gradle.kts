@@ -82,8 +82,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 372
-        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V372"
+        versionCode = 371
+        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V371"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
