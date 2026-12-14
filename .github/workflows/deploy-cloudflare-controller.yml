@@ -3,8 +3,7 @@ name: DevMonitor Cloudflare Controller Deploy
 on:
   push:
     branches:
-      - main
-      - devmonitor-four-app-v354-preserved-work
+      - feature/device-partner-code-rules-all-apps
     paths:
       - '.github/workflows/deploy-cloudflare-controller.yml'
       - 'controller/cloudflare/worker/**'
@@ -19,7 +18,7 @@ permissions:
 jobs:
   deploy:
     name: Validate, migrate and deploy Cloudflare controller
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/devmonitor-four-app-v354-preserved-work')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/device-partner-code-rules-all-apps'
     runs-on: ubuntu-latest
     defaults:
       run:
