@@ -67,7 +67,7 @@ class GatewayForegroundService : Service() {
         // POST; the controller deduplicates completed attempts by their exact lease.
         val recoveredInbox = GatewayInboundSmsStore(applicationContext)
         try {
-            recoveredInbox.recoverInterruptedControllerSubmissions()
+            runCatching { recoveredInbox.recoverInterruptedControllerSubmissions() }
         } finally {
             recoveredInbox.close()
         }
