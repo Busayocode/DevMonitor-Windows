@@ -7,7 +7,9 @@
 - Unsent expired leases remain eligible for safe retry. SENDING uncertainty, replies outside the original window, mismatched attempts/tokens, and uncertain result submissions remain quarantined; no ambiguous SMS is automatically resent.
 - Advanced Gateway Worker from v385 to v386. The release workflow now checks package, version, tests and signing certificate before publishing `DevMonitor-Gateway-Worker-v386.apk`.
 - Security correction: the restored historical Gradle properties contained credential values. They were removed from the active file immediately; the Drive report folder ID remains. Older Git commits still retain historical values, so the affected API key and release passwords should be rotated and protected CI secrets updated.
-- No branch was created; `main` was not changed. Build and deployment results remain pending until verified.
+- Cloudflare production controller deployment run [#49213280928](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49213280928) completed successfully: dependency install, TypeScript typecheck, controller tests, build, D1 migration step, deployment, and public `/health` check all passed.
+- Worker source regression tests passed in run [#49213048306](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49213048306), but that run checked out the pre-version-bump v385 commit and is not the v386 release. The v386 run [#49213112930](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49213112930) is queued behind it; APK build, signing verification and publication are still pending.
+- No branch was created; `main` was not changed.
 
 ## 2026-12-12 — Gateway Edition v368 startup protections made permanent
 
