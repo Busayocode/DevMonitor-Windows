@@ -2367,7 +2367,7 @@ class MainActivity : ComponentActivity() {
                 myDevicesDatabase.replaceCodes(updatedProfileCodes)
                 saveActiveProfileSnapshot(updatedProfileCodes)
             }
-            showSmsDeviceManager = false
+            // Keep Manage Devices open so multiple devices can be edited in one session.
             smsDeviceEditTarget = null
             scope.launch {
                 runCatching { withContext(Dispatchers.IO) { activeSmsHistoryStore.renameCode(oldCode, newCode) } }
