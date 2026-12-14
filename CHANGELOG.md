@@ -1,3 +1,12 @@
+## 2026-12-14 — Gateway Edition v373 startup isolation and Firebase auto-initialization
+
+- Compared Gateway Edition v372 startup with Full Android v380. The Activity startup sequence is materially the same; the Gateway-only startup difference was its custom `GatewayEditionApplication`, which manually initialized Firebase/Crashlytics despite the Google Services Gradle plugin and matching `google-services.json` already being present.
+- Removed that custom Application registration and now rely on the standard Firebase `FirebaseInitProvider` / generated Google Services resources. This removes manual Firebase startup code from the app's critical launch path while retaining the registered Gateway Edition Firebase app, Crashlytics SDK/plugin and manifest collection flag.
+- Advanced Gateway Edition to v373. Updated the permanent startup invariant checks and release workflow to verify the package-specific Firebase registration and Crashlytics source integration without pretending that source checks prove Firebase Console activation or event delivery.
+- Updated emulator steps to opt into Android Emulator software TCG on runners without hardware acceleration, retaining the 4-minute boot limit. Emulator failure remains non-blocking for APK compilation but is explicitly NOT a launch-test pass.
+- This is a targeted startup-isolation change, not a proven root-cause diagnosis. The previous v372 emulator never reached install/launch. v373 must pass the new device-level launch smoke test before it can be described as runtime-verified.
+- Main Android, Gateway Worker and PC versions are unchanged. Development remains on this branch; `main` remains untouched.
+
 ## 2026-12-14 — Exact source commits locked for the four published builds
 
 - Verified the actual GitHub Actions `head_branch` and `head_sha` for Full v380, Gateway Edition v372, Gateway Worker v387 and DevMonitor PC v4.7.0.361. All four runs used `feature/device-partner-code-rules-all-apps`; the exact source commit for each is recorded in [docs/BUILD_SOURCE_BASELINE_2026-12-14.md](docs/BUILD_SOURCE_BASELINE_2026-12-14.md).

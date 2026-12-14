@@ -1,4 +1,4 @@
-# v372 — preserve and regression-test v368 startup protections.
+# v373 — isolate Firebase startup and regression-test Gateway Edition launch.
 name: DevMonitor Gateway Edition — Startup Protection Regression (APK only)
 
 on:
@@ -56,6 +56,8 @@ jobs:
       - name: Run Gateway Edition persistence tests on Android 10 debug emulator
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           emulator-boot-timeout: 240
           api-level: 29
@@ -103,7 +105,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition v372 release configuration
+      - name: Verify Gateway Edition v373 release configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -111,8 +113,8 @@ jobs:
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
           required = [
-              "versionCode = 372",
-              "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V372",
+              "versionCode = 373",
+              "5.0.0-GATEWAY-EDITION-STARTUP-FIREBASE-AUTOINIT-V373",
               'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
               "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
               'project.findProperty("DRIVE_REPORT_API_KEY")',
@@ -120,7 +122,7 @@ jobs:
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
-          print("Gateway Edition v372 release configuration and Drive BuildConfig wiring verified.")
+          print("Gateway Edition v373 release configuration and Drive BuildConfig wiring verified.")
           import json
           config = json.loads(Path("gateway-edition-app/google-services.json").read_text(encoding="utf-8"))
           clients = config.get("client", [])
@@ -132,10 +134,9 @@ jobs:
           manifest = Path("gateway-edition-app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
           if "firebase_crashlytics_collection_enabled" not in manifest:
               raise SystemExit("Gateway Edition Crashlytics collection is not enabled")
-          app_init = Path("gateway-edition-app/src/main/java/com/aziitech/simregmonitor/GatewayEditionApplication.kt").read_text(encoding="utf-8")
-          if "setCrashlyticsCollectionEnabled(true)" not in app_init or "recordException(error)" not in app_init:
-              raise SystemExit("Gateway Edition fail-safe Crashlytics startup is incomplete")
-          print("Gateway Edition Firebase registration and Crashlytics instrumentation verified.")
+          if 'android:name=".GatewayEditionApplication"' in manifest:
+              raise SystemExit("Gateway Edition must use standard Firebase provider initialization, not a custom Application class")
+          print("Gateway Edition package-specific Firebase registration and Crashlytics source integration verified.")
           PY
 
       - name: Enforce permanent Gateway Edition startup protections
@@ -145,6 +146,8 @@ jobs:
         id: gateway_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           emulator-boot-timeout: 240
           api-level: 29

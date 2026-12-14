@@ -12,7 +12,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <application
-        android:name=".GatewayEditionApplication"
         android:theme="@style/Theme.SimRegMonitor"
         android:label="DevMonitor Gateway Edition"
         android:description="@string/app_description"
