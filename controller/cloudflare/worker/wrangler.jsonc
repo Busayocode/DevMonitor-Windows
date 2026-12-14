@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "devmonitor-windows",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-21",
+  "workers_dev": true,
+  "triggers": {
+    "crons": ["* * * * *", "17 0 * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "devmonitor-gateway",
+      "database_id": "31b4edcc-b2a8-4f62-9d62-5049e48e36ec"
+    }
+  ],
+  "vars": {
+    "CORS_ORIGIN": "*",
+    "FIREBASE_PROJECT_ID": "fieldpulse-b3eb3"
+  },
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    },
+    "issue_detection": {
+      "enabled": true
+    }
+  }
+}
