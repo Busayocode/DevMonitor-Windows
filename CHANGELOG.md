@@ -1,3 +1,9 @@
+## 2026-12-14 — PaymentEngine cumulative Active baseline aligned to 26th–25th cycle
+
+- Updated the Full Android and Gateway Edition Device Monitor payment calculators. The current-month cumulative Active baseline is now required from the 26th onward and is taken through the 25th; progression after the 26th is calculated from Active after the 25th minus the baseline at the 25th.
+- Updated all associated warnings, fallback guidance and comments so no obsolete 21st–20th payment-cycle assumptions remain in the payment engine.
+- Added boundary tests confirming the baseline requirement is false on the 25th and true on the 26th, with the cycle boundary at the 25th.
+
 ## 2026-12-14 — Four-fix coordinated release implementation and Crashlytics rollout
 
 - **Profile/device persistence — Full Android and Gateway Edition:** saving an existing profile now merges company-directory/report devices with the profile's saved codes, saved My Devices codes, and the independent SMS Checker device session. It canonicalizes and deduplicates codes, preserves the device session's current result records, and saves the merged set back to both the profile and SMS Checker store. The Partner Menu session is not overwritten when a profile is edited from that menu. Unit regression tests cover user-added devices missing from skeletal data, seeded/user overlap, Partner profiles, and the Agent single-device rule. End-to-end force-stop/restart and database-history verification remains to be completed on built APKs.
