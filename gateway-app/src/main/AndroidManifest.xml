@@ -15,6 +15,7 @@
         android:icon="@drawable/devmonitor_icon"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="true" />
         <service
             android:name=".GatewayForegroundService"
             android:exported="false"
