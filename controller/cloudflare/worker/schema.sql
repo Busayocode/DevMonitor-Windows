@@ -95,6 +95,9 @@ CREATE TABLE IF NOT EXISTS dm_check_jobs (
   max_attempts INTEGER NOT NULL DEFAULT 2,
   enqueued_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  quarantine_started_at TEXT,
+  quarantine_expires_at TEXT,
+  failure_code TEXT,
   active_attempt_id TEXT,
   last_failed_gateway_id TEXT REFERENCES dm_gateways(id),
   FOREIGN KEY(tenant_id,requested_by_user_id) REFERENCES dm_tenant_memberships(tenant_id,user_id),
@@ -117,6 +120,8 @@ CREATE TABLE IF NOT EXISTS dm_job_attempts (
   reply_received_at TEXT,
   completed_at TEXT,
   failure_code TEXT,
+  quarantine_started_at TEXT,
+  quarantine_expires_at TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(job_id,attempt_number)
 );
@@ -321,3 +326,5 @@ CREATE INDEX IF NOT EXISTS idx_gateway_pairing_expiry
 
 CREATE TABLE IF NOT EXISTS dm_user_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL REFERENCES dm_users(id) ON DELETE CASCADE,batch_id TEXT,title TEXT NOT NULL,message TEXT NOT NULL,action_required INTEGER NOT NULL DEFAULT 0 CHECK(action_required IN(0,1)),created_at TEXT NOT NULL,read_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_user_notifications ON dm_user_notifications(user_id,created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_check_jobs_quarantine_expiry ON dm_check_jobs(state,quarantine_expires_at);
