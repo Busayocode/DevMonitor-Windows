@@ -315,11 +315,11 @@ class GatewayForegroundService : Service() {
                 ?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 ?: localAwaiting?.attempt?.sentAt
                     ?.let { runCatching { Instant.parse(it) }.getOrNull() }
-            val importedBeforeRecovery = if (localAttemptStart != null) {
+            if (localAttemptStart != null) {
                 GatewaySystemSmsInboxRecovery.importActiveAttemptReplies(applicationContext, inbox, localAttemptStart)
-            } else 0
+            }
             val earlyProcessor = Gateway3030InboxProcessor(inbox, gate)
-            val earlyIntake = earlyProcessor.processUnassigned()
+            earlyProcessor.processUnassigned()
             val earlySubmitted = earlyProcessor.submitAcceptedPending(
                 controller = controller,
                 ledger = ledger,
