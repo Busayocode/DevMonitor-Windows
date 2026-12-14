@@ -13,6 +13,7 @@ class GatewayWorkerApplication : Application() {
             FirebaseCrashlytics.getInstance().log("Gateway Worker process started")
         }.onFailure { error ->
             Log.e("DevMonitorGateway", "Crashlytics startup unavailable; continuing with Gateway Worker startup.", error)
+            runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
         }
     }
 }
