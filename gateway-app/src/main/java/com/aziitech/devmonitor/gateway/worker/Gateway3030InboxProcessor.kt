@@ -1,7 +1,9 @@
 package com.aziitech.devmonitor.gateway.worker
 
 import com.aziitech.devmonitor.gateway.GatewayWorkerControllerClient
+import com.aziitech.devmonitor.gateway.GatewayControllerHttpException
 import org.json.JSONObject
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -132,12 +134,30 @@ class Gateway3030InboxProcessor(
                 )
                 inbox.markDecision(row.fingerprint, "SUBMITTED_TO_CONTROLLER", "Original 3030 message transported for Full-app parsing; attempt $attemptId")
                 submitted++
+            } catch (failure: GatewayControllerHttpException) {
+                if (failure.statusCode == 408 || failure.statusCode == 425 || failure.statusCode == 429 || failure.statusCode >= 500) {
+                    inbox.markSubmissionRetryPending(
+                        row.fingerprint,
+                        "Controller returned HTTP ${failure.statusCode}; exact attempt-bound result will be retried idempotently"
+                    )
+                } else {
+                    inbox.markSubmissionUncertain(
+                        row.fingerprint,
+                        "Controller definitively rejected the correlated reply (HTTP ${failure.statusCode}); operator reconciliation required"
+                    )
+                    gate.quarantine("3030 raw-message submission was rejected by the controller; operator reconciliation required")
+                }
+            } catch (failure: IOException) {
+                inbox.markSubmissionRetryPending(
+                    row.fingerprint,
+                    "No controller response was received (${failure.javaClass.simpleName}); exact attempt-bound result will be retried idempotently"
+                )
             } catch (failure: Exception) {
                 inbox.markSubmissionUncertain(
                     row.fingerprint,
-                    "Controller raw-message submission outcome is uncertain (${failure.javaClass.simpleName}); automatic replay blocked"
+                    "Controller result could not be reconciled locally (${failure.javaClass.simpleName}); operator reconciliation required"
                 )
-                gate.quarantine("3030 raw-message submission outcome is uncertain; operator reconciliation required")
+                gate.quarantine("3030 raw-message submission could not be reconciled locally; operator review required")
             }
         }
         return submitted
