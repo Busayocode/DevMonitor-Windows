@@ -20,6 +20,8 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+class GatewayControllerHttpException(val statusCode: Int, message: String) : IOException(message)
+
 data class RegisteredGateway(val gatewayId: String, val controllerBaseUrl: String)
 
 data class GatewayPairingDetails(val code: String, val expiresAt: String, val qrPayload: String)
@@ -586,7 +588,7 @@ class GatewayWorkerControllerClient(
         return http.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IOException("Gateway controller returned HTTP ${response.code}: ${raw.take(240)}")
+                throw GatewayControllerHttpException(response.code, "Gateway controller returned HTTP ${response.code}: ${raw.take(240)}")
             }
             if (raw.isBlank() && allowEmpty) JSONObject() else JSONObject(raw)
         }
