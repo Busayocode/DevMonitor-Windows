@@ -4,7 +4,6 @@ name: DevMonitor Gateway Worker v386 (live reply + sending screen)
 on:
   push:
     branches:
-      - fix-gateway-live-sms-progress-v371
       - feature/device-partner-code-rules-all-apps
     paths:
       - 'gateway-app/**'
@@ -86,7 +85,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.aziitech.devmonitor.gateway"
           VERSION_CODE="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$APK")"
-          [ "$VERSION_CODE" = "385" ] || { echo "::error::Expected Worker version 385, found $VERSION_CODE"; exit 1; }
+          [ "$VERSION_CODE" = "386" ] || { echo "::error::Expected Worker version 386, found $VERSION_CODE"; exit 1; }
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
@@ -104,9 +103,9 @@ jobs:
           tag_name: gateway-worker-v386
           name: DevMonitor Gateway Worker v386
           body: |
-            Gateway Worker v386 with shared device/partner-code rules, built from the same feature branch as Full v377.
-            The Worker controller and immediate 3030-reply contract were checked against Full v377; no Worker protocol change was required.
-            Regression tests, package/version checks and release signing certificate verification passed before publication.
+            Gateway Worker v386 carries forward the v385 source baseline, shared device/partner-code rules, challenge-aware readiness and heartbeat compatibility.
+            Adds reconnect-first durable inbox submission and controller-side late-reply acceptance only when the original 3030 reply was received within its original deadline and still matches the active attempt and lease.
+            Ambiguous sends remain quarantined; no uncertain SMS is resent. Regression tests, package/version checks and release signing certificate verification must pass before publication.
             SHA-256 checksum is attached.
           draft: false
           prerelease: true
