@@ -1,8 +1,16 @@
+## 2026-12-14 — Clarified profile target figure and expanded device-persistence fix to Gateway Edition
+
+- Corrected the profile field description: the user edits the **target figure** in the profile, not a transfer figure. The target figure is a profile field.
+- Confirmed the user requires the same user-added-device persistence correction in **Gateway Edition** as well as Full Android.
+- Updated the next-build requirements and acceptance tests to cover both apps, including target-figure-only edits, device-list persistence across app restarts, preservation of historical SMS/MTD data, and safe deduplication with skeletal company data.
+- This remains next-build-only; no in-flight build was changed or restarted. Implementation, regression tests and both APK verifications remain pending.
+- Requirements correction commit: [56e4f5a](https://github.com/Bubusoft/DevMonitor-Windows/commit/56e4f5a8a3d7b8226ea87ee3100e2de3d5d5b01d).
+
 ## 2026-12-14 — Full Android v379 user-added device persistence regression queued for next build
 
-- Recorded a newly reported v379 regression: after changing the transfer figure in Edit Profile and saving, user-added devices that are absent from the skeletal company device data disappear from SMS Checker. Re-adding them through Add List temporarily restores visibility and historical data, but they disappear again after app restart.
+- Recorded a newly reported v379 regression: after changing the target figure in Edit Profile and saving, user-added devices that are absent from the skeletal company device data disappear from SMS Checker. Re-adding them through Add List temporarily restores visibility and historical data, but they disappear again after app restart.
 - Added next-build requirements to audit the profile-save/device-sync path and verify whether skeletal company data is incorrectly replacing the persisted user device list. The cause remains to be confirmed from source; no unverified root-cause claim is being made.
-- Required behavior: unrelated profile edits must preserve user-added devices; skeletal company data must not overwrite the user's durable device collection; Add List additions must survive app restart; existing device history/MTD data must remain attached; duplicate seeded/user-added entries must be reconciled safely.
+- Required behavior in both Full Android and Gateway Edition: unrelated profile edits (including changing the profile's target figure) must preserve user-added devices; skeletal company data must not overwrite the user's durable device collection; Add List additions must survive app restart; existing device history/MTD data must remain attached; duplicate seeded/user-added entries must be reconciled safely.
 - Added regression acceptance checks for transfer-figure-only edits, SMS Checker reload, app restart, preservation of historical data, and deduplication.
 - This is explicitly a **next-build-only** fix. The current in-flight build was not changed, cancelled or restarted. Implementation, tests, version advancement and APK verification remain pending.
 - Requirements commit: [f5c3e11](https://github.com/Bubusoft/DevMonitor-Windows/commit/f5c3e11dfbcac694229fcba554684fb15a7a50fe).
