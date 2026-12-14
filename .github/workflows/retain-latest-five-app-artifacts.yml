@@ -1,4 +1,4 @@
-name: Retain Latest 5 Artifacts per DevMonitor App
+name: Retain Latest 5 Builds per DevMonitor App
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 permissions:
   actions: write
-  contents: read
+  contents: write
 
 concurrency:
   group: devmonitor-artifact-retention
@@ -21,18 +21,20 @@ jobs:
     name: Keep latest 5 builds for each app type
     runs-on: ubuntu-latest
     steps:
-      - name: Delete artifacts older than the latest 5 builds per app
+      - name: Retain latest five Actions artifacts and GitHub Releases per app
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            // GitHub cron runs daily; this UTC epoch-day gate makes cleanup cadence exactly every 3 days, including across month boundaries.
+            // Daily UTC schedule with a modulo-3 gate gives a true three-day cadence across month boundaries.
             const utcDay = Math.floor(Date.now() / 86400000);
             if (context.eventName === 'schedule' && utcDay % 3 !== 0) {
-              core.info('Scheduled check-in only; next three-day retention day has not arrived. No artifacts changed.');
+              core.info('Scheduled check-in only; next three-day retention day has not arrived. No storage changed.');
               return;
             }
-            const categories = {
+
+            const keepBuilds = { full: 5, gatewayEdition: 5, gatewayWorker: 5, pc: 5 };
+            const artifactCategories = {
               full: name =>
                 name.startsWith('DevMonitor-Full-') ||
                 name.startsWith('DevMonitor-Android-APK-') ||
@@ -46,69 +48,115 @@ jobs:
               pc: name =>
                 name.startsWith('DevMonitor-PC-') ||
                 name === 'DevMonitor-Windows-Installer' ||
-                name === 'DevMonitor-Windows-Portable',
-              legacyCombined: name =>
-                name === 'DevMonitor-Android-26th-25th-APKs' ||
-                name === 'DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks'
+                name === 'DevMonitor-Windows-Portable'
             };
-            const keepBuilds = { full: 5, gatewayEdition: 5, gatewayWorker: 5, pc: 5, legacyCombined: 1 };
 
+            // Actions artifacts: retain the newest five completed workflow runs per app.
             const artifacts = await github.paginate(
               github.rest.actions.listArtifactsForRepo,
               { owner, repo, per_page: 100 }
             );
+            core.info(`Scanning ${artifacts.length} Actions artifacts.`);
 
-            core.info(`Scanning ${artifacts.length} artifacts.`);
-
-            for (const [appType, matches] of Object.entries(categories)) {
+            for (const [appType, matches] of Object.entries(artifactCategories)) {
               const grouped = new Map();
-
               for (const artifact of artifacts) {
                 if (artifact.expired || !matches(artifact.name)) continue;
-
                 const runId = artifact.workflow_run?.id;
                 if (!runId) {
                   core.warning(`Skipping ${artifact.name}: no workflow run ID.`);
                   continue;
                 }
-
                 const timestamp = Date.parse(artifact.created_at || 0);
-                const existing = grouped.get(runId) || {
-                  runId,
-                  timestamp,
-                  artifacts: []
-                };
+                const existing = grouped.get(runId) || { runId, timestamp, artifacts: [] };
                 existing.timestamp = Math.max(existing.timestamp, timestamp);
                 existing.artifacts.push(artifact);
                 grouped.set(runId, existing);
               }
 
-              const builds = [...grouped.values()]
-                .sort((a, b) => b.timestamp - a.timestamp);
-
-              // Never delete artifacts belonging to an active workflow run.
+              const builds = [...grouped.values()].sort((a, b) => b.timestamp - a.timestamp);
               const active = [];
               const completed = [];
               for (const build of builds) {
-                const run = await github.rest.actions.getWorkflowRun({
-                  owner, repo, run_id: build.runId
-                });
+                const run = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: build.runId });
                 if (run.data.status !== 'completed') active.push(build);
                 else completed.push(build);
               }
 
-              core.info(
-                `${appType}: ${builds.length} builds; retaining newest ${keepBuilds[appType]} completed build(s) plus ${active.length} active build(s).`
-              );
-
+              core.info(`Actions ${appType}: ${builds.length} builds; retaining newest ${keepBuilds[appType]} completed plus ${active.length} active.`);
               for (const build of completed.slice(keepBuilds[appType])) {
                 for (const artifact of build.artifacts) {
-                  core.info(`Deleting ${appType} artifact ${artifact.name} (ID ${artifact.id}).`);
-                  await github.rest.actions.deleteArtifact({
-                    owner, repo, artifact_id: artifact.id
-                  });
+                  core.info(`Deleting Actions artifact ${artifact.name} (ID ${artifact.id}).`);
+                  await github.rest.actions.deleteArtifact({ owner, repo, artifact_id: artifact.id });
                 }
               }
             }
 
-            core.info('Retention pass complete. Unclassified artifacts (including source ZIP archives, source-review files, and diagnostics) were left untouched. Legacy combined Android bundles are separately limited to the newest completed bundle.');
+            // GitHub Releases: classify by release tag and actual asset names.
+            // A combined Android release counts as one retained build for each app whose APK it contains.
+            const releases = await github.paginate(
+              github.rest.repos.listReleases,
+              { owner, repo, per_page: 100 }
+            );
+            const appTypes = Object.keys(keepBuilds);
+            const classified = [];
+
+            for (const release of releases) {
+              const tag = (release.tag_name || '').toLowerCase();
+              const assetNames = (release.assets || []).map(asset => asset.name);
+              const apps = new Set();
+
+              if (/^full-devmonitor-v\d+/.test(tag) || /^devmonitor-android-v\d+/.test(tag) ||
+                  assetNames.some(name => /^DevMonitor-Full-/i.test(name) || /^DevMonitor-4\.7\.0-TARGET-/i.test(name))) {
+                apps.add('full');
+              }
+              if (/^gateway-edition-v\d+/.test(tag) ||
+                  assetNames.some(name => /^DevMonitor-Gateway-Edition-/i.test(name))) {
+                apps.add('gatewayEdition');
+              }
+              if (/^gateway-worker-v\d+/.test(tag) ||
+                  assetNames.some(name => /^DevMonitor-Gateway-Worker-/i.test(name))) {
+                apps.add('gatewayWorker');
+              }
+              if (/^devmonitor-pc-v/i.test(tag) || /^devmonitor-pc-archive-/i.test(tag) ||
+                  assetNames.some(name => /^DevMonitor-PC-/i.test(name))) {
+                apps.add('pc');
+              }
+
+              // Older combined APK archives contain Full, Gateway Edition and Gateway Worker APKs.
+              if (tag.startsWith('devmonitor-apk-archive-')) {
+                if (assetNames.some(name => /^DevMonitor-Full-/i.test(name))) apps.add('full');
+                if (assetNames.some(name => /^DevMonitor-Gateway-Edition-/i.test(name))) apps.add('gatewayEdition');
+                if (assetNames.some(name => /^DevMonitor-Gateway-Worker-/i.test(name))) apps.add('gatewayWorker');
+              }
+
+              if (apps.size === 0) {
+                core.info(`Preserving unclassified release ${release.tag_name}; no app category confidently matched.`);
+                continue;
+              }
+              classified.push({
+                release,
+                apps: [...apps],
+                timestamp: Date.parse(release.published_at || release.created_at || 0)
+              });
+            }
+
+            const retainedReleaseIds = new Set();
+            for (const appType of appTypes) {
+              const ordered = classified
+                .filter(item => item.apps.includes(appType))
+                .sort((a, b) => b.timestamp - a.timestamp);
+              const retained = ordered.slice(0, keepBuilds[appType]);
+              for (const item of retained) retainedReleaseIds.add(item.release.id);
+              core.info(`Releases ${appType}: ${ordered.length} classified; retaining newest ${keepBuilds[appType]}.`);
+            }
+
+            // Delete only when a release is outside the latest-five window for every app it contains.
+            // This prevents a combined APK release needed by one app from being removed because another app advanced faster.
+            for (const item of classified) {
+              if (retainedReleaseIds.has(item.release.id)) continue;
+              core.info(`Deleting old release ${item.release.tag_name} and its assets (ID ${item.release.id}); categories: ${item.apps.join(', ')}.`);
+              await github.rest.repos.deleteRelease({ owner, repo, release_id: item.release.id });
+            }
+
+            core.info('Retention pass complete. Unclassified artifacts and releases, source ZIP archives, source-review files, diagnostics and unrelated release history remain untouched.');
