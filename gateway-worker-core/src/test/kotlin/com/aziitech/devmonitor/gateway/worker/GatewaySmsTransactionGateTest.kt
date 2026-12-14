@@ -202,4 +202,21 @@ class GatewaySmsTransactionGateTest {
         val afterRestart = gate(store)
         assertEquals(SmsChannelState.QUARANTINED, afterRestart.state(t0.plusSeconds(121)))
     }
+    @Test
+    fun onlyControllerConfirmedMatchingReplyCanClearTimeoutQuarantine() {
+        val store = InMemorySmsChannelStateStore()
+        val gate = GatewaySmsTransactionGate(store, Duration.ZERO)
+        val started = Instant.parse("2026-12-14T10:00:00Z")
+        gate.begin("tx-reconnect", "job-reconnect", "attempt-reconnect", "GLO-GD-001", "STANDARD", started, Duration.ofMinutes(2))
+        gate.quarantine("controller reply window expired while Worker was offline")
+
+        assertFalse(gate.resolveQuarantineAfterVerifiedReply("different-attempt", "reply recovered", true))
+        assertFalse(gate.resolveQuarantineAfterVerifiedReply("attempt-reconnect", "reply recovered", false))
+        assertEquals(SmsChannelState.QUARANTINED, gate.state(started.plusSeconds(180)))
+
+        assertTrue(gate.resolveQuarantineAfterVerifiedReply("attempt-reconnect", "original in-window reply acknowledged", true))
+        assertEquals(SmsChannelState.IDLE, gate.state(started.plusSeconds(180)))
+        assertEquals(null, store.load().transaction)
+    }
+
 }
