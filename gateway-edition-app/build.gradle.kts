@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 val releaseStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
@@ -82,8 +84,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 371
-        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V371"
+        versionCode = 372
+        versionName = "5.0.0-GATEWAY-EDITION-REQUESTER-CHALLENGE-V372"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:276884313547:android:d9fb924e6fecb10c04d24e\"")
         buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"276884313547\"")
