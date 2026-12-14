@@ -112,6 +112,9 @@ jobs:
           manifest = Path("gateway-edition-app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
           if "firebase_crashlytics_collection_enabled" not in manifest:
               raise SystemExit("Gateway Edition Crashlytics collection is not enabled")
+          app_init = Path("gateway-edition-app/src/main/java/com/aziitech/simregmonitor/GatewayEditionApplication.kt").read_text(encoding="utf-8")
+          if "setCrashlyticsCollectionEnabled(true)" not in app_init or "recordException(error)" not in app_init:
+              raise SystemExit("Gateway Edition fail-safe Crashlytics startup is incomplete")
           print("Gateway Edition Firebase registration and Crashlytics instrumentation verified.")
           PY
 
