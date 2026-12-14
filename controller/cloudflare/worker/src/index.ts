@@ -241,14 +241,14 @@ async function expireUnclaimedQueueJobs(db:D1Database,n:string){
  return expiredJobs;
 }
 async function expireAmbiguousQuarantines(db:D1Database,n:string){
- const due=await all(db,"SELECT j.id job_id,j.batch_id,j.tenant_id,j.requested_by_user_id,j.quarantine_started_at,j.quarantine_expires_at,a.id attempt_id,a.gateway_id FROM dm_check_jobs j JOIN dm_job_attempts a ON a.id=j.active_attempt_id WHERE j.state='AMBIGUOUS' AND a.state='AMBIGUOUS' AND j.quarantine_expires_at IS NOT NULL AND j.quarantine_expires_at<=? LIMIT 20",n);
+ const due=await all(db,"SELECT j.id job_id,j.batch_id,j.tenant_id,j.requested_by_user_id,j.quarantine_started_at,j.quarantine_expires_at,j.failure_code job_failure_code,a.id attempt_id,a.gateway_id,a.failure_code attempt_failure_code FROM dm_check_jobs j JOIN dm_job_attempts a ON a.id=j.active_attempt_id WHERE j.state='AMBIGUOUS' AND a.state='AMBIGUOUS' AND j.quarantine_expires_at IS NOT NULL AND j.quarantine_expires_at<=? LIMIT 20",n);
  let expired=0;
  for(const item of due){
   const changed=await run(db,"UPDATE dm_check_jobs SET state='FAILED',active_attempt_id=NULL,failure_code='EXPIRED_UNRESOLVED',updated_at=? WHERE id=? AND state='AMBIGUOUS' AND active_attempt_id=? AND quarantine_expires_at<=?",n,item.job_id,item.attempt_id,n);
   if(!(changed.meta.changes||0))continue;
   await db.batch([
    db.prepare("UPDATE dm_job_attempts SET failure_code='EXPIRED_UNRESOLVED',completed_at=COALESCE(completed_at,?) WHERE id=? AND state='AMBIGUOUS'").bind(n,item.attempt_id),
-   db.prepare("INSERT INTO dm_gateway_audit_events(tenant_id,gateway_id,job_id,event_type,details,created_at) VALUES(?,?,?,?,?,?)").bind(item.tenant_id,item.gateway_id,item.job_id,"GATEWAY_QUARANTINE_EXPIRED_UNRESOLVED",JSON.stringify({attempt_id:item.attempt_id,quarantine_started_at:item.quarantine_started_at,quarantine_expires_at:item.quarantine_expires_at,outcome:"EXPIRED_UNRESOLVED",ambiguous_sms_resent:false}),n),
+   db.prepare("INSERT INTO dm_gateway_audit_events(tenant_id,gateway_id,job_id,event_type,details,created_at) VALUES(?,?,?,?,?,?)").bind(item.tenant_id,item.gateway_id,item.job_id,"GATEWAY_QUARANTINE_EXPIRED_UNRESOLVED",JSON.stringify({attempt_id:item.attempt_id,quarantine_reason:item.attempt_failure_code||item.job_failure_code||"UNSPECIFIED",quarantine_started_at:item.quarantine_started_at,quarantine_expires_at:item.quarantine_expires_at,quarantine_age_ms:Math.max(0,Date.parse(n)-Date.parse(item.quarantine_started_at||n)),outcome:"EXPIRED_UNRESOLVED",ambiguous_sms_resent:false}),n),
    db.prepare("INSERT INTO dm_user_notifications(user_id,batch_id,title,message,action_required,created_at) VALUES(?,?,?,?,0,?)").bind(item.requested_by_user_id,item.batch_id,"Gateway result could not be confirmed","This SMS may have been sent, but its result could not be confirmed within the configured safety window. The request is closed as unresolved. DevMonitor will not automatically resend the SMS.",n)
   ]);
   expired++;
