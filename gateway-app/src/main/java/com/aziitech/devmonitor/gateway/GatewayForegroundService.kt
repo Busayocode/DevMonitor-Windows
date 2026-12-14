@@ -327,6 +327,7 @@ class GatewayForegroundService : Service() {
             if (localAttemptStart != null) {
                 GatewaySystemSmsInboxRecovery.importActiveAttemptReplies(applicationContext, inbox, localAttemptStart)
             }
+            val pendingBeforeRecovery = inbox.loadPendingController()
             val earlyProcessor = Gateway3030InboxProcessor(inbox, gate)
             earlyProcessor.processUnassigned()
             val earlySubmitted = earlyProcessor.submitAcceptedPending(
@@ -335,6 +336,17 @@ class GatewayForegroundService : Service() {
                 leaseTokens = leaseTokens
             )
             if (earlySubmitted > 0) {
+                val acknowledgedAttemptId = pendingBeforeRecovery.firstOrNull()?.matchedAttemptId
+                if (acknowledgedAttemptId != null &&
+                    !inbox.hasUnresolvedControllerSubmission() &&
+                    ledger.loadUnresolvedDispatches().isEmpty()
+                ) {
+                    gate.resolveQuarantineAfterVerifiedReply(
+                        attemptId = acknowledgedAttemptId,
+                        resolutionNote = "The exact durable 3030 reply was accepted by the controller before any new SMS dispatch.",
+                        controllerConfirmedCompletion = true
+                    )
+                }
                 return "Reconciled $earlySubmitted verified 3030 reply/replies from the durable inbox before queue recovery. No SMS resend."
             }
 
