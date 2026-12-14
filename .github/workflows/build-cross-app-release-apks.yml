@@ -101,6 +101,18 @@ jobs:
           if missing:
               raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
           print("Gateway Edition v372 release configuration and Drive BuildConfig wiring verified.")
+          import json
+          config = json.loads(Path("gateway-edition-app/google-services.json").read_text(encoding="utf-8"))
+          clients = config.get("client", [])
+          matches = [c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aziitech.devmonitor.gatewayedition"]
+          if len(matches) != 1 or matches[0].get("client_info", {}).get("mobilesdk_app_id") != "1:276884313547:android:d9fb924e6fecb10c04d24e":
+              raise SystemExit("Gateway Edition Firebase app registration does not match its package/app ID")
+          if 'id("com.google.firebase.crashlytics")' not in source or 'id("com.google.gms.google-services")' not in source or 'implementation("com.google.firebase:firebase-crashlytics")' not in source:
+              raise SystemExit("Gateway Edition Crashlytics Gradle integration is incomplete")
+          manifest = Path("gateway-edition-app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          if "firebase_crashlytics_collection_enabled" not in manifest:
+              raise SystemExit("Gateway Edition Crashlytics collection is not enabled")
+          print("Gateway Edition Firebase registration and Crashlytics instrumentation verified.")
           PY
 
       - name: Enforce permanent Gateway Edition startup protections
