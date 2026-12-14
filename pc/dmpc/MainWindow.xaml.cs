@@ -596,12 +596,12 @@ public partial class MainWindow : Window
                                 var (cycleStart,cycleEnd)=PaymentRules.PaymentCycleForDate(coverageEnd);
                                 sundayActivations=sourceRow.Daily.Where(k=>k.Key.Date>=cycleStart.Date&&k.Key.Date<=coverageEnd.Date&&k.Key.DayOfWeek==DayOfWeek.Sunday&&k.Value>=PaymentRules.SundayMinimumActivations).Sum(k=>Math.Max(0,k.Value));
                             }
-                            asOf=coverageEnd.ToString("dd MMM yyyy");period=$"Loaded report • {loadedMonth.Value:MMMM yyyy} through {coverageEnd:dd MMM}";
+                            asOf=coverageEnd.ToString("dd MMM yyyy");period=$"Loaded report • {loadedMonth.Value:MMMM yyyy} through {coverageEnd:dd MMM} • Activation/Payment Circle {PaymentRules.PaymentCycleLabel(coverageEnd)}";
                         }
                     }
                 }else{
                     var q=_db.PhoneResults(device).OrderByDescending(x=>x.ResultAt).FirstOrDefault();
-                    if(q!=null && q.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)){today=q.Today;mtd=q.Mtd;active=q.Active;asOf=q.ResultAt.ToString("dd MMM yyyy HH:mm");period="SMS Checker latest result";}
+                    if(q!=null && q.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)){today=q.Today;mtd=q.Mtd;active=q.Active;asOf=q.ResultAt.ToString("dd MMM yyyy HH:mm");period=$"SMS Checker latest result • Activation/Payment Circle {PaymentRules.PaymentCycleLabel(DateTime.Today)}";}
                 }
                 if(today is null&&mtd is null&&active is null){skipped.Add(device+" (no figures in "+source+")");continue;}
                 cards.Add((agent.Name,device,today,mtd,active,sundayActivations,period,asOf));
