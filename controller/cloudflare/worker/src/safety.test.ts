@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyCancellation, cooldownExpiry, mayAcceptLateReplyAfterDisconnect, maySafelyRetryExpiredAttempt, queueExpiryCutoff, replyTimeoutSeconds, requiresGatewayQuarantine } from "./safety";
+import { classifyCancellation, cooldownExpiry, mayAcceptLateReplyAfterDisconnect, maySafelyRetryExpiredAttempt, queueExpiryCutoff, replyTimeoutSeconds, requiresGatewayQuarantine, DEFAULT_GATEWAY_QUARANTINE_WINDOW_MS, gatewayQuarantineExpiry, gatewayQuarantineWindowMs, isGatewayQuarantineExpired } from "./safety";
 
 describe("Gateway timing and cancellation safety", () => {
   it("expires unclaimed queue work after six hours", () => {
@@ -38,6 +38,19 @@ describe("Gateway timing and cancellation safety", () => {
     expect(mayAcceptLateReplyAfterDisconnect({...base, smsSentAt:null})).toBe(false);
     expect(mayAcceptLateReplyAfterDisconnect({...base, receivedAt:"2026-12-14T09:59:59.700Z"})).toBe(true);
     expect(mayAcceptLateReplyAfterDisconnect({...base, sendStartedAt:"2026-12-14T10:00:00.100Z"})).toBe(false);
+  });
+
+  it("uses a configurable ten-minute quarantine window and expires only at its deadline", () => {
+    const start = "2026-12-14T10:00:00.000Z";
+    expect(DEFAULT_GATEWAY_QUARANTINE_WINDOW_MS).toBe(600000);
+    expect(gatewayQuarantineWindowMs()).toBe(600000);
+    expect(gatewayQuarantineWindowMs("15")).toBe(900000);
+    expect(gatewayQuarantineWindowMs("0")).toBe(600000);
+    const expiry = gatewayQuarantineExpiry(start);
+    expect(expiry).toBe("2026-12-14T10:10:00.000Z");
+    expect(isGatewayQuarantineExpired(expiry, Date.parse("2026-12-14T10:09:59.999Z"))).toBe(false);
+    expect(isGatewayQuarantineExpired(expiry, Date.parse("2026-12-14T10:10:00.000Z"))).toBe(true);
+    expect(isGatewayQuarantineExpired(null, Date.parse("2026-12-14T10:10:00.000Z"))).toBe(false);
   });
 
 });
