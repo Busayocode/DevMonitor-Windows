@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 val releaseStoreFile = providers.gradleProperty("RELEASE_STORE_FILE").orNull
@@ -36,8 +37,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gateway"
         minSdk = 23
         targetSdk = 35
-        versionCode = 386
-        versionName = "5.0.0-GATEWAY-WORKER-OFFLINE-REPLY-RECOVERY-V386"
+        versionCode = 387
+        versionName = "5.0.0-GATEWAY-WORKER-OFFLINE-REPLY-RECOVERY-CRASHLYTICS-V387"
     }
 
     buildTypes {
@@ -80,6 +81,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-crashlytics")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
