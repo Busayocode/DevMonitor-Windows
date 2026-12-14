@@ -1,0 +1,45 @@
+# Next-build requirements — 2026-12-14
+
+**Scope:** Requirements to implement in the next build after the currently running build completes. Do not alter, cancel, or restart the in-flight build for these items. Work on the existing development branch only; do not create a new branch unless the user explicitly asks.
+
+## 1. Finite expiry for quarantined Gateway jobs
+
+The requester must not wait indefinitely for a job held in quarantine.
+
+- Make the maximum quarantine window configurable, with a default of **10 minutes**.
+- Start the expiry clock when the job enters the relevant quarantine state. Preserve the original timestamps and attempt identity.
+- During the window, continue safe reconciliation and retry only transport-level result submission using the exact same job ID, attempt ID, payload/fingerprint, and lease token.
+- If the controller confirms the result, complete the job and clear only the matching quarantine immediately.
+- If the SMS is definitely unsent, allow safe reassignment/retry without waiting for the uncertainty window.
+- If the SMS may have been sent but its outcome is still unconfirmed when the window expires, close the requester-facing job as **EXPIRED_UNRESOLVED** (or the equivalent canonical terminal state), remove it from active queues, and notify the requester that the SMS outcome could not be confirmed.
+- Expiry is not permission to resend an ambiguous SMS. Do not automatically dispatch another attempt merely because the quarantine timer elapsed.
+- Retain a compact audit/tombstone record with job/attempt identity and expiry outcome so duplicate or stale replies are rejected safely. Late results must not reopen or silently complete a new job.
+- Apply the same expiry semantics across the Gateway Worker, Cloudflare controller, Full app/requester status, and any relevant Gateway Edition surfaces. Ensure all components agree on terminal status and timestamps.
+- Surface quarantine reason, age, and expiry/terminal outcome to administrators.
+
+## 2. Daily reset of “highly questionable result” alerts
+
+Applies in both **SMS Checker** and **Partner Menu**.
+
+- Every active “highly questionable result” alert must be cleared at the end of the calendar day and must not be carried into the next day.
+- Use the app's local calendar date/time consistently for the daily boundary.
+- On the next day, the previous day's alert presentation/state must be absent. A new alert may be raised only from a new result evaluated for the new day.
+- This is a reset of the alert/notification state, not deletion of underlying SMS results, MTD baselines, accepted values, or audit/history records.
+- Ensure both menus use the same daily-reset rule and do not rehydrate yesterday's active alert from persisted UI state after app restart.
+
+## 3. Correct activation-circle dates on shareable cards
+
+- Update every shareable card/template/export that displays the activation circle so it shows **26th of the previous month through 25th of the current month**.
+- The app's calculations and operational logic have already been corrected to this 26th–25th activation circle; shareable cards must be brought into alignment.
+- Do not confuse the activation circle with the separate **21st–20th payment cycle**. Keep 21st–20th only where the payment cycle is explicitly being described.
+- Check all shareable-card variants and generated captions/labels, not only the main card, for stale “21st–20th” activation-circle wording.
+- Add regression coverage or a release verification check that confirms the card's activation-circle label is 26th–25th and that payment-cycle wording remains separately 21st–20th.
+
+## Release acceptance checks
+
+1. A quarantined uncertain job reaches a requester-visible terminal outcome no later than the configured expiry; default is 10 minutes.
+2. Expiry releases active queue/requester wait resources but never causes an ambiguous SMS to be resent.
+3. Retryable result-submission recovery preserves exact attempt/lease identity and duplicate protection.
+4. Both SMS Checker and Partner Menu clear yesterday's questionable-result alerts at the local day boundary while retaining underlying records and baselines.
+5. Every shareable card reports activation circle 26th previous month–25th current month; payment cycle remains 21st–20th where applicable.
+6. Record implementation, tests, version changes and build verification in CHANGELOG.md.
