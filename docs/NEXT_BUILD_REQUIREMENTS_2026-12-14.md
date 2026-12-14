@@ -30,7 +30,7 @@ Applies in both **SMS Checker** and **Partner Menu**.
 ## 3. Correct activation and payment circle dates on shareable cards
 
 - Update every shareable card/template/export that displays either the activation circle or payment circle so it shows **26th of the previous month through 25th of the current month**.
-- Both the **activation circle and payment circle follow the same 26th–25th cycle**. The app's calculations and operational logic have already been corrected to this cycle; shareable cards must match.
+- Both the **activation circle and payment circle follow the same 26th–25th cycle**. Update the app's calculations and operational logic to this cycle, then ensure shareable cards match.
 - The previous **21st–20th** cycle wording is obsolete for both activation and payment circles. Remove it from all current shareable-card labels, captions and generated summaries where it describes either circle.
 - Check all shareable-card variants and exports, not only the main card, for stale 21st–20th wording.
 - Add regression coverage or a release verification check confirming both circles are labelled 26th–25th.
