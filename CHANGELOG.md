@@ -159,3 +159,13 @@ This changelog is being established on 2026-12-11. Earlier work remains availabl
 - No app source, package ID, signing certificate, or version code was changed. Firebase Console state was not independently queried during this repository audit.
 - Security follow-up: rotate both keystore passwords and update protected CI/local secret stores. Removing current-file values does not erase earlier Git history; history cleanup/secret revocation remains required.
 - Commit: [6bb3fd8](https://github.com/Bubusoft/DevMonitor-Windows/commit/6bb3fd8847d9f58fe87dc18b245ffdf1b0c8b35d).
+
+
+## 2026-12-14 — Restore Online Reports build configuration helpers
+
+- Investigated the Full v380 and Gateway Edition v372 release failures. GitHub Actions logs showed that `DRIVE_REPORT_API_KEY` was present and masked in both jobs; the failure was caused by missing tracked helper scripts, not a missing repository secret.
+- Restored `set_drive_report_folder.py`, `configure_drive_api_key.py`, and `verify_online_reports_live.py` from the verified December release source snapshots. The folder helper retains the user's confirmed Drive folder ID. The API key remains environment-injected and is never committed to source.
+- Corrected the Full v380 release verification guard, which still expected APK version code 379 despite the v380 Gradle configuration.
+- The Android 10 emulator boot attempts timed out; these tests are explicitly non-blocking and are not counted as passed.
+- Commits: [7d0d7a3](https://github.com/Bubusoft/DevMonitor-Windows/commit/7d0d7a3891e9ce585c2ff0a809b4a41234f44378), [811d341](https://github.com/Bubusoft/DevMonitor-Windows/commit/811d3411fc9d632023cb40f9303a88b483bb84a6), [3bca579](https://github.com/Bubusoft/DevMonitor-Windows/commit/3bca5790bc7274fc662765709b21cc56634e6c97), [6d75123](https://github.com/Bubusoft/DevMonitor-Windows/commit/6d751233a46cbc137d77b383c98f535173e47af7).
+- **Build status:** corrected Full v380 and Gateway Edition v372 workflow runs are being checked independently; APK publication remains pending until package/version/signature checks and release assets are verified.
