@@ -1,0 +1,135 @@
+# Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
+name: DevMonitor PC v4.7.0.361 Release Build
+
+on:
+  push:
+    branches:
+      - devmonitor-cross-app-communication-hardening-v368
+      - feature/device-partner-code-rules-all-apps
+    paths:
+      - 'pc/dmpc/**'
+      - '.github/workflows/build-pc-cross-app-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: devmonitor-pc-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows-release:
+    name: Build and package the current DevMonitor PC source
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the same isolated branch as the Android release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read and validate PC version
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [xml]$project = Get-Content .\DevMonitor.Windows.csproj
+          $version = $project.Project.PropertyGroup |
+            Where-Object { $_.Version } |
+            Select-Object -First 1 -ExpandProperty Version
+          if (-not $version) { throw 'PC project version was not found.' }
+          "PC_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Building DevMonitor PC version $version"
+
+      - name: Restore dependencies
+        working-directory: pc/dmpc
+        run: dotnet restore .\DevMonitor.Windows.csproj
+
+      - name: Build Release configuration
+        working-directory: pc/dmpc
+        run: dotnet build .\DevMonitor.Windows.csproj -c Release --no-restore
+
+      - name: Publish self-contained Windows x64 application
+        working-directory: pc/dmpc
+        run: >-
+          dotnet publish .\DevMonitor.Windows.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o .\publish
+
+      - name: Verify portable executable
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $exe = Join-Path $PWD 'publish\DevMonitor.exe'
+          if (-not (Test-Path $exe)) { throw 'DevMonitor.exe was not produced.' }
+          if ((Get-Item $exe).Length -le 0) { throw 'DevMonitor.exe is empty.' }
+          Get-Item $exe | Format-List FullName,Length
+
+      - name: Build Windows installer
+        shell: pwsh
+        working-directory: pc/dmpc
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install innosetup --no-progress -y
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' '.\DevMonitor-Setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          $installer = Get-ChildItem .\installer\DevMonitor-Setup-*.exe -File |
+            Select-Object -First 1
+          if (-not $installer) { throw 'Windows installer EXE was not produced.' }
+          Get-Item $installer.FullName | Format-List FullName,Length
+
+      - name: Prepare versioned PC release assets and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $installer = Get-ChildItem pc/dmpc/installer/DevMonitor-Setup-*.exe -File | Select-Object -First 1
+          if (-not $installer) { throw 'Expected Windows installer was not found.' }
+          Copy-Item $installer.FullName "release-assets/DevMonitor-PC-v$env:PC_VERSION-Setup.exe"
+          Copy-Item "pc/dmpc/publish/DevMonitor.exe" "release-assets/DevMonitor-PC-v$env:PC_VERSION-Portable.exe"
+          Get-ChildItem release-assets -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } |
+            Set-Content release-assets/SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem release-assets | Format-Table Name,Length
+
+      - name: Publish PC installer, portable app and checksums as GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: devmonitor-pc-v${{ env.PC_VERSION }}
+          name: DevMonitor PC v${{ env.PC_VERSION }}
+          body: |
+            DevMonitor PC v${{ env.PC_VERSION }}.
+            Self-contained Windows x64 installer and portable executable.
+            SHA-256 checksums are attached.
+          draft: false
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            release-assets/DevMonitor-PC-v${{ env.PC_VERSION }}-Setup.exe
+            release-assets/DevMonitor-PC-v${{ env.PC_VERSION }}-Portable.exe
+            release-assets/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build summary
+        shell: pwsh
+        run: |
+          "## DevMonitor PC release build" >> $env:GITHUB_STEP_SUMMARY
+          "Version: $env:PC_VERSION" >> $env:GITHUB_STEP_SUMMARY
+          "Branch: $env:GITHUB_REF_NAME" >> $env:GITHUB_STEP_SUMMARY
+          "Commit: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Installer and portable executable uploaded as separate artifacts." >> $env:GITHUB_STEP_SUMMARY
+
+# Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
