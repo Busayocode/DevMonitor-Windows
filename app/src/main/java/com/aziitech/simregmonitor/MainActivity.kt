@@ -732,16 +732,6 @@ class MainActivity : ComponentActivity() {
         // Integrity alerts expire at the local calendar-day boundary. The persisted
         // result/warning remains in history for baseline and audit calculations.
         var dailyAlertDate by remember { mutableStateOf(java.time.LocalDate.now()) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                val zone = java.time.ZoneId.systemDefault()
-                val now = java.time.ZonedDateTime.now(zone)
-                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
-                delay(java.time.Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1L))
-                dailyAlertDate = java.time.LocalDate.now(zone)
-                partnerSummaryWarning = null
-            }
-        }
 
         // Restore the latest completed outcome from each menu's own daily-history DB.
         // History is authoritative when the active snapshot is missing or older; the
@@ -1655,6 +1645,16 @@ class MainActivity : ComponentActivity() {
         var partnerLookupError by remember { mutableStateOf<String?>(null) }
         var partnerSummaryResult by remember { mutableStateOf<SimRegResult?>(null) }
         var partnerSummaryWarning by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                val zone = java.time.ZoneId.systemDefault()
+                val now = java.time.ZonedDateTime.now(zone)
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+                delay(java.time.Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1L))
+                dailyAlertDate = java.time.LocalDate.now(zone)
+                partnerSummaryWarning = null
+            }
+        }
         var onlineReportLoading by remember { mutableStateOf(false) }
         var onlineReportSelectedName by remember { mutableStateOf<String?>(null) }
         var importedSimRegReport by remember { mutableStateOf<SimRegReport?>(null) }
@@ -5198,20 +5198,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 saveMyDevices(found)
                                 monthToMonthComparison = null
-                                // Persist the SMS Checker working set independently of whichever
-                                // menu is currently selected. Preserve its latest per-device records.
-                                deviceCheckerSession.codes.value = finalCodes
-                                deviceCheckerSession.records.value = deviceCheckerSession.records.value.filterKeys { recordCode ->
-                                    finalCodes.any { it.equals(recordCode, ignoreCase = true) }
-                                }
-                                withContext(Dispatchers.IO) {
-                                    deviceCheckerStore.saveCurrent(finalCodes, deviceCheckerSession.records.value)
-                                }
-                                if (checkerSession === deviceCheckerSession) {
-                                    codes = finalCodes
-                                    records = deviceCheckerSession.records.value
-                                    persist()
-                                }
+                                codes = found
+                                records = emptyMap()
+                                persist()
                                 if (found.isEmpty()) {
                                     message = "No devices matched partner Trade Code $resolved in the loaded report."
                                 } else {
@@ -5640,9 +5629,20 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     importedSimRegReport = null
                                 }
-                                codes = found
-                                records = emptyMap()
-                                persist()
+                                // Persist the SMS Checker working set independently of whichever
+                                // menu is currently selected. Preserve its latest per-device records.
+                                deviceCheckerSession.codes.value = finalCodes
+                                deviceCheckerSession.records.value = deviceCheckerSession.records.value.filterKeys { recordCode ->
+                                    finalCodes.any { it.equals(recordCode, ignoreCase = true) }
+                                }
+                                withContext(Dispatchers.IO) {
+                                    deviceCheckerStore.saveCurrent(finalCodes, deviceCheckerSession.records.value)
+                                }
+                                if (checkerSession === deviceCheckerSession) {
+                                    codes = finalCodes
+                                    records = deviceCheckerSession.records.value
+                                    persist()
+                                }
                                 val partnersMenuEligible = targetProfile.userType.trim().let {
                                     it.equals("STAFF", ignoreCase = true) || it.equals("PARTNER", ignoreCase = true)
                                 }
