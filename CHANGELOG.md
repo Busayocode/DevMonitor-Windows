@@ -1,3 +1,10 @@
+## 2026-12-14 — Corrected payment-cycle rules to 26th–25th in both Android apps
+
+- Replaced the old 21st–20th payment-cycle calculation with the confirmed **26th of the previous month through the 25th of the current month** rule in Full Android and Gateway Edition.
+- Updated cycle start-month selection, cycle start/end dates, My Devices working windows, payment-progression baseline threshold, and payment-cycle reminder text.
+- Added boundary regression tests for the 25th/26th rollover and matching working-window dates in both Android modules.
+- Updated stale 20th-close wording in both apps. Further shareable-card/export audit and end-to-end verification remain part of release acceptance.
+
 ## 2026-12-14 — Restored December release source baselines; profile persistence fix and Crashlytics integration underway
 
 - Recovered the exact source snapshots associated with the December 11/12 releases and restored the missing projects on the existing branch in [b9b94aa](https://github.com/Bubusoft/DevMonitor-Windows/commit/b9b94aa0b479f981d582a45fa5ff38ed88ba75e2): Full Android from `dc0904b`, Gateway Edition from `eb451ea`, and PC from `273d888`. Generated PC `bin/` and `obj/` files were excluded. The current Gateway Worker v386 source was preserved.
