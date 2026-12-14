@@ -27,13 +27,13 @@ Applies in both **SMS Checker** and **Partner Menu**.
 - This is a reset of the alert/notification state, not deletion of underlying SMS results, MTD baselines, accepted values, or audit/history records.
 - Ensure both menus use the same daily-reset rule and do not rehydrate yesterday's active alert from persisted UI state after app restart.
 
-## 3. Correct activation-circle dates on shareable cards
+## 3. Correct activation and payment circle dates on shareable cards
 
-- Update every shareable card/template/export that displays the activation circle so it shows **26th of the previous month through 25th of the current month**.
-- The app's calculations and operational logic have already been corrected to this 26th–25th activation circle; shareable cards must be brought into alignment.
-- Do not confuse the activation circle with the separate **21st–20th payment cycle**. Keep 21st–20th only where the payment cycle is explicitly being described.
-- Check all shareable-card variants and generated captions/labels, not only the main card, for stale “21st–20th” activation-circle wording.
-- Add regression coverage or a release verification check that confirms the card's activation-circle label is 26th–25th and that payment-cycle wording remains separately 21st–20th.
+- Update every shareable card/template/export that displays either the activation circle or payment circle so it shows **26th of the previous month through 25th of the current month**.
+- Both the **activation circle and payment circle follow the same 26th–25th cycle**. The app's calculations and operational logic have already been corrected to this cycle; shareable cards must match.
+- The previous **21st–20th** cycle wording is obsolete for both activation and payment circles. Remove it from all current shareable-card labels, captions and generated summaries where it describes either circle.
+- Check all shareable-card variants and exports, not only the main card, for stale 21st–20th wording.
+- Add regression coverage or a release verification check confirming both circles are labelled 26th–25th.
 
 ## Release acceptance checks
 
@@ -41,5 +41,5 @@ Applies in both **SMS Checker** and **Partner Menu**.
 2. Expiry releases active queue/requester wait resources but never causes an ambiguous SMS to be resent.
 3. Retryable result-submission recovery preserves exact attempt/lease identity and duplicate protection.
 4. Both SMS Checker and Partner Menu clear yesterday's questionable-result alerts at the local day boundary while retaining underlying records and baselines.
-5. Every shareable card reports activation circle 26th previous month–25th current month; payment cycle remains 21st–20th where applicable.
+5. Every shareable card reports both activation and payment circles as 26th previous month–25th current month; no 21st–20th circle wording remains.
 6. Record implementation, tests, version changes and build verification in CHANGELOG.md.
