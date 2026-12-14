@@ -27,6 +27,7 @@ class GatewayEditionApplication : Application() {
             FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(true)
         }.onFailure { error ->
             Log.e("DevMonitorGateway", "Optional Firebase/Crashlytics startup failed; continuing without remote crash reporting.", error)
+            runCatching { FirebaseCrashlytics.getInstance().recordException(error) }
         }
     }
 }
