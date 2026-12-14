@@ -5198,11 +5198,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 saveMyDevices(found)
                                 monthToMonthComparison = null
-                                codes = finalCodes
-                                records = records.filterKeys { recordCode ->
+                                // Persist the SMS Checker working set independently of whichever
+                                // menu is currently selected. Preserve its latest per-device records.
+                                deviceCheckerSession.codes.value = finalCodes
+                                deviceCheckerSession.records.value = deviceCheckerSession.records.value.filterKeys { recordCode ->
                                     finalCodes.any { it.equals(recordCode, ignoreCase = true) }
                                 }
-                                persist()
+                                withContext(Dispatchers.IO) {
+                                    deviceCheckerStore.saveCurrent(finalCodes, deviceCheckerSession.records.value)
+                                }
+                                if (checkerSession === deviceCheckerSession) {
+                                    codes = finalCodes
+                                    records = deviceCheckerSession.records.value
+                                    persist()
+                                }
                                 if (found.isEmpty()) {
                                     message = "No devices matched partner Trade Code $resolved in the loaded report."
                                 } else {
@@ -5563,7 +5572,7 @@ class MainActivity : ComponentActivity() {
                                 // directory/report data is seed data, not an authoritative device list.
                                 val preservedCodes = if (creatingProfile) emptyList() else {
                                     editingProfile?.codes.orEmpty() +
-                                        if (editingProfile?.id == activeProfileId) (savedMyDevices() + codes) else emptyList()
+                                        if (editingProfile?.id == activeProfileId) (savedMyDevices() + deviceCheckerSession.codes.value) else emptyList()
                                 }
                                 val finalCodes = mergeProfileDeviceCodes(
                                     discoveredCodes = found,
