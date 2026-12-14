@@ -84,6 +84,7 @@ jobs:
           grep -q 'firebase_crashlytics_collection_enabled' gateway-app/src/main/AndroidManifest.xml
           grep -q 'android:name=".GatewayWorkerApplication"' gateway-app/src/main/AndroidManifest.xml
           grep -q 'setCrashlyticsCollectionEnabled(true)' gateway-app/src/main/java/com/aziitech/devmonitor/gateway/GatewayWorkerApplication.kt
+          grep -q 'recordException(error)' gateway-app/src/main/java/com/aziitech/devmonitor/gateway/GatewayWorkerApplication.kt
           python3 - <<'PY'
           import json
           with open("gateway-app/google-services.json", encoding="utf-8") as f:
