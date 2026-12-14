@@ -62,6 +62,15 @@ class GatewayForegroundService : Service() {
             // Fail closed even if Android recreates the foreground service before MainActivity opens.
             dispatchPreferences.edit().putBoolean(KEY_OUTBOUND_SMS_ENABLED, false).apply()
         }
+        // A process may have died after writing SUBMISSION_IN_PROGRESS but before
+        // receiving the controller response. Re-queue the identical attempt-bound
+        // POST; the controller deduplicates completed attempts by their exact lease.
+        val recoveredInbox = GatewayInboundSmsStore(applicationContext)
+        try {
+            recoveredInbox.recoverInterruptedControllerSubmissions()
+        } finally {
+            recoveredInbox.close()
+        }
         createNotificationChannel()
     }
 
