@@ -393,8 +393,8 @@ object ReportExportPack {
         canvas.drawText("✓  ${if (d.agentName.isBlank()) "Device card" else d.identityLabel.take(16).uppercase(Locale.US)}", 775f, 351f, Paint(anti).apply { color = 0xFF087F3D.toInt(); textSize = 19f; typeface = Typeface.DEFAULT_BOLD })
 
         canvas.drawRoundRect(64f, 420f, 1016f, 476f, 22f, 22f, Paint(anti).apply { color = 0xFFEAF5F2.toInt() })
-        val sourceLine = "${d.period.take(28)}  •  SOURCE: ${d.source.take(22)}"
-        canvas.drawText(sourceLine, 86f, 455f, Paint(anti).apply { color = 0xFF087F5B.toInt(); textSize = 21f; typeface = Typeface.DEFAULT_BOLD })
+        val sourceLine = "ACTIVATION + PAYMENT CIRCLE: ${d.period.take(25)}  •  SOURCE: ${d.source.take(18)}"
+        canvas.drawText(sourceLine, 86f, 455f, Paint(anti).apply { color = 0xFF087F5B.toInt(); textSize = 18f; typeface = Typeface.DEFAULT_BOLD })
 
         // Prominent earnings hero: no amount is recalculated here.
         canvas.drawRoundRect(64f, 496f, 1016f, 690f, 30f, 30f, Paint(anti).apply { color = 0xFF0D9B78.toInt() })
