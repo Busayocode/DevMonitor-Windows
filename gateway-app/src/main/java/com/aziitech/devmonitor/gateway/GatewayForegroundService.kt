@@ -305,6 +305,30 @@ class GatewayForegroundService : Service() {
         // Do not impose a per-reply pause here; same-user work may continue immediately.
         val gate = GatewaySmsTransactionGate(ledger, Duration.ZERO)
         try {
+            // Reconcile any already-received reply before generic recovery can quarantine
+            // an expired server-side reply window and discard the exact lease token.
+            // The controller independently verifies that this reply arrived inside the
+            // original deadline and still belongs to the job's active attempt.
+            val localAwaiting = ledger.loadUnresolvedDispatches()
+                .singleOrNull { it.attempt.state == GatewayAttemptState.AWAITING_REPLY }
+            val localAttemptStart = localAwaiting?.attempt?.sendStartedAt
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                ?: localAwaiting?.attempt?.sentAt
+                    ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val importedBeforeRecovery = if (localAttemptStart != null) {
+                GatewaySystemSmsInboxRecovery.importActiveAttemptReplies(applicationContext, inbox, localAttemptStart)
+            } else 0
+            val earlyProcessor = Gateway3030InboxProcessor(inbox, gate)
+            val earlyIntake = earlyProcessor.processUnassigned()
+            val earlySubmitted = earlyProcessor.submitAcceptedPending(
+                controller = controller,
+                ledger = ledger,
+                leaseTokens = leaseTokens
+            )
+            if (earlySubmitted > 0) {
+                return "Reconciled $earlySubmitted verified 3030 reply/replies from the durable inbox before queue recovery. No SMS resend."
+            }
+
             val recovery = GatewayDispatchRecoveryAdapter().reconcile(
                 controller = controller,
                 ledger = ledger,
