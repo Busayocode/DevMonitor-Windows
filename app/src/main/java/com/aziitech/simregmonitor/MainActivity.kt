@@ -729,6 +729,20 @@ class MainActivity : ComponentActivity() {
         val checkerStore = if (selectedTab == 6) partnerCheckerStore else deviceCheckerStore
         val activeSmsHistoryStore = if (selectedTab == 6) partnerSmsHistoryStore else deviceSmsHistoryStore
 
+        // Integrity alerts expire at the local calendar-day boundary. The persisted
+        // result/warning remains in history for baseline and audit calculations.
+        var dailyAlertDate by remember { mutableStateOf(java.time.LocalDate.now()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                val zone = java.time.ZoneId.systemDefault()
+                val now = java.time.ZonedDateTime.now(zone)
+                val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(zone)
+                delay(java.time.Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1L))
+                dailyAlertDate = java.time.LocalDate.now(zone)
+                partnerSummaryWarning = null
+            }
+        }
+
         // Restore the latest completed outcome from each menu's own daily-history DB.
         // History is authoritative when the active snapshot is missing or older; the
         // two checker scopes remain isolated and no SMS request is started here.
@@ -1172,7 +1186,7 @@ class MainActivity : ComponentActivity() {
 
         fun openDeviceMonitorPaymentCard(code: String) {
             val canonical = canonicalDeviceCode(code)
-            records[canonical]?.qualityWarning?.let { warning ->
+            records[canonical]?.activeQualityWarning(dailyAlertDate)?.let { warning ->
                 paymentGateMessageCode = canonical
                 paymentGateMessage = "Payment progression is paused because the latest 3030 MTD result is highly questionable. $warning Recheck this device and use a trusted result before opening Earning Progress."
                 return
@@ -2443,7 +2457,7 @@ class MainActivity : ComponentActivity() {
         fun updateRecord(code: String, record: QueryRecord) {
             // MTD is the integrity source. Active/Bar48/Bar96 movements are not anomaly inputs.
             // Suspicious results are preserved but excluded from later baselines and peer means.
-            val previousWarning = records[code]?.qualityWarning
+            val previousWarning = records[code]?.activeQualityWarning(dailyAlertDate)
             val currentMtd = record.result?.mtd
             val integrityWarning = if (record.status == AttemptStatus.SUCCESS && currentMtd != null) {
                 val completedDate = java.time.Instant.ofEpochMilli(record.completedAt)
@@ -2532,7 +2546,7 @@ class MainActivity : ComponentActivity() {
                         firstAttemptStatus = existing?.firstAttemptStatus,
                         completedAt = sms.receivedAt
                     ))
-                    if (checkerSession === deviceCheckerSession && records[code]?.qualityWarning == null) deviceCheckerStore.recordObservation(parsed)
+                    if (checkerSession === deviceCheckerSession && records[code]?.activeQualityWarning(dailyAlertDate) == null) deviceCheckerStore.recordObservation(parsed)
                     recovered++
                 }
                 checkerStore.pruneSmsQueryAttempts()
@@ -2901,7 +2915,7 @@ class MainActivity : ComponentActivity() {
                                         val provenance = "$gatewayId • $checkedAt"
                                         hybridRemoteProvenance = hybridRemoteProvenance + (code to provenance)
                                         checkerStore.setSetting("gateway_hybrid_result_source:$code", provenance)
-                                        if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) runProfileStore.recordObservation(result)
+                                        if (runTab != 6 && resultStatus == AttemptStatus.SUCCESS && records[code]?.activeQualityWarning(dailyAlertDate) == null) runProfileStore.recordObservation(result)
                                         merged.add(code)
                                         continue
                                     }
@@ -3109,7 +3123,7 @@ class MainActivity : ComponentActivity() {
                                                                 val provenance = gateway + " • " + checkedAt
                                                                 hybridRemoteProvenance = hybridRemoteProvenance + (id to provenance)
                                                                 checkerStore.setSetting("gateway_hybrid_result_source:" + id, provenance)
-                                                                if (runTab != 6 && status == AttemptStatus.SUCCESS && records[id]?.qualityWarning == null) runProfileStore.recordObservation(result)
+                                                                if (runTab != 6 && status == AttemptStatus.SUCCESS && records[id]?.activeQualityWarning(dailyAlertDate) == null) runProfileStore.recordObservation(result)
                                                                 merged.add(id)
                                                             } else if (state == "FAILED" || state == "AMBIGUOUS" || state == "CANCELLED") {
                                                                 val ambiguous = state == "AMBIGUOUS"
@@ -3323,7 +3337,7 @@ class MainActivity : ComponentActivity() {
                                 firstAttemptStatus = previous?.firstAttemptStatus ?: existing?.status
                             )
                         )
-                        if (runTab != 6 && records[code]?.qualityWarning == null) runProfileStore.recordObservation(matched)
+                        if (runTab != 6 && records[code]?.activeQualityWarning(dailyAlertDate) == null) runProfileStore.recordObservation(matched)
                         message = "Completed: $code"
                         maybeShowInterstitialAfterQualifiedEvent()
                     } else {
@@ -3543,7 +3557,7 @@ class MainActivity : ComponentActivity() {
                                         1, 1, resultStatus, result,
                                         firstAttemptStatus = records[code]?.firstAttemptStatus
                                     ))
-                                    if (checkerSession === deviceCheckerSession && resultStatus == AttemptStatus.SUCCESS && records[code]?.qualityWarning == null) deviceCheckerStore.recordObservation(result)
+                                    if (checkerSession === deviceCheckerSession && resultStatus == AttemptStatus.SUCCESS && records[code]?.activeQualityWarning(dailyAlertDate) == null) deviceCheckerStore.recordObservation(result)
                                     val source = (cached?.optString("gateway_id")?.take(8) ?: "Gateway") + " • " + checkedAt
                                     hybridRemoteProvenance = hybridRemoteProvenance + (code to source)
                                     checkerStore.setSetting("gateway_hybrid_result_source:$code", source)
@@ -3684,7 +3698,7 @@ class MainActivity : ComponentActivity() {
             records[it]?.status == AttemptStatus.TIMEOUT ||
                 records[it]?.status == AttemptStatus.SEND_FAILED
         }
-        val successful = records.values.count { it.status == AttemptStatus.SUCCESS && it.qualityWarning == null }
+        val successful = records.values.count { it.status == AttemptStatus.SUCCESS && it.activeQualityWarning(dailyAlertDate) == null }
         val notFound = records.values.count { it.status == AttemptStatus.NOT_FOUND }
         val timeouts = records.values.count { it.status == AttemptStatus.TIMEOUT }
         val sendFailed = records.values.count { it.status == AttemptStatus.SEND_FAILED }
@@ -7941,7 +7955,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         item {
-                            val questionable = codes.mapNotNull { code -> records[code]?.qualityWarning?.let { code to it } }
+                            val questionable = codes.mapNotNull { code -> records[code]?.activeQualityWarning(dailyAlertDate)?.let { code to it } }
                             if (questionable.isNotEmpty()) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
@@ -7984,7 +7998,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Text("${record?.status?.name ?: "NOT CHECKED"} • Sent ${record?.repetitionsSent ?: 0}×")
                                         record?.result?.let { result -> Text("Today ${result.today ?: "-"}  •  MTD ${result.mtd ?: "-"}  •  B48 ${result.bar48 ?: "-"}  •  B96 ${result.bar96 ?: "-"}") }
-                                        record?.qualityWarning?.let {
+                                        record?.activeQualityWarning(dailyAlertDate)?.let {
                                             Text("⚠ HIGHLY QUESTIONABLE RESULT", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold)
                                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                         }
@@ -7994,8 +8008,8 @@ class MainActivity : ComponentActivity() {
                                                 DevMonitorOutlinedButton(
                                                     onClick = { openDeviceMonitorPaymentCard(code) },
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    enabled = record?.qualityWarning == null
-                                                ) { Text(if (record?.qualityWarning == null) "Open Payment Estimate" else "RESULT NEEDS REVIEW") }
+                                                    enabled = record?.activeQualityWarning(dailyAlertDate) == null
+                                                ) { Text(if (record?.activeQualityWarning(dailyAlertDate) == null) "Open Payment Estimate" else "RESULT NEEDS REVIEW") }
                                             }
                                             TextButton(onClick = {
                                                 recheckPriorityCodes.clear()
@@ -8075,8 +8089,8 @@ class MainActivity : ComponentActivity() {
                             val flag = liveDashboard.flags.firstOrNull { it.code == code }
                             val result = record?.result
                             val ownershipLabel = if (Ownership.from(code) == Ownership.COMPANY) "COMPANY" else "PARTNER"
-                            val statusLabel = if (record?.qualityWarning != null) "QUESTIONABLE" else record?.status?.name ?: "NOT CHECKED"
-                            val cardAccent = if (flag != null || record?.qualityWarning != null) {
+                            val statusLabel = if (record?.activeQualityWarning(dailyAlertDate) != null) "QUESTIONABLE" else record?.status?.name ?: "NOT CHECKED"
+                            val cardAccent = if (flag != null || record?.activeQualityWarning(dailyAlertDate) != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 when (index % 3) {
@@ -8264,7 +8278,7 @@ class MainActivity : ComponentActivity() {
                                     flag?.let {
                                         Text(it.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
-                                    record?.qualityWarning?.let {
+                                    record?.activeQualityWarning(dailyAlertDate)?.let {
                                         Text("⚠ HIGHLY QUESTIONABLE RESULT", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold)
                                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
@@ -8293,8 +8307,8 @@ class MainActivity : ComponentActivity() {
                                                         openDeviceMonitorPaymentCard(code)
                                                     },
                                                     modifier = Modifier.weight(1f),
-                                                    enabled = record?.qualityWarning == null
-                                                ) { Text(if (record?.qualityWarning == null) "EARNING PROGRESS" else "RESULT NEEDS REVIEW") }
+                                                    enabled = record?.activeQualityWarning(dailyAlertDate) == null
+                                                ) { Text(if (record?.activeQualityWarning(dailyAlertDate) == null) "EARNING PROGRESS" else "RESULT NEEDS REVIEW") }
                                                 DevMonitorOutlinedButton(
                                                     onClick = {
                                                     recheckPriorityCodes.clear()
