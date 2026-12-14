@@ -46,8 +46,8 @@ checks = {
     "manifest registers the operation foreground service": 'android:name=".OperationForegroundService"' in manifest,
     "manifest declares data-sync foreground permission": "android.permission.FOREGROUND_SERVICE_DATA_SYNC" in manifest,
     "manifest declares data-sync service type": 'android:foregroundServiceType="dataSync"' in manifest,
-    "release version is advanced to v373": re.search(r"versionCode\s*=\s*373\b", gradle) is not None,
-    "release version name is v373": "5.0.0-GATEWAY-EDITION-STARTUP-FIREBASE-AUTOINIT-V373" in gradle,
+    "release version is advanced to v374": re.search(r"versionCode\s*=\s*374\b", gradle) is not None,
+    "release version name is v374": "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V374" in gradle,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
