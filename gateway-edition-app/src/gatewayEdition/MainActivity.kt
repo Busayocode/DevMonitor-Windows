@@ -4709,20 +4709,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 saveMyDevices(found)
                                 monthToMonthComparison = null
-                                // Persist the SMS Checker working set independently of whichever
-                                // menu is currently selected. Preserve its latest per-device records.
-                                deviceCheckerSession.codes.value = finalCodes
-                                deviceCheckerSession.records.value = deviceCheckerSession.records.value.filterKeys { recordCode ->
-                                    finalCodes.any { it.equals(recordCode, ignoreCase = true) }
-                                }
-                                withContext(Dispatchers.IO) {
-                                    deviceCheckerStore.saveCurrent(finalCodes, deviceCheckerSession.records.value)
-                                }
-                                if (checkerSession === deviceCheckerSession) {
-                                    codes = finalCodes
-                                    records = deviceCheckerSession.records.value
-                                    persist()
-                                }
+                                codes = found
+                                records = emptyMap()
+                                persist()
                                 if (found.isEmpty()) {
                                     message = "No devices matched partner Trade Code $resolved in the loaded report."
                                 } else {
@@ -5143,9 +5132,20 @@ class MainActivity : ComponentActivity() {
                                 } else {
                                     importedSimRegReport = null
                                 }
-                                codes = found
-                                records = emptyMap()
-                                persist()
+                                // Persist the SMS Checker working set independently of whichever
+                                // menu is currently selected. Preserve its latest per-device records.
+                                deviceCheckerSession.codes.value = finalCodes
+                                deviceCheckerSession.records.value = deviceCheckerSession.records.value.filterKeys { recordCode ->
+                                    finalCodes.any { it.equals(recordCode, ignoreCase = true) }
+                                }
+                                withContext(Dispatchers.IO) {
+                                    deviceCheckerStore.saveCurrent(finalCodes, deviceCheckerSession.records.value)
+                                }
+                                if (checkerSession === deviceCheckerSession) {
+                                    codes = finalCodes
+                                    records = deviceCheckerSession.records.value
+                                    persist()
+                                }
                                 val partnersMenuEligible = targetProfile.userType.trim().let {
                                     it.equals("STAFF", ignoreCase = true) || it.equals("PARTNER", ignoreCase = true)
                                 }
