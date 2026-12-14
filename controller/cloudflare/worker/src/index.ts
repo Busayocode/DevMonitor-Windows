@@ -588,7 +588,7 @@ async function handle(req:Request,env:Env):Promise<Response>{
     const lateReplyRecovery=mayAcceptLateReplyAfterDisconnect({
      attemptState:a.state,jobState:a.job_state,failureCode:a.failure_code,
      activeAttemptId:a.active_attempt_id,attemptId:b.attempt_id,
-     smsSentAt:a.sms_sent_at,replyDeadlineAt:a.reply_deadline_at,receivedAt:b.received_at
+     sendStartedAt:a.send_started_at,smsSentAt:a.sms_sent_at,replyDeadlineAt:a.reply_deadline_at,receivedAt:b.received_at
     });
     if(!validText(b.business_date,10)||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(b.business_date)||Number.isNaN(Date.parse(b.business_date+"T00:00:00Z"))||new Date(b.business_date+"T00:00:00Z").toISOString().slice(0,10)!==b.business_date||!validText(b.checked_at,64)||!validText(b.received_at,64)||!validText(b.parser_version,40)||!b.values||typeof b.values!=="object"||!onlyKeys(b.values,["status","rawMessage","todayCount","mtdCount","todaySimRegCount","mtdSimRegCount","active","bar48","bar96","duplicates","monthlyTarget","reportDateTime"])||(!["LEASED","SENDING","AWAITING_REPLY"].includes(a.state)&&!lateReplyRecovery)||(!["LEASED","SENDING","AWAITING_REPLY"].includes(a.job_state)&&!lateReplyRecovery))throw new ApiError(409,"Result does not match live attempt");
     if(b.values.status!=null&&!["SUCCESS","NOT_FOUND"].includes(b.values.status))throw new ApiError(400,"Invalid Full-app SMS result status");
