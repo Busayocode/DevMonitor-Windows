@@ -37,6 +37,32 @@ export function maySafelyRetryExpiredAttempt(state: AttemptState, sendStartedAt?
   return state === "LEASED" && !sendStartedAt && !smsSentAt;
 }
 
+/**
+ * A late transport is recoverable only when the controller timed out an already
+ * confirmed SMS send, the reply was received inside that original reply window,
+ * and this attempt is still the job's active attempt. This never authorizes resend.
+ */
+export function mayAcceptLateReplyAfterDisconnect(input: {
+  attemptState: string;
+  jobState: string;
+  failureCode?: string | null;
+  activeAttemptId?: string | null;
+  attemptId: string;
+  smsSentAt?: string | null;
+  replyDeadlineAt?: string | null;
+  receivedAt: string;
+}): boolean {
+  if (input.attemptState !== "AMBIGUOUS" || input.jobState !== "AMBIGUOUS" ||
+      input.failureCode !== "REPLY_WINDOW_EXPIRED" ||
+      !input.activeAttemptId || input.activeAttemptId !== input.attemptId ||
+      !input.smsSentAt || !input.replyDeadlineAt) return false;
+  const sent = Date.parse(input.smsSentAt);
+  const deadline = Date.parse(input.replyDeadlineAt);
+  const received = Date.parse(input.receivedAt);
+  return Number.isFinite(sent) && Number.isFinite(deadline) && Number.isFinite(received) &&
+    deadline >= sent && received >= sent && received <= deadline;
+}
+
 export function requiresGatewayQuarantine(state: AttemptState): boolean {
   return state === "SENDING" || state === "AWAITING_REPLY" || state === "AMBIGUOUS";
 }
