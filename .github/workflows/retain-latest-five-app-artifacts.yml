@@ -29,6 +29,7 @@ jobs:
             const categories = {
               full: name =>
                 name.startsWith('DevMonitor-Full-') ||
+                name.startsWith('DevMonitor-Android-APK-') ||
                 name.startsWith('DevMonitor-4.7.0-TARGET-') ||
                 name === 'DevMonitor-Signed-Release-APK-SHA256',
               gatewayEdition: name =>
@@ -39,8 +40,12 @@ jobs:
               pc: name =>
                 name.startsWith('DevMonitor-PC-') ||
                 name === 'DevMonitor-Windows-Installer' ||
-                name === 'DevMonitor-Windows-Portable'
+                name === 'DevMonitor-Windows-Portable',
+              legacyCombined: name =>
+                name === 'DevMonitor-Android-26th-25th-APKs' ||
+                name === 'DevMonitor-5.0-Android-Full-GatewayEdition-Worker-release-apks'
             };
+            const keepBuilds = { full: 5, gatewayEdition: 5, gatewayWorker: 5, pc: 5, legacyCombined: 1 };
 
             const artifacts = await github.paginate(
               github.rest.actions.listArtifactsForRepo,
@@ -87,10 +92,10 @@ jobs:
               }
 
               core.info(
-                `${appType}: ${builds.length} builds; retaining newest 5 completed builds plus ${active.length} active build(s).`
+                `${appType}: ${builds.length} builds; retaining newest ${keepBuilds[appType]} completed build(s) plus ${active.length} active build(s).`
               );
 
-              for (const build of completed.slice(5)) {
+              for (const build of completed.slice(keepBuilds[appType])) {
                 for (const artifact of build.artifacts) {
                   core.info(`Deleting ${appType} artifact ${artifact.name} (ID ${artifact.id}).`);
                   await github.rest.actions.deleteArtifact({
@@ -100,4 +105,4 @@ jobs:
               }
             }
 
-            core.info('Retention pass complete. Unclassified artifacts (such as source ZIPs, reports, and combined bundles) were left untouched.');
+            core.info('Retention pass complete. Unclassified artifacts (including source ZIP archives, source-review files, and diagnostics) were left untouched. Legacy combined Android bundles are separately limited to the newest completed bundle.');
