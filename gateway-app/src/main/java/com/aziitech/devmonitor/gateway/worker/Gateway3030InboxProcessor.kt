@@ -104,6 +104,17 @@ class Gateway3030InboxProcessor(
                 return@forEach
             }
             val attempt = ledger.loadAttempts(jobId).firstOrNull { it.attemptId == attemptId }
+            if (attempt?.state == GatewayAttemptState.COMPLETED) {
+                // The controller POST was acknowledged and the local ledger was saved,
+                // but the process may have stopped before the inbox row was marked submitted.
+                inbox.markDecision(
+                    row.fingerprint,
+                    "SUBMITTED_TO_CONTROLLER",
+                    "Local durable attempt already records controller acknowledgement; no replay required"
+                )
+                submitted++
+                return@forEach
+            }
             if (attempt == null || attempt.state != GatewayAttemptState.AWAITING_REPLY) {
                 inbox.markSubmissionUncertain(row.fingerprint, "Matching durable attempt is missing or no longer awaiting a reply")
                 gate.quarantine("3030 reply does not match an awaiting durable attempt")
