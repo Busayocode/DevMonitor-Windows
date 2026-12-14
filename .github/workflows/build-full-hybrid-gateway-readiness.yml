@@ -75,7 +75,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionCode = 379' app/build.gradle.kts
+          grep -q 'versionCode = 380' app/build.gradle.kts
           grep -q 'versionName = "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V380"' app/build.gradle.kts
 
       - name: Verify Firebase Crashlytics release instrumentation
