@@ -84,14 +84,14 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 373
-        versionName = "5.0.0-GATEWAY-EDITION-STARTUP-FIREBASE-AUTOINIT-V373"
+        versionCode = 374
+        versionName = "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V374"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-4714577695045180~3822025586\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/7739370665\"")
         buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/9511512135\"")
-        buildConfigField("Boolean", "MONETIZED_BUILD", "false")
+        buildConfigField("Boolean", "MONETIZED_BUILD", "true")
         buildConfigField("String", "BILLING_MONTHLY_PRODUCT_ID", "\"fieldpulse_remove_ads_monthly\"")
         buildConfigField("String", "BILLING_YEARLY_PRODUCT_ID", "\"fieldpulse_remove_ads_yearly\"")
         buildConfigField("String", "FEEDBACK_WEB_APP_URL", "\"\"")
