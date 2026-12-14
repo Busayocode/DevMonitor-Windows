@@ -48,6 +48,7 @@ export function mayAcceptLateReplyAfterDisconnect(input: {
   failureCode?: string | null;
   activeAttemptId?: string | null;
   attemptId: string;
+  sendStartedAt?: string | null;
   smsSentAt?: string | null;
   replyDeadlineAt?: string | null;
   receivedAt: string;
@@ -55,12 +56,13 @@ export function mayAcceptLateReplyAfterDisconnect(input: {
   if (input.attemptState !== "AMBIGUOUS" || input.jobState !== "AMBIGUOUS" ||
       input.failureCode !== "REPLY_WINDOW_EXPIRED" ||
       !input.activeAttemptId || input.activeAttemptId !== input.attemptId ||
-      !input.smsSentAt || !input.replyDeadlineAt) return false;
+      !input.sendStartedAt || !input.smsSentAt || !input.replyDeadlineAt) return false;
+  const started = Date.parse(input.sendStartedAt);
   const sent = Date.parse(input.smsSentAt);
   const deadline = Date.parse(input.replyDeadlineAt);
   const received = Date.parse(input.receivedAt);
-  return Number.isFinite(sent) && Number.isFinite(deadline) && Number.isFinite(received) &&
-    deadline >= sent && received >= sent && received <= deadline;
+  return Number.isFinite(started) && Number.isFinite(sent) && Number.isFinite(deadline) && Number.isFinite(received) &&
+    sent >= started && deadline >= sent && received >= started && received <= deadline;
 }
 
 export function requiresGatewayQuarantine(state: AttemptState): boolean {
