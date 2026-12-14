@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "276884313547",
+    "project_id": "fieldpulse-b3eb3",
+    "storage_bucket": "fieldpulse-b3eb3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:276884313547:android:d9fb924e6fecb10c04d24e",
+        "android_client_info": {
+          "package_name": "com.aziitech.devmonitor.gatewayedition"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "276884313547-io3of4dq1830bf9fmd514gf7qfb601ff.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBqnnXrXuIj5JJBNvQqReLWMfbCtCli7Rw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "276884313547-io3of4dq1830bf9fmd514gf7qfb601ff.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
