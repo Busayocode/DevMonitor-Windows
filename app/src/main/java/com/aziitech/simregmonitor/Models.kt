@@ -71,6 +71,18 @@ data class QueryRecord(
     val qualityWarning: String? = null
 )
 
+
+/** An integrity alert is active only on the local calendar day of its result.
+ * The persisted warning remains in history so it can still be excluded from trusted
+ * baselines; this helper only controls the active alert presentation. */
+fun QueryRecord.activeQualityWarning(localDate: java.time.LocalDate): String? {
+    val warning = qualityWarning ?: return null
+    val resultDate = java.time.Instant.ofEpochMilli(completedAt)
+        .atZone(java.time.ZoneId.systemDefault())
+        .toLocalDate()
+    return warning.takeIf { resultDate == localDate }
+}
+
 data class SavedQueryList(val name: String, val codes: List<String>)
 data class ZeroDeviceCandidate(
     val code: String,
