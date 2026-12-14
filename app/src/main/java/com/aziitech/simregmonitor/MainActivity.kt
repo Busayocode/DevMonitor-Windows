@@ -5184,8 +5184,10 @@ class MainActivity : ComponentActivity() {
                                 }
                                 saveMyDevices(found)
                                 monthToMonthComparison = null
-                                codes = found
-                                records = emptyMap()
+                                codes = finalCodes
+                                records = records.filterKeys { recordCode ->
+                                    finalCodes.any { it.equals(recordCode, ignoreCase = true) }
+                                }
                                 persist()
                                 if (found.isEmpty()) {
                                     message = "No devices matched partner Trade Code $resolved in the loaded report."
@@ -5543,9 +5545,18 @@ class MainActivity : ComponentActivity() {
                                     message = "Select one device for the Agent profile before continuing."
                                     return@launch
                                 }
-                                val finalCodes = if (profileType == "AGENT") {
-                                    listOf(canonicalDeviceCode(profileDeviceId)).filter { it.isNotBlank() }
-                                } else found
+                                // Preserve devices already saved under this profile. Company
+                                // directory/report data is seed data, not an authoritative device list.
+                                val preservedCodes = if (creatingProfile) emptyList() else {
+                                    editingProfile?.codes.orEmpty() +
+                                        if (editingProfile?.id == activeProfileId) savedMyDevices() else emptyList()
+                                }
+                                val finalCodes = mergeProfileDeviceCodes(
+                                    discoveredCodes = found,
+                                    preservedCodes = preservedCodes,
+                                    userType = profileType,
+                                    agentDeviceId = profileDeviceId
+                                )
                                 val targetId = if (creatingProfile) UUID.randomUUID().toString() else (editingProfile?.id ?: activeProfileId ?: "default")
                                 val targetProfile = DeviceProfile(
                                     id = targetId,
