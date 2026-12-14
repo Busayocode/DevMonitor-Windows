@@ -430,6 +430,81 @@ public partial class MainWindow : Window
         w.Content=new DockPanel{Children={box,save}};DockPanel.SetDock(save,Dock.Bottom);w.ShowDialog();
     }
 
+    private void ManageSmsCheckerDevices()
+    {
+        var window = new Window
+        {
+            Title = "Manage SMS Checker devices",
+            Width = 620,
+            Height = 620,
+            MinWidth = 480,
+            MinHeight = 420,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+        var root = new DockPanel { Margin = new Thickness(14) };
+        var heading = new StackPanel();
+        heading.Children.Add(H("Manage devices", 20));
+        heading.Children.Add(P("Edit and save one device at a time. Saving a device keeps this window open so you can continue with another device."));
+        DockPanel.SetDock(heading, Dock.Top);
+        root.Children.Add(heading);
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var status = new TextBlock { Text = "Changes are saved individually.", Margin = new Thickness(0, 8, 12, 8), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var close = new Button { Content = "Done", Padding = new Thickness(18, 8, 18, 8), Margin = new Thickness(8) };
+        close.Click += (_, _) => window.Close();
+        footer.Children.Add(status);
+        footer.Children.Add(close);
+        DockPanel.SetDock(footer, Dock.Bottom);
+        root.Children.Add(footer);
+        var list = new StackPanel();
+        var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        root.Children.Add(scroll);
+
+        void RenderRows()
+        {
+            list.Children.Clear();
+            var devices = _db.MyDevices();
+            if (devices.Count == 0)
+            {
+                list.Children.Add(P("No devices are currently saved."));
+                return;
+            }
+            foreach (var original in devices)
+            {
+                var editor = new TextBox { Text = original, MinWidth = 240, Height = 36, Margin = new Thickness(0, 0, 8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+                var save = new Button { Content = "Save", Padding = new Thickness(16, 6, 16, 6), VerticalAlignment = VerticalAlignment.Center };
+                var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5), LastChildFill = true };
+                DockPanel.SetDock(save, Dock.Right);
+                row.Children.Add(save);
+                row.Children.Add(editor);
+                list.Children.Add(row);
+                save.Click += (_, _) =>
+                {
+                    var updatedCode = editor.Text.Trim().ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(updatedCode))
+                    {
+                        status.Text = "A device code cannot be blank.";
+                        return;
+                    }
+                    var current = _db.MyDevices();
+                    if (current.Any(x => !string.Equals(x, original, StringComparison.OrdinalIgnoreCase) &&
+                                         string.Equals(x.Trim(), updatedCode, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        status.Text = "That device code already exists in the list.";
+                        return;
+                    }
+                    var updated = current.Select(x => string.Equals(x, original, StringComparison.OrdinalIgnoreCase) ? updatedCode : x).ToList();
+                    _db.ReplaceMyDevices(updated);
+                    status.Text = "Saved " + original + " as " + updatedCode + ". You can edit another device.";
+                    RenderRows();
+                };
+            }
+        }
+
+        window.Content = root;
+        RenderRows();
+        window.ShowDialog();
+    }
     private UIElement ReportPage()
     {
         var root=new StackPanel();
@@ -796,6 +871,7 @@ public partial class MainWindow : Window
         root.Children.Add(Card(Stack(
             H("SMS Checker"),
             P("Windows cannot directly receive an Android SIM's SMS. It can, however, store and use results delivered from the phone app or pasted/imported locally. No SMS is sent from Windows."),
+            B("Manage devices",(_,_)=>ManageSmsCheckerDevices()),
             new WrapPanel{Children={
                 new TextBlock{Text="Device",VerticalAlignment=VerticalAlignment.Center},code,
                 new TextBlock{Text="Status",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,0,0)},status
