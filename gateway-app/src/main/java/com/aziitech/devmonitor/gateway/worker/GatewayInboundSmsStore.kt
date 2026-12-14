@@ -155,7 +155,7 @@ class GatewayInboundSmsStore(context: Context) {
     fun markSubmissionStarted(fingerprint: String): Boolean {
         val values = ContentValues().apply {
             put("processing_state", "SUBMISSION_IN_PROGRESS")
-            put("decision_note", "Controller result POST started; restart recovery must treat outcome as uncertain")
+            put("decision_note", "Controller result POST started; exact attempt-bound replay remains safe after interruption")
         }
         return helper.writableDatabase.update(
             "inbound_3030", values,
