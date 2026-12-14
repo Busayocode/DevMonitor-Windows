@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyCancellation, cooldownExpiry, maySafelyRetryExpiredAttempt, queueExpiryCutoff, replyTimeoutSeconds, requiresGatewayQuarantine } from "./safety";
+import { classifyCancellation, cooldownExpiry, mayAcceptLateReplyAfterDisconnect, maySafelyRetryExpiredAttempt, queueExpiryCutoff, replyTimeoutSeconds, requiresGatewayQuarantine } from "./safety";
 
 describe("Gateway timing and cancellation safety", () => {
   it("expires unclaimed queue work after six hours", () => {
@@ -24,4 +24,18 @@ describe("Gateway timing and cancellation safety", () => {
     expect(requiresGatewayQuarantine("AWAITING_REPLY")).toBe(true);
     expect(requiresGatewayQuarantine("AMBIGUOUS")).toBe(true);
   });
+  it("accepts a reply received inside the original window after a reply-timeout transition", () => {
+    const base = {
+      attemptState: "AMBIGUOUS", jobState: "AMBIGUOUS", failureCode: "REPLY_WINDOW_EXPIRED",
+      activeAttemptId: "attempt-1", attemptId: "attempt-1",
+      smsSentAt: "2026-12-14T10:00:00.000Z", replyDeadlineAt: "2026-12-14T10:02:00.000Z",
+      receivedAt: "2026-12-14T10:01:59.000Z"
+    };
+    expect(mayAcceptLateReplyAfterDisconnect(base)).toBe(true);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, receivedAt:"2026-12-14T10:02:00.001Z"})).toBe(false);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, activeAttemptId:"new-attempt"})).toBe(false);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, failureCode:"SEND_STATE_UNCERTAIN"})).toBe(false);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, smsSentAt:null})).toBe(false);
+  });
+
 });
