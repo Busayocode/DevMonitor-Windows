@@ -2214,6 +2214,7 @@ class MainActivity : ComponentActivity() {
             records = records.entries.associate { (key, value) ->
                 (if (key.trim().uppercase(Locale.US) == oldKey) newCode else key) to value
             }
+            if (selectedSmsDeviceCodes.remove(oldCode)) selectedSmsDeviceCodes.add(newCode)
             persist()
             if (selectedTab != 6) {
                 val updatedProfileCodes = savedMyDevices().map {
