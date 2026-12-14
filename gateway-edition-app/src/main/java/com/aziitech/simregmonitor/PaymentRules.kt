@@ -91,7 +91,7 @@ object PaymentRules {
     }
 
     fun paymentCycleStartYearMonth(date: LocalDate): YearMonth =
-        if (date.dayOfMonth >= 21) YearMonth.of(date.year, date.monthValue)
+        if (date.dayOfMonth >= 26) YearMonth.of(date.year, date.monthValue)
         else YearMonth.from(date).minusMonths(1)
 
     /** The live payment cycle is always bounded by the real current date.
@@ -101,10 +101,10 @@ object PaymentRules {
 
     fun paymentCycleForDate(date: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate> {
         val asOf = currentAwareDate(date)
-        return if (asOf.dayOfMonth >= 21) {
-            asOf.withDayOfMonth(21) to asOf.plusMonths(1).withDayOfMonth(20)
+        return if (asOf.dayOfMonth >= 26) {
+            asOf.withDayOfMonth(26) to asOf.plusMonths(1).withDayOfMonth(25)
         } else {
-            asOf.minusMonths(1).withDayOfMonth(21) to asOf.withDayOfMonth(20)
+            asOf.minusMonths(1).withDayOfMonth(26) to asOf.withDayOfMonth(25)
         }
     }
 
@@ -116,24 +116,24 @@ object PaymentRules {
     /**
      * Primary My Devices working window.
      *
-     * Days 1–20: keep the active payment-cycle history from the previous
-     * month's 21st through today, because that is still the live cycle.
+     * Days 1–25: keep the active payment-cycle history from the previous
+     * month's 26th through today, because that is still the live cycle.
      *
-     * Day 21 onward: discard the previous month's 21st–month-end portion from
-     * the working view and keep only the current month's 1st through today.
+     * Day 26 onward: start a new working view at the current month's 26th and
+     * keep that cycle's records through today.
      * The authoritative company database retains the complete history.
      *
      * Examples:
-     * 2026-09-20 => 2026-08-21..2026-09-20
-     * 2026-09-21 => 2026-09-01..2026-09-21
-     * 2026-10-05 => 2026-09-21..2026-10-05
+     * 2026-09-25 => 2026-08-26..2026-09-25
+     * 2026-09-26 => 2026-09-26..2026-09-26
+     * 2026-10-05 => 2026-09-26..2026-10-05
      */
     fun myDevicesWorkingWindow(date: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate> {
         val asOf = currentAwareDate(date)
-        return if (asOf.dayOfMonth >= 21) {
-            asOf.withDayOfMonth(1) to asOf
+        return if (asOf.dayOfMonth >= 26) {
+            asOf.withDayOfMonth(26) to asOf
         } else {
-            asOf.minusMonths(1).withDayOfMonth(21) to asOf
+            asOf.minusMonths(1).withDayOfMonth(26) to asOf
         }
     }
 }
