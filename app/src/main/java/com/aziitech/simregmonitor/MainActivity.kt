@@ -7044,7 +7044,7 @@ class MainActivity : ComponentActivity() {
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            "This payment cycle closes on the 20th. When you are ready, refresh the dashboard and payment progression to review the latest figures. DevMonitor will not run these operations automatically.",
+                                            "This payment cycle closes on the 25th. When you are ready, refresh the dashboard and payment progression to review the latest figures. DevMonitor will not run these operations automatically.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
