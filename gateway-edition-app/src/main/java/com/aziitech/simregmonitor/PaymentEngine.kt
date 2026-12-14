@@ -98,7 +98,7 @@ object PaymentEngine {
             } else null
             val reportImportedAt = companyStore?.latestReportImportedAtCovering(asOf)
 
-            if (asOf.dayOfMonth >= 21) {
+            if (requiresCurrentMonthBaseline(asOf)) {
                 // The payment cycle begins on the 26th, but SMS Active is cumulative
                 // from the 1st of the calendar month. Therefore the only correct
                 // current-cycle calculation is:
@@ -122,7 +122,7 @@ object PaymentEngine {
                         if (baseline == null) {
                             "Insufficient historical data: establish the activation value through $boundary from Device Monitor or a Loaded Report, then refresh Device Monitor."
                         } else {
-                            "No current Device Monitor Active observation is available after the 20th."
+                            "No current Device Monitor Active observation is available after the 25th."
                         }
                     )
                 }
@@ -141,7 +141,7 @@ object PaymentEngine {
                 )
 
                 // A current-month cumulative Active value is not a valid payment-cycle
-                // progression unless the historical baseline through the 20th exists.
+                // progression unless the historical baseline through the 25th exists.
                 // Do not silently substitute zero: keep the estimate unavailable until
                 // Device Monitor or a qualifying Loaded Report establishes that baseline.
                 if (baseline == null) {
