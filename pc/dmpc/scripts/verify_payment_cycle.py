@@ -1,7 +1,7 @@
 from pathlib import Path
 
-rules = Path("pc/dmpc/PaymentRules.cs").read_text(encoding="utf-8")
-window = Path("pc/dmpc/MainWindow.xaml.cs").read_text(encoding="utf-8")
+rules = Path("PaymentRules.cs").read_text(encoding="utf-8")
+window = Path("MainWindow.xaml.cs").read_text(encoding="utf-8")
 required_rules = [
     "date.Day >= 26",
     "date.Month,26",
