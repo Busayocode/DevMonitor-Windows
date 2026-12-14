@@ -5066,7 +5066,7 @@ class MainActivity : ComponentActivity() {
                                 // directory/report data is seed data, not an authoritative device list.
                                 val preservedCodes = if (creatingProfile) emptyList() else {
                                     editingProfile?.codes.orEmpty() +
-                                        if (editingProfile?.id == activeProfileId) savedMyDevices() else emptyList()
+                                        if (editingProfile?.id == activeProfileId) (savedMyDevices() + codes) else emptyList()
                                 }
                                 val finalCodes = mergeProfileDeviceCodes(
                                     discoveredCodes = found,
