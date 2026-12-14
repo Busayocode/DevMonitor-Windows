@@ -285,6 +285,32 @@ class GatewaySmsTransactionGate(
         ))
     }
 
+    /**
+     * Clears only the matching local timeout quarantine after the controller has
+     * acknowledged the exact attempt's reply. This is not an operator override.
+     */
+    @Synchronized
+    fun resolveQuarantineAfterVerifiedReply(
+        attemptId: String,
+        resolutionNote: String,
+        controllerConfirmedCompletion: Boolean
+    ): Boolean {
+        require(attemptId.isNotBlank() && resolutionNote.isNotBlank())
+        if (!controllerConfirmedCompletion) return false
+        val current = store.load()
+        val active = current.transaction ?: return false
+        if (current.state != SmsChannelState.QUARANTINED || active.attemptId != attemptId) return false
+        store.save(current.copy(
+            state = SmsChannelState.IDLE,
+            transaction = null,
+            drainUntil = null,
+            cancellationCooldownUntil = null,
+            cancellationRequestedAt = null,
+            lastResolutionNote = "Controller-confirmed reply for $attemptId: ${resolutionNote.take(180)}"
+        ))
+        return true
+    }
+
     @Synchronized
     fun resolveQuarantineByOperator(
         operatorId: String,
