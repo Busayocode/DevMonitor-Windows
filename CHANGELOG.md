@@ -1,3 +1,11 @@
+## 2026-12-14 — Exact source commits locked for the four published builds
+
+- Verified the actual GitHub Actions `head_branch` and `head_sha` for Full v380, Gateway Edition v372, Gateway Worker v387 and DevMonitor PC v4.7.0.361. All four runs used `feature/device-partner-code-rules-all-apps`; the exact source commit for each is recorded in [docs/BUILD_SOURCE_BASELINE_2026-12-14.md](docs/BUILD_SOURCE_BASELINE_2026-12-14.md).
+- Verified the current development branch contains all four build source commits and the recovery commit [b9b94aa](https://github.com/Bubusoft/DevMonitor-Windows/commit/b9b94aa0b479f981d582a45fa5ff38ed88ba75e2) in its ancestry; GitHub compare reports zero commits behind each build source SHA.
+- Continue on this same branch for all routine development. No new branch was created and `main` was not changed.
+- Release runtime caveat remains: Full v380's emulator boot timed out and Gateway Edition v372's emulator launch smoke test failed. Successful build/signing/publication is not being represented as a successful emulator launch.
+- Permanent source map commit: [86a8024](https://github.com/Bubusoft/DevMonitor-Windows/commit/86a8024994e2a29f35900310e5715b4bdc668dd4).
+
 ## 2026-12-14 — PC v4.7.0.361 and Gateway Worker v387 published
 
 - DevMonitor PC v4.7.0.361 build run [49231312398](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49231312398) completed successfully and published separate installer and portable EXE assets. The release contains the 26th–25th payment-cycle calculations and share-card labels.
