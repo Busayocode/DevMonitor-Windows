@@ -92,71 +92,65 @@ jobs:
               }
             }
 
-            // GitHub Releases: classify by release tag and actual asset names.
-            // A combined Android release counts as one retained build for each app whose APK it contains.
+            // GitHub Releases: retain the latest five APK/installer assets per app.
+            // This handles older combined Android releases without letting one app's newest build
+            // force stale APKs for the other apps to remain stored.
             const releases = await github.paginate(
               github.rest.repos.listReleases,
               { owner, repo, per_page: 100 }
             );
-            const appTypes = Object.keys(keepBuilds);
-            const classified = [];
+            const assetCategories = {
+              full: name => /^DevMonitor-Full-/i.test(name) || /^DevMonitor-4\\.7\\.0-TARGET-/i.test(name),
+              gatewayEdition: name => /^DevMonitor-Gateway-Edition-/i.test(name),
+              gatewayWorker: name => /^DevMonitor-Gateway-Worker-/i.test(name),
+              pc: name => /^DevMonitor-PC-/i.test(name) || /^DevMonitor-Windows-(Installer|Portable)/i.test(name)
+            };
 
-            for (const release of releases) {
-              const tag = (release.tag_name || '').toLowerCase();
-              const assetNames = (release.assets || []).map(asset => asset.name);
-              const apps = new Set();
-
-              if (/^full-devmonitor-v\d+/.test(tag) || /^devmonitor-android-v\d+/.test(tag) ||
-                  assetNames.some(name => /^DevMonitor-Full-/i.test(name) || /^DevMonitor-4\.7\.0-TARGET-/i.test(name))) {
-                apps.add('full');
+            const releaseRecords = releases.map(release => {
+              const appAssets = {};
+              for (const appType of Object.keys(keepBuilds)) {
+                appAssets[appType] = (release.assets || []).filter(asset => assetCategories[appType](asset.name));
               }
-              if (/^gateway-edition-v\d+/.test(tag) ||
-                  assetNames.some(name => /^DevMonitor-Gateway-Edition-/i.test(name))) {
-                apps.add('gatewayEdition');
-              }
-              if (/^gateway-worker-v\d+/.test(tag) ||
-                  assetNames.some(name => /^DevMonitor-Gateway-Worker-/i.test(name))) {
-                apps.add('gatewayWorker');
-              }
-              if (/^devmonitor-pc-v/i.test(tag) || /^devmonitor-pc-archive-/i.test(tag) ||
-                  assetNames.some(name => /^DevMonitor-PC-/i.test(name))) {
-                apps.add('pc');
-              }
-
-              // Older combined APK archives contain Full, Gateway Edition and Gateway Worker APKs.
-              if (tag.startsWith('devmonitor-apk-archive-')) {
-                if (assetNames.some(name => /^DevMonitor-Full-/i.test(name))) apps.add('full');
-                if (assetNames.some(name => /^DevMonitor-Gateway-Edition-/i.test(name))) apps.add('gatewayEdition');
-                if (assetNames.some(name => /^DevMonitor-Gateway-Worker-/i.test(name))) apps.add('gatewayWorker');
-              }
-
-              if (apps.size === 0) {
-                core.info(`Preserving unclassified release ${release.tag_name}; no app category confidently matched.`);
-                continue;
-              }
-              classified.push({
+              return {
                 release,
-                apps: [...apps],
+                appAssets,
                 timestamp: Date.parse(release.published_at || release.created_at || 0)
-              });
-            }
+              };
+            });
 
-            const retainedReleaseIds = new Set();
-            for (const appType of appTypes) {
-              const ordered = classified
-                .filter(item => item.apps.includes(appType))
+            const retainedAssetReleaseIds = new Set();
+            for (const appType of Object.keys(keepBuilds)) {
+              const ordered = releaseRecords
+                .filter(item => item.appAssets[appType].length > 0)
                 .sort((a, b) => b.timestamp - a.timestamp);
               const retained = ordered.slice(0, keepBuilds[appType]);
-              for (const item of retained) retainedReleaseIds.add(item.release.id);
-              core.info(`Releases ${appType}: ${ordered.length} classified; retaining newest ${keepBuilds[appType]}.`);
+              for (const item of retained) retainedAssetReleaseIds.add(item.release.id);
+              core.info(`Release assets ${appType}: ${ordered.length} builds; retaining newest ${keepBuilds[appType]}.`);
             }
 
-            // Delete only when a release is outside the latest-five window for every app it contains.
-            // This prevents a combined APK release needed by one app from being removed because another app advanced faster.
-            for (const item of classified) {
-              if (retainedReleaseIds.has(item.release.id)) continue;
-              core.info(`Deleting old release ${item.release.tag_name} and its assets (ID ${item.release.id}); categories: ${item.apps.join(', ')}.`);
-              await github.rest.repos.deleteRelease({ owner, repo, release_id: item.release.id });
+            for (const item of releaseRecords) {
+              const releaseId = item.release.id;
+              const retainedApps = Object.keys(keepBuilds)
+                .filter(appType => item.appAssets[appType].length > 0 && retainedAssetReleaseIds.has(releaseId));
+
+              // Remove only stale APK/installer assets from a mixed release when another app still needs it.
+              for (const appType of Object.keys(keepBuilds)) {
+                if (item.appAssets[appType].length === 0 || retainedAssetReleaseIds.has(releaseId)) continue;
+                for (const asset of item.appAssets[appType]) {
+                  core.info(`Deleting old ${appType} release asset ${asset.name} from ${item.release.tag_name}.`);
+                  await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: asset.id });
+                }
+              }
+
+              // Delete the whole release only if none of its app payloads are within any app's latest-five window.
+              const hasRetainedPayload = retainedApps.length > 0;
+              const hadClassifiedPayload = Object.values(item.appAssets).some(list => list.length > 0);
+              if (hadClassifiedPayload && !hasRetainedPayload) {
+                core.info(`Deleting old release ${item.release.tag_name} and remaining assets (ID ${releaseId}).`);
+                await github.rest.repos.deleteRelease({ owner, repo, release_id: releaseId });
+              } else if (!hadClassifiedPayload) {
+                core.info(`Preserving unclassified release ${item.release.tag_name}; no app-specific asset matched.`);
+              }
             }
 
             core.info('Retention pass complete. Unclassified artifacts and releases, source ZIP archives, source-review files, diagnostics and unrelated release history remain untouched.');
