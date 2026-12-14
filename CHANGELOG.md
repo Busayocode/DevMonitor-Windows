@@ -1,3 +1,14 @@
+## 2026-12-14 — Gateway Worker reconnect recovery and source workspace restoration (v386)
+
+- Reintroduced the Gateway Worker source workspace on the existing development branch from the verified v385-era source snapshot: `gateway-app/`, `gateway-worker-core/`, `gateway-auth-android/`, the Cloudflare controller source, shared Gradle modules/wrapper, and the Worker release workflow. This restores the working source location without reverting the broader approved repository cleanup or restoring unrelated removed files.
+- Carried forward the Worker v385 challenge-aware dispatch and the controller's legacy heartbeat compatibility change from commit `fbd8b60`.
+- Added reconnect-first inbox recovery: the Worker imports missed system-inbox replies, correlates and durably stages them, and submits them before generic recovery can quarantine an expired server-side reply window.
+- Added controller validation for a late reply only when the original SMS send was confirmed, the same attempt remains the job's active attempt, the reply arrived after durable send-start and no later than the original reply deadline, and the exact lease token still matches. A verified late reply completes the original attempt and clears only the corresponding timeout quarantine; readiness and heartbeat determine whether the Gateway returns READY, NOT_READY, or OFFLINE.
+- Unsent expired leases remain eligible for safe retry. SENDING uncertainty, replies outside the original window, mismatched attempts/tokens, and uncertain result submissions remain quarantined; no ambiguous SMS is automatically resent.
+- Advanced Gateway Worker from v385 to v386. The release workflow now checks package, version, tests and signing certificate before publishing `DevMonitor-Gateway-Worker-v386.apk`.
+- Security correction: the restored historical Gradle properties contained credential values. They were removed from the active file immediately; the Drive report folder ID remains. Older Git commits still retain historical values, so the affected API key and release passwords should be rotated and protected CI secrets updated.
+- No branch was created; `main` was not changed. Build and deployment results remain pending until verified.
+
 ## 2026-12-12 — Gateway Edition v368 startup protections made permanent
 
 - Confirmed the v368 startup-hardening baseline is present in the current development branch: explicit Firebase app initialization, defensive isolation of optional startup integrations, and immediate foreground-service promotion for user-started operations.
