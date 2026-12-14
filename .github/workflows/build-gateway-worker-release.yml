@@ -103,7 +103,7 @@ jobs:
           test -s "$APK"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.aziitech.devmonitor.gateway"
           VERSION_CODE="$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$APK")"
-          [ "$VERSION_CODE" = "386" ] || { echo "::error::Expected Worker version 386, found $VERSION_CODE"; exit 1; }
+          [ "$VERSION_CODE" = "387" ] || { echo "::error::Expected Worker version 387, found $VERSION_CODE"; exit 1; }
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
