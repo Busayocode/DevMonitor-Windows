@@ -87,3 +87,19 @@ The source directories have been restored on the existing feature branch in comm
 7. Full Android, Gateway Edition, and Gateway Worker each include a working Firebase Crashlytics runtime SDK and matching registered Firebase app configuration; CI verifies package/app-ID alignment and collection configuration.
 8. Gateway Edition and Worker startup remain functional if optional Crashlytics initialization is unavailable; crash reporting must not become a new startup dependency.
 9. PC retains its existing opt-in local exception diagnostics; no unsupported Windows Crashlytics integration is claimed.
+
+## Implementation status — 2026-12-14
+
+The following implementation work has now been applied to the restored December release sources on the existing feature branch:
+
+| Requirement | Current implementation status |
+|---|---|
+| Profile/device persistence | Implemented in Full Android and Gateway Edition. Existing profile codes, saved My Devices codes and the independent SMS Checker session are merged; latest checker records are retained and the SMS Checker store is persisted. Unit and Android instrumentation tests added. Final restart/history verification still requires the APK test runs. |
+| Gateway quarantine expiry | Implemented in the Cloudflare controller and deployed. Default/configurable 10-minute window, durable timestamps, requester-poll and scheduled expiry, FAILED + EXPIRED_UNRESOLVED terminal reason, requester notification, audit tombstone, active queue release, and no ambiguous SMS resend. |
+| Daily questionable-result alert reset | Implemented in Full Android. Active SMS Checker and Partner Menu warnings expire at local midnight; persisted history/baseline evidence remains. A local-day regression test is included. |
+| Activation/payment circle and share cards | Implemented in Full Android, Gateway Edition and DevMonitor PC. Calculations, My Devices working windows, baseline cutoffs, reminders and share-card period labels now use the 26th–25th cycle. Android boundary tests and a PC CI source guard are included. |
+| Firebase Crashlytics | Full Android integration retained and verified in CI. Gateway Edition and Gateway Worker now have SDK/plugin/configuration, collection flags and fail-safe startup initialization. PC continues using local AppTelemetry diagnostics because WPF has no supported Crashlytics SDK. |
+
+**Next release versions:** Full Android v380; Gateway Edition v372; Gateway Worker v387; DevMonitor PC v4.7.0.361.
+
+**Build gate:** The December 14 Full and Gateway Edition workflows currently cannot reach compilation because the GitHub Actions secret DRIVE_REPORT_API_KEY is unavailable. Restore that secret in repository Settings → Secrets and variables → Actions; do not paste the key into chat. PC v4.7.0.361 has a successful build run, and Gateway Worker v387 is undergoing final build/signature verification. No APK is marked delivered until its final release asset is verified.
