@@ -110,6 +110,38 @@ class Gateway3030InboxProcessorTest {
         assertEquals("SUBMISSION_UNCERTAIN", inbox.loadStateForTest(row.fingerprint))
     }
 
+
+    @Test
+    fun retryableSubmissionRetainsExactAttemptAndCanBeStartedAgain() {
+        val receivedAt = 1_795_000_000_000L
+        inbox.record3030("3030", receivedAt, 1, validReply)
+        val row = inbox.loadUnassigned().single()
+        assertTrue(inbox.stageAccepted(row.fingerprint, "job-retry", "attempt-retry", validReply))
+        assertTrue(inbox.markSubmissionStarted(row.fingerprint))
+        assertTrue(inbox.markSubmissionRetryPending(row.fingerprint, "network unavailable"))
+        val retry = inbox.loadPendingController().single()
+        assertEquals("SUBMISSION_RETRY_PENDING", retry.processingState)
+        assertEquals("job-retry", retry.matchedJobId)
+        assertEquals("attempt-retry", retry.matchedAttemptId)
+        assertEquals(validReply, retry.body)
+        assertTrue(inbox.markSubmissionStarted(row.fingerprint))
+        assertTrue(inbox.markSubmissionUncertain(row.fingerprint, "definitive controller rejection"))
+        assertTrue(inbox.loadPendingController().isEmpty())
+    }
+
+    @Test
+    fun processDeathDuringPostRecoversToRetryableExactSubmission() {
+        val receivedAt = 1_795_000_000_000L
+        inbox.record3030("3030", receivedAt, 1, validReply)
+        val row = inbox.loadUnassigned().single()
+        assertTrue(inbox.stageAccepted(row.fingerprint, "job-restart", "attempt-restart", validReply))
+        assertTrue(inbox.markSubmissionStarted(row.fingerprint))
+        assertEquals(1, inbox.recoverInterruptedControllerSubmissions())
+        val retry = inbox.loadPendingController().single()
+        assertEquals("SUBMISSION_RETRY_PENDING", retry.processingState)
+        assertEquals("attempt-restart", retry.matchedAttemptId)
+    }
+
     private fun GatewayInboundSmsStore.loadStateForTest(fingerprint: String): String {
         val db = context.openOrCreateDatabase("devmonitor_gateway_inbox.db", Context.MODE_PRIVATE, null)
         return db.rawQuery(
