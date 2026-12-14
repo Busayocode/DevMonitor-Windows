@@ -81,7 +81,7 @@ class GatewayInboundSmsStore(context: Context) {
     fun markDecision(fingerprint: String, state: String, note: String? = null): Boolean {
         require(fingerprint.isNotBlank())
         require(state in setOf(
-            "ACCEPTED_PENDING_CONTROLLER", "SUBMISSION_IN_PROGRESS", "SUBMITTED_TO_CONTROLLER", "SUBMISSION_UNCERTAIN",
+            "ACCEPTED_PENDING_CONTROLLER", "SUBMISSION_RETRY_PENDING", "SUBMISSION_IN_PROGRESS", "SUBMITTED_TO_CONTROLLER", "SUBMISSION_UNCERTAIN",
             "UNASSIGNED_INVALID", "UNASSIGNED_NO_TRANSACTION",
             "UNASSIGNED_LATE", "UNASSIGNED_DRAINING", "DUPLICATE", "QUARANTINED"
         ))
@@ -127,7 +127,7 @@ class GatewayInboundSmsStore(context: Context) {
         helper.readableDatabase.rawQuery(
             "SELECT fingerprint, sender, received_at, subscription_id, body, processing_state, " +
                 "matched_job_id, matched_attempt_id, normalized_payload " +
-                "FROM inbound_3030 WHERE processing_state = 'ACCEPTED_PENDING_CONTROLLER' " +
+                "FROM inbound_3030 WHERE processing_state IN ('ACCEPTED_PENDING_CONTROLLER','SUBMISSION_RETRY_PENDING') " +
                 "ORDER BY received_at ASC, row_id ASC LIMIT ?",
             arrayOf(limit.coerceIn(1, MAX_ROWS).toString())
         ).use { cursor ->
@@ -147,9 +147,9 @@ class GatewayInboundSmsStore(context: Context) {
     }
 
     /**
-     * Write-ahead marker: after this transition the result POST must never be
-     * automatically replayed after process death, because the server may have
-     * committed it even if the client never received the response.
+     * Write-ahead marker for an attempt-bound result POST. Replays use the same
+     * fingerprint, body, job, attempt and lease token; the controller is idempotent
+     * for an already-completed attempt, so an interrupted POST can be retried safely.
      */
     @Synchronized
     fun markSubmissionStarted(fingerprint: String): Boolean {
@@ -159,9 +159,34 @@ class GatewayInboundSmsStore(context: Context) {
         }
         return helper.writableDatabase.update(
             "inbound_3030", values,
-            "fingerprint = ? AND processing_state = 'ACCEPTED_PENDING_CONTROLLER'",
+            "fingerprint = ? AND processing_state IN ('ACCEPTED_PENDING_CONTROLLER','SUBMISSION_RETRY_PENDING')",
             arrayOf(fingerprint)
         ) == 1
+    }
+
+    @Synchronized
+    fun markSubmissionRetryPending(fingerprint: String, note: String): Boolean {
+        val values = ContentValues().apply {
+            put("processing_state", "SUBMISSION_RETRY_PENDING")
+            put("decision_note", note.take(240))
+        }
+        return helper.writableDatabase.update(
+            "inbound_3030", values,
+            "fingerprint = ? AND processing_state = 'SUBMISSION_IN_PROGRESS'",
+            arrayOf(fingerprint)
+        ) == 1
+    }
+
+    /** Recover a process-death interruption by replaying the identical attempt-bound POST. */
+    @Synchronized
+    fun recoverInterruptedControllerSubmissions(): Int {
+        val values = ContentValues().apply {
+            put("processing_state", "SUBMISSION_RETRY_PENDING")
+            put("decision_note", "Recovered interrupted POST; exact reply/attempt replay is controller-idempotent")
+        }
+        return helper.writableDatabase.update(
+            "inbound_3030", values, "processing_state = 'SUBMISSION_IN_PROGRESS'", null
+        )
     }
 
     @Synchronized
@@ -196,7 +221,7 @@ class GatewayInboundSmsStore(context: Context) {
     @Synchronized
     fun hasUnresolvedControllerSubmission(): Boolean =
         helper.readableDatabase.rawQuery(
-            "SELECT 1 FROM inbound_3030 WHERE processing_state IN ('ACCEPTED_PENDING_CONTROLLER', 'SUBMISSION_IN_PROGRESS', 'SUBMISSION_UNCERTAIN') LIMIT 1",
+            "SELECT 1 FROM inbound_3030 WHERE processing_state IN ('ACCEPTED_PENDING_CONTROLLER', 'SUBMISSION_RETRY_PENDING', 'SUBMISSION_IN_PROGRESS', 'SUBMISSION_UNCERTAIN') LIMIT 1",
             null
         ).use { it.moveToFirst() }
 
