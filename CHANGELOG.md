@@ -1,3 +1,11 @@
+## 2026-12-14 — Next-build requirements recorded (not applied to in-flight build)
+
+- Documented three user-approved requirements in [docs/NEXT_BUILD_REQUIREMENTS_2026-12-14.md](docs/NEXT_BUILD_REQUIREMENTS_2026-12-14.md). These are queued for the next build only; the currently running build was not changed, cancelled, or restarted.
+- Gateway quarantine: configurable finite expiry, default 10 minutes; safely retry only the exact same result submission during the window; immediately clear on verified completion; on unresolved expiry close the requester-facing job as `EXPIRED_UNRESOLVED`, release active queue/wait resources, notify the requester, and retain a tombstone/audit record. Never resend an ambiguous SMS merely because the timer expired.
+- SMS Checker and Partner Menu: clear all active “highly questionable result” alert state at the end of each local calendar day. Do not carry alerts into the next day; retain underlying results, MTD baselines and history.
+- Shareable cards: correct all activation-circle labels to **26th of the previous month through 25th of the current month**, matching the corrected app calculations. Preserve **21st–20th** only for the separate payment cycle.
+- Implementation, regression tests, version advancement and build verification remain pending for the next build.
+
 ## 2026-12-14 — Gateway Worker reconnect recovery and source workspace restoration (v386)
 
 - Reintroduced the Gateway Worker source workspace on the existing development branch from the verified v385-era source snapshot: `gateway-app/`, `gateway-worker-core/`, `gateway-auth-android/`, the Cloudflare controller source, shared Gradle modules/wrapper, and the Worker release workflow. This restores the working source location without reverting the broader approved repository cleanup or restoring unrelated removed files.
