@@ -1,3 +1,14 @@
+## 2026-12-14 — Restored December release source baselines; profile persistence fix and Crashlytics integration underway
+
+- Recovered the exact source snapshots associated with the December 11/12 releases and restored the missing projects on the existing branch in [b9b94aa](https://github.com/Bubusoft/DevMonitor-Windows/commit/b9b94aa0b479f981d582a45fa5ff38ed88ba75e2): Full Android from `dc0904b`, Gateway Edition from `eb451ea`, and PC from `273d888`. Generated PC `bin/` and `obj/` files were excluded. The current Gateway Worker v386 source was preserved.
+- Confirmed from the actual GitHub Actions jobs that Full v379 run [48808491351](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48808491351), Gateway Edition v371 run [48809227876](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48809227876), and PC v4.7.0.360 run [48931756182](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48931756182) succeeded from those source baselines.
+- Implemented the profile device merge correction in both Full Android and Gateway Edition: when editing an existing profile, merge discovered company/report devices with the profile's saved devices, the saved My Devices list, and the current SMS Checker list. Deduplicate canonical device codes, retain the user's existing checker records, and do not treat skeletal company data as an authoritative replacement. Explicit device removal remains the removal path.
+- Added profile-device merge regression tests in both Android modules for missing-from-skeleton user devices, duplicate seeded/user entries, partner profiles, and the single-device Agent rule. App restart/history preservation still needs end-to-end verification.
+- Full Android already had Crashlytics dependencies, plugins, Firebase config and manifest collection enabled; its release workflow verifies them. Added Crashlytics Gradle integration and matching registered Firebase configuration to Gateway Edition, with fail-safe Firebase/Crashlytics initialization. Added Crashlytics SDK/plugin and manifest collection to Gateway Worker, with a release-CI verification step.
+- Advanced release versions for the coordinated next set: Full v380, Gateway Edition v372, Gateway Worker v387, and PC v4.7.0.361. Restored the Full and PC release workflows and updated Gateway Edition/Worker workflows with Crashlytics checks.
+- DevMonitor PC remains on its existing opt-in local AppTelemetry exception diagnostics; Firebase Crashlytics does not provide a supported .NET/WPF Windows SDK, so no unsupported PC Crashlytics claim is made.
+- The remaining quarantine-expiry, daily alert reset, and 26th–25th share-card work still requires implementation and regression tests. No four-app build has yet been accepted; builds and APK/package/signature/emulator verification remain pending.
+
 ## 2026-12-14 — Clarified profile target figure and expanded device-persistence fix to Gateway Edition
 
 - Corrected the profile field description: the user edits the **target figure** in the profile, not a transfer figure. The target figure is a profile field.
@@ -11,7 +22,7 @@
 - Recorded a newly reported v379 regression: after changing the target figure in Edit Profile and saving, user-added devices that are absent from the skeletal company device data disappear from SMS Checker. Re-adding them through Add List temporarily restores visibility and historical data, but they disappear again after app restart.
 - Added next-build requirements to audit the profile-save/device-sync path and verify whether skeletal company data is incorrectly replacing the persisted user device list. The cause remains to be confirmed from source; no unverified root-cause claim is being made.
 - Required behavior in both Full Android and Gateway Edition: unrelated profile edits (including changing the profile's target figure) must preserve user-added devices; skeletal company data must not overwrite the user's durable device collection; Add List additions must survive app restart; existing device history/MTD data must remain attached; duplicate seeded/user-added entries must be reconciled safely.
-- Added regression acceptance checks for transfer-figure-only edits, SMS Checker reload, app restart, preservation of historical data, and deduplication.
+- Added regression acceptance checks for target-figure-only edits, SMS Checker reload, app restart, preservation of historical data, and deduplication.
 - This is explicitly a **next-build-only** fix. The current in-flight build was not changed, cancelled or restarted. Implementation, tests, version advancement and APK verification remain pending.
 - Requirements commit: [f5c3e11](https://github.com/Bubusoft/DevMonitor-Windows/commit/f5c3e11dfbcac694229fcba554684fb15a7a50fe).
 
