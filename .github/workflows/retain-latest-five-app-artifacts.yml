@@ -118,24 +118,24 @@ jobs:
               };
             });
 
-            const retainedAssetReleaseIds = new Set();
+            const retainedByApp = Object.fromEntries(Object.keys(keepBuilds).map(appType => [appType, new Set()]));
             for (const appType of Object.keys(keepBuilds)) {
               const ordered = releaseRecords
                 .filter(item => item.appAssets[appType].length > 0)
                 .sort((a, b) => b.timestamp - a.timestamp);
               const retained = ordered.slice(0, keepBuilds[appType]);
-              for (const item of retained) retainedAssetReleaseIds.add(item.release.id);
+              for (const item of retained) retainedByApp[appType].add(item.release.id);
               core.info(`Release assets ${appType}: ${ordered.length} builds; retaining newest ${keepBuilds[appType]}.`);
             }
 
             for (const item of releaseRecords) {
               const releaseId = item.release.id;
               const retainedApps = Object.keys(keepBuilds)
-                .filter(appType => item.appAssets[appType].length > 0 && retainedAssetReleaseIds.has(releaseId));
+                .filter(appType => item.appAssets[appType].length > 0 && retainedByApp[appType].has(releaseId));
 
               // Remove only stale APK/installer assets from a mixed release when another app still needs it.
               for (const appType of Object.keys(keepBuilds)) {
-                if (item.appAssets[appType].length === 0 || retainedAssetReleaseIds.has(releaseId)) continue;
+                if (item.appAssets[appType].length === 0 || retainedByApp[appType].has(releaseId)) continue;
                 for (const asset of item.appAssets[appType]) {
                   core.info(`Deleting old ${appType} release asset ${asset.name} from ${item.release.tag_name}.`);
                   await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: asset.id });
