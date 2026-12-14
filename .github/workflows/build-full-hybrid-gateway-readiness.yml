@@ -41,6 +41,21 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Run Full Android unit regression tests
+        run: ./gradlew --no-daemon --stacktrace :hybrid-core:test :app:testDebugUnitTest
+
+      - name: Run Full Android persistence tests on Android 10 emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          emulator-boot-timeout: 240
+          api-level: 29
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
       - name: Restore established release signing configuration
         shell: bash
         env:
