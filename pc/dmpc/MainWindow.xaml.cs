@@ -523,7 +523,7 @@ public partial class MainWindow : Window
         var canonical=DevMonitorDb.Canonical(device);
         var monthStart=new DateTime(asOf.Year,asOf.Month,1);
         var previousMonth=monthStart.AddMonths(-1);
-        var boundary=monthStart.AddDays(19); // payment-cycle baseline cutoff: day 20
+        var boundary=monthStart.AddDays(24); // payment-cycle baseline cutoff: day 25
         var phoneRows=_db.PhoneResults(device);
         bool Good(PhoneQueryResult x)=>x.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)&&x.Active.HasValue;
 
@@ -543,7 +543,7 @@ public partial class MainWindow : Window
         if(!hasCurrentPhoneActive)
             return "no successful current-month Active result from SMS Checker";
 
-        if(asOf.Day>=21){
+        if(asOf.Day>=26){
             var hasPhoneBaseline=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>=monthStart.Date&&x.ResultAt.Date<=boundary.Date);
             var currentReportStart=_db.StoredCoverageStart(monthStart);
             var currentReportEnd=_db.StoredCoverageEnd(monthStart);
@@ -552,11 +552,11 @@ public partial class MainWindow : Window
                 &&currentReportStart.HasValue&&currentReportStart.Value.Date<=monthStart.Date
                 &&currentReportEnd.HasValue&&currentReportEnd.Value.Date>=boundary.Date;
             if(!hasPhoneBaseline&&!hasReportBaseline)
-                return "missing cumulative Active baseline through the 20th";
+                return "missing cumulative Active baseline through the 25th";
 
             var hasPostBoundaryPhoneActive=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>boundary.Date&&x.ResultAt.Date<=asOf.Date);
             if(!hasPostBoundaryPhoneActive)
-                return "no successful post-20th Active result yet";
+                return "no successful post-25th Active result yet";
         }
         return null;
     }
