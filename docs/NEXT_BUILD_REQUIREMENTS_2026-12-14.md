@@ -58,3 +58,32 @@ Applies in both **SMS Checker** and **Partner Menu**.
 4. Both SMS Checker and Partner Menu clear yesterday's questionable-result alerts at the local day boundary while retaining underlying records and baselines.
 5. Every shareable card reports both activation and payment circles as 26th previous month–25th current month; no 21st–20th circle wording remains.
 6. Record implementation, tests, version changes and build verification in CHANGELOG.md.
+## 5. Firebase Crashlytics coverage for Android releases
+
+This is a cross-cutting diagnostics requirement, not a fifth user-facing feature.
+
+- Full Android already contains the Google Services and Crashlytics Gradle plugins, Crashlytics SDK, matching Firebase app configuration, and manifest collection flag. Keep these intact and verify them in release CI.
+- Add the same verified Crashlytics integration to Gateway Edition and Gateway Worker, using each app's own registered Firebase Android app ID and matching package name.
+- Enable Crashlytics collection in both manifests and make release CI fail if the plugin, SDK dependency, manifest flag, or Firebase package/app-ID mapping is missing.
+- Preserve fail-safe startup behavior: optional Firebase/Crashlytics initialization errors must not prevent the app UI or Gateway service from starting. Record non-fatal startup errors where Crashlytics is available.
+- Do not send device identifiers, staff names, phone numbers, SMS bodies, report rows, or payment values as custom crash keys or logs.
+- DevMonitor PC is a .NET/WPF desktop application; Firebase Crashlytics does not provide a supported Windows WPF SDK. Retain its existing opt-in local AppTelemetry exception diagnostics rather than introducing an unsupported integration.
+
+## Release source baselines recovered on 2026-12-14
+
+Use these exact verified source snapshots as the recovery baseline for the next coordinated update; do not substitute the incomplete later working-tree snapshot:
+
+| Deliverable | Source commit | Verified build run |
+|---|---|---|
+| Full Android v379 | `dc0904b71e7fbc84fa84d59bebb4ae47328be6ad` | [48808491351](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48808491351) |
+| Gateway Edition v371 | `eb451ea8ce283036a31ae639be26707f136c1d0c` | [48809227876](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48809227876) |
+| DevMonitor PC v4.7.0.360 | `273d8887685e2c775c2f2daeb171c9e6caaf0fe7` | [48931756182](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/48931756182) |
+| Gateway Worker v386 | `89735af09b7653e32598b5e4b76e3b8cc7579caa` | [49214125900](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49214125900) |
+
+The source directories have been restored on the existing feature branch in commit [b9b94aa](https://github.com/Bubusoft/DevMonitor-Windows/commit/b9b94aa0b479f981d582a45fa5ff38ed88ba75e2). The PC source restoration excludes generated `bin/` and `obj/` output. Preserve the current v386 Worker source rather than downgrading it to its earlier release snapshot.
+
+## Release acceptance additions
+
+7. Full Android, Gateway Edition, and Gateway Worker each include a working Firebase Crashlytics runtime SDK and matching registered Firebase app configuration; CI verifies package/app-ID alignment and collection configuration.
+8. Gateway Edition and Worker startup remain functional if optional Crashlytics initialization is unavailable; crash reporting must not become a new startup dependency.
+9. PC retains its existing opt-in local exception diagnostics; no unsupported Windows Crashlytics integration is claimed.
