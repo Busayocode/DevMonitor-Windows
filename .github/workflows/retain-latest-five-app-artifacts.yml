@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '17 0 */3 * *'
+    - cron: '17 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,12 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
+            // GitHub cron runs daily; this UTC epoch-day gate makes cleanup cadence exactly every 3 days, including across month boundaries.
+            const utcDay = Math.floor(Date.now() / 86400000);
+            if (context.eventName === 'schedule' && utcDay % 3 !== 0) {
+              core.info('Scheduled check-in only; next three-day retention day has not arrived. No artifacts changed.');
+              return;
+            }
             const categories = {
               full: name =>
                 name.startsWith('DevMonitor-Full-') ||
