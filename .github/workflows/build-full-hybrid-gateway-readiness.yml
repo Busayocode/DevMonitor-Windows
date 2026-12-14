@@ -127,7 +127,7 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "379"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "380"
           "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V380"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
