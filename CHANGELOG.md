@@ -1,3 +1,10 @@
+## 2026-12-14 — PC v4.7.0.361 and Gateway Worker v387 published
+
+- DevMonitor PC v4.7.0.361 build run [49231312398](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49231312398) completed successfully and published separate installer and portable EXE assets. The release contains the 26th–25th payment-cycle calculations and share-card labels.
+- Gateway Worker v387 follow-up build run [49232548113](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49232548113) completed successfully. Regression tests, Crashlytics configuration/startup checks, signed APK build, package/version/signature verification and release publication passed. The APK is [DevMonitor-Gateway-Worker-v387.apk](https://github.com/Bubusoft/DevMonitor-Windows/releases/download/gateway-worker-v387/DevMonitor-Gateway-Worker-v387.apk).
+- Full Android v380's current run [49233011990](https://github.com/Bubusoft/DevMonitor-Windows/actions/runs/49233011990) is running the updated unit and Android persistence test stages. Gateway Edition v372's latest run is queued behind the prior non-cancelling emulator run.
+- Full and Gateway Edition builds still require the repository Actions secret `DRIVE_REPORT_API_KEY`. Earlier release attempts confirmed it is unavailable; do not publish APKs without it because Online Reports would be broken.
+
 ## 2026-12-14 — PaymentEngine cumulative Active baseline aligned to 26th–25th cycle
 
 - Updated the Full Android and Gateway Edition Device Monitor payment calculators. The current-month cumulative Active baseline is now required from the 26th onward and is taken through the 25th; progression after the 26th is calculated from Active after the 25th minus the baseline at the 25th.
