@@ -68,3 +68,25 @@ export function mayAcceptLateReplyAfterDisconnect(input: {
 export function requiresGatewayQuarantine(state: AttemptState): boolean {
   return state === "SENDING" || state === "AWAITING_REPLY" || state === "AMBIGUOUS";
 }
+
+/** Default maximum time a requester may wait on an uncertain quarantined Gateway job. */
+export const DEFAULT_GATEWAY_QUARANTINE_WINDOW_MS = 10 * 60 * 1000;
+
+export function gatewayQuarantineWindowMs(configuredMinutes?: string | number | null): number {
+  const parsed = Number(configuredMinutes ?? 10);
+  const minutes = Number.isFinite(parsed) && parsed >= 1 && parsed <= 60 ? parsed : 10;
+  return minutes * 60 * 1000;
+}
+
+export function gatewayQuarantineExpiry(startedAt: string, windowMs = DEFAULT_GATEWAY_QUARANTINE_WINDOW_MS): string {
+  const started = Date.parse(startedAt);
+  if (!Number.isFinite(started)) throw new Error("Invalid quarantine start timestamp");
+  if (!Number.isFinite(windowMs) || windowMs < 1) throw new Error("Invalid quarantine window");
+  return new Date(started + windowMs).toISOString();
+}
+
+export function isGatewayQuarantineExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
+  if (!expiresAt) return false;
+  const expiry = Date.parse(expiresAt);
+  return Number.isFinite(expiry) && expiry <= nowMs;
+}
