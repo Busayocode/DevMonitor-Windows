@@ -13,6 +13,24 @@ data class DeviceProfile(
     val territory: String, val codes: List<String>, val monthlyTarget: Int = 0
 )
 
+/** Merge company-seeded devices with the user's durable profile list.
+ * Skeletal/report refreshes are additive during profile edits; only explicit
+ * device-removal actions may remove a saved user device. */
+internal fun mergeProfileDeviceCodes(
+    discoveredCodes: List<String>,
+    preservedCodes: List<String>,
+    userType: String,
+    agentDeviceId: String
+): List<String> {
+    if (userType.equals("AGENT", ignoreCase = true)) {
+        return listOf(canonicalDeviceCode(agentDeviceId)).filter { it.isNotBlank() }
+    }
+    return (discoveredCodes + preservedCodes)
+        .map(::canonicalDeviceCode)
+        .filter { it.isNotBlank() }
+        .distinct()
+}
+
 class ProfileStore(private val context: Context) {
     companion object {
         const val PREFS_NAME = "fieldpulse_profiles"
