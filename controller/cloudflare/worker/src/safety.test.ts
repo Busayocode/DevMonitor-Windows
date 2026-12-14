@@ -28,7 +28,7 @@ describe("Gateway timing and cancellation safety", () => {
     const base = {
       attemptState: "AMBIGUOUS", jobState: "AMBIGUOUS", failureCode: "REPLY_WINDOW_EXPIRED",
       activeAttemptId: "attempt-1", attemptId: "attempt-1",
-      smsSentAt: "2026-12-14T10:00:00.000Z", replyDeadlineAt: "2026-12-14T10:02:00.000Z",
+      sendStartedAt: "2026-12-14T09:59:59.500Z", smsSentAt: "2026-12-14T10:00:00.000Z", replyDeadlineAt: "2026-12-14T10:02:00.000Z",
       receivedAt: "2026-12-14T10:01:59.000Z"
     };
     expect(mayAcceptLateReplyAfterDisconnect(base)).toBe(true);
@@ -36,6 +36,8 @@ describe("Gateway timing and cancellation safety", () => {
     expect(mayAcceptLateReplyAfterDisconnect({...base, activeAttemptId:"new-attempt"})).toBe(false);
     expect(mayAcceptLateReplyAfterDisconnect({...base, failureCode:"SEND_STATE_UNCERTAIN"})).toBe(false);
     expect(mayAcceptLateReplyAfterDisconnect({...base, smsSentAt:null})).toBe(false);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, receivedAt:"2026-12-14T09:59:59.700Z"})).toBe(true);
+    expect(mayAcceptLateReplyAfterDisconnect({...base, sendStartedAt:"2026-12-14T10:00:00.100Z"})).toBe(false);
   });
 
 });
