@@ -16,7 +16,8 @@
   ],
   "vars": {
     "CORS_ORIGIN": "*",
-    "FIREBASE_PROJECT_ID": "fieldpulse-b3eb3"
+    "FIREBASE_PROJECT_ID": "fieldpulse-b3eb3",
+    "GATEWAY_QUARANTINE_WINDOW_MINUTES": "10"
   },
   "observability": {
     "logs": {
