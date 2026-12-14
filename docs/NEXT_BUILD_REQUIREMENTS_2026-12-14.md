@@ -35,6 +35,21 @@ Applies in both **SMS Checker** and **Partner Menu**.
 - Check all shareable-card variants and exports, not only the main card, for stale 21st–20th wording.
 - Add regression coverage or a release verification check confirming both circles are labelled 26th–25th.
 
+
+## 4. Preserve user-added devices when saving an edited profile (Full Android v379 regression)
+
+**Observed in the user's daily-driven Full Android v379 build:** after changing the transfer figure in Edit Profile and saving, devices that had been added by the user but were absent from the skeletal company device data disappeared from the SMS Checker device list. Re-adding the same device codes through the SMS Checker's **Add List** option makes the devices visible again with their historical data, but they disappear again after the app is closed and reopened.
+
+- Treat this as a profile-save/device-persistence regression to investigate and fix in the next build only. Do not modify or interrupt the current in-flight build.
+- Audit the Edit Profile save path, profile/device repository synchronization, skeletal company-data seeding, and SMS Checker device-list loading. Confirm whether profile save is replacing the persisted device collection with the skeletal company defaults or otherwise dropping user-added device associations; do not assume the cause until the code path is verified.
+- Saving an unrelated profile field such as the transfer figure must not remove, reset, or silently detach any existing user-added devices.
+- Treat skeletal company device data as seed/default data, not as the authoritative replacement for the user's persisted device list. Preserve the union of valid seeded devices and user-added devices according to the app's existing profile/ownership rules; avoid duplicate device entries.
+- Ensure user-added devices and their profile associations are durably persisted and restored after process/app restart. An Add List action must not be only a temporary in-memory addition.
+- Preserve each device's existing historical SMS/result data, MTD baseline and related history when reconciling the device list. Do not recreate devices in a way that disconnects their historical records.
+- If a device is intentionally removed by an explicit user action, retain the app's existing removal semantics; do not interpret an ordinary profile edit or skeletal-data refresh as permission to remove it.
+- Add regression tests covering: (a) a user-added device absent from skeletal company data; (b) editing and saving only the transfer figure; (c) navigating away and reopening SMS Checker; (d) force-closing/restarting the app; and (e) confirming the device remains listed with its original historical data. Include a case where seeded and user-added device lists overlap to verify deduplication without loss.
+- Apply the fix to the Full Android app's next release and verify the actual APK. Do not claim resolution based only on a successful compile; run the persistence/restart regression checks and record their outcomes.
+
 ## Release acceptance checks
 
 1. A quarantined uncertain job reaches a requester-visible terminal outcome no later than the configured expiry; default is 10 minutes.
