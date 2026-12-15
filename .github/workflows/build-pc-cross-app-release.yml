@@ -137,3 +137,5 @@ jobs:
           "Installer and portable executable uploaded as separate artifacts." >> $env:GITHUB_STEP_SUMMARY
 
 # Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
+
+# Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
