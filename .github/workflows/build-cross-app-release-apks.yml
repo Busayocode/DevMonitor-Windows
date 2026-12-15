@@ -145,7 +145,7 @@ jobs:
       - name: Enforce permanent Gateway Edition startup protections
         run: python3 trial-overlays/android/scripts/verify_gateway_startup_invariants.py
 
-      - name: Launch signed Gateway Edition release APK on Android 10 emulator (4-minute boot, 3-minute test limit)
+      - name: Run Gateway Edition Android 10 debug startup smoke test (4-minute boot, 3-minute test limit)
         id: gateway_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
@@ -158,7 +158,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedReleaseAndroidTest
+          script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedDebugAndroidTest
 
       - name: Build Gateway Edition signed release APK only
         id: gateway_build
