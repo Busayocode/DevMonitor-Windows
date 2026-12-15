@@ -1,0 +1,118 @@
+name: Merge December company skeleton supplement
+
+on:
+  push:
+    branches:
+      - feature/device-partner-code-rules-all-apps
+    paths:
+      - .github/workflows/merge-dec-company-skeleton.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: december-company-skeleton-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout active development branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/device-partner-code-rules-all-apps
+          fetch-depth: 0
+
+      - name: Merge validated company-only metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          delta_path = Path("DevMonitor_company_skeleton_delta_DEC_1-12.json")
+          app_paths = [
+              Path("app/src/main/assets/company_skeleton.json"),
+              Path("gateway-edition-app/src/main/assets/company_skeleton.json"),
+          ]
+          delta = json.loads(delta_path.read_text(encoding="utf-8"))
+          incoming = delta["records"]
+
+          def key(value):
+              return str(value or "").strip().upper()
+
+          incoming_ids = [key(r.get("device_id")) for r in incoming]
+          assert len(incoming_ids) == len(set(incoming_ids)), "Duplicate IDs in supplement"
+          for record in incoming:
+              device_id = key(record.get("device_id"))
+              assert device_id.startswith("GLO-GD-"), f"Non-company record: {device_id}"
+              assert not device_id.endswith("030G"), f"Excluded collision suffix present: {device_id}"
+              for field in ("cluster", "region", "territory", "staff_name"):
+                  assert str(record.get(field, "")).strip(), f"Incomplete hierarchy: {device_id} / {field}"
+
+          baseline = json.loads(app_paths[0].read_text(encoding="utf-8"))
+          assert baseline["schema"] == "company-skeleton-v1"
+          baseline_ids = [key(r.get("device_id")) for r in baseline["records"]]
+          assert len(baseline_ids) == len(set(baseline_ids)), "Duplicate IDs in original skeleton"
+
+          source_by_id = {key(r["device_id"]): r for r in incoming}
+          original_non_company = [r for r in baseline["records"] if not key(r.get("device_id")).startswith("GLO-GD-")]
+          merged = []
+          updated = 0
+          added = 0
+          for old in baseline["records"]:
+              device_id = key(old.get("device_id"))
+              if not device_id.startswith("GLO-GD-"):
+                  merged.append(old)
+                  continue
+              fresh = source_by_id.get(device_id)
+              if fresh is None:
+                  merged.append(old)
+                  continue
+              refreshed = dict(old)
+              for field in ("trade_code", "channel_partner_name", "cluster", "region", "territory", "staff_name"):
+                  refreshed[field] = fresh[field]
+              merged.append(refreshed)
+              updated += 1
+
+          existing_ids = set(baseline_ids)
+          for record in incoming:
+              if key(record["device_id"]) not in existing_ids:
+                  merged.append(record)
+                  added += 1
+
+          merged_ids = [key(r.get("device_id")) for r in merged]
+          assert len(merged_ids) == len(set(merged_ids)), "Duplicate IDs after merge"
+          assert set(baseline_ids).issubset(set(merged_ids)), "An original device was lost"
+          merged_non_company = [r for r in merged if not key(r.get("device_id")).startswith("GLO-GD-")]
+          assert merged_non_company == original_non_company, "Non-company records changed"
+          assert updated + added == len(incoming), "Not every supplement record was matched or added"
+
+          result = {
+              "source": "September 1-30 company skeleton plus December 1-12 supplemental company metadata",
+              "schema": baseline["schema"],
+              "records": merged,
+          }
+          serialized = json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n"
+          for path in app_paths:
+              path.write_text(serialized, encoding="utf-8")
+
+          print(f"Original records: {len(baseline['records'])}")
+          print(f"Updated company records: {updated}")
+          print(f"Added company records: {added}")
+          print(f"Preserved non-company records: {len(original_non_company)}")
+          print(f"Final records: {len(merged)}")
+          print("Both app skeletons written with identical content.")
+          PY
+
+      - name: Verify both app assets match and commit
+        shell: bash
+        run: |
+          cmp app/src/main/assets/company_skeleton.json gateway-edition-app/src/main/assets/company_skeleton.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/company_skeleton.json gateway-edition-app/src/main/assets/company_skeleton.json
+          git commit -m "Merge December company device metadata into app skeletons"
+          git push origin HEAD:feature/device-partner-code-rules-all-apps
