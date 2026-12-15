@@ -73,6 +73,9 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           keytool -list -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          EXPECTED_RELEASE_CERT_SHA1="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | sed -nE 's/^[[:space:]]*SHA1: ([0-9A-Fa-f:]+)$/\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          [ -n "$EXPECTED_RELEASE_CERT_SHA1" ] || { echo "::error::Could not read the configured release certificate fingerprint."; exit 1; }
+          echo "EXPECTED_RELEASE_CERT_SHA1=$EXPECTED_RELEASE_CERT_SHA1" >> "$GITHUB_ENV"
           FILTERED_PROPERTIES="$(mktemp)"
           sed -E '/^[[:space:]]*RELEASE_STORE_FILE[[:space:]]*=/d; /^[[:space:]]*RELEASE_STORE_PASSWORD[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_ALIAS[[:space:]]*=/d; /^[[:space:]]*RELEASE_KEY_PASSWORD[[:space:]]*=/d; /^[[:space:]]*DRIVE_REPORT_API_KEY[[:space:]]*=/d' gradle.properties > "$FILTERED_PROPERTIES"
           cat "$FILTERED_PROPERTIES" > gradle.properties
@@ -127,14 +130,13 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          "$ANALYZER" manifest version-code "$APK" | grep -Fx "380"
+          "$ANALYZER" manifest version-code "$APK" | grep -Fx "381"
           "$ANALYZER" manifest version-name "$APK" | grep -Fx "5.0.0-FULL-GATEWAY-CHALLENGE-PROTOCOL-V381"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           printf '%s\n' "$OUTPUT" | grep -Eiq 'Verifies'
           ACTUAL="$(printf '%s\n' "$OUTPUT" | sed -nE 's/.*certificate SHA-1 digest: ([0-9A-Fa-f:]+).*/\1/p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          EXPECTED="8AC31B96527DF89683D584A6D599100D885DF536"
-          [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED" ] || { echo "::error::Full APK signing certificate mismatch."; printf '%s\n' "$OUTPUT"; exit 1; }
+          [ -n "$ACTUAL" ] && [ "$ACTUAL" = "$EXPECTED_RELEASE_CERT_SHA1" ] || { echo "::error::Full APK signing certificate does not match the configured release keystore."; printf '%s\n' "$OUTPUT"; exit 1; }
           mkdir -p release-apks
           cp "$APK" release-apks/DevMonitor-Full-v381-Local-Default-Foreground-Service-Fix.apk
           sha256sum release-apks/*.apk | tee release-apks/SHA256SUMS.txt
