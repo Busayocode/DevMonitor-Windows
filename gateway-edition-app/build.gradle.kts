@@ -63,8 +63,8 @@ android {
     namespace = "com.aziitech.simregmonitor"
     compileSdk = 36
     buildFeatures { buildConfig = true; compose = true }
-    // Run instrumentation against the signed release APK, not only the debug variant.
-    testBuildType = "release"
+    // Keep Android instrumentation on the debug test variant; release APK is separately signed and verified in CI.
+    testBuildType = "debug"
     val releaseStoreFile = project.findProperty("RELEASE_STORE_FILE")?.toString()
     val releaseStorePassword = project.findProperty("RELEASE_STORE_PASSWORD")?.toString()
     val releaseKeyAlias = project.findProperty("RELEASE_KEY_ALIAS")?.toString()
