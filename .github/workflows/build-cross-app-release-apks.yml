@@ -209,3 +209,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 # Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
+
+# Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
