@@ -1,4 +1,4 @@
-# v374 — enable Gateway Edition AdMob while preserving Firebase startup protections.
+# v375 — enable Gateway Edition AdMob while preserving Firebase startup protections.
 name: DevMonitor Gateway Edition — Startup Protection Regression (APK only)
 
 on:
@@ -105,7 +105,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition v374 release configuration
+      - name: Verify Gateway Edition v375 release configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -113,8 +113,8 @@ jobs:
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
           required = [
-              "versionCode = 374",
-              "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V374",
+              "versionCode = 375",
+              "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V375",
               'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
               "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
               'project.findProperty("DRIVE_REPORT_API_KEY")',
@@ -122,7 +122,7 @@ jobs:
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
-          print("Gateway Edition v374 release configuration, AdMob enablement and Drive BuildConfig wiring verified.")
+          print("Gateway Edition v375 release configuration, AdMob enablement and Drive BuildConfig wiring verified.")
           import json
           config = json.loads(Path("gateway-edition-app/google-services.json").read_text(encoding="utf-8"))
           clients = config.get("client", [])

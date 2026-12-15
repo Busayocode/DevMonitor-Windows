@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DevMonitor</AssemblyName>
-    <Version>4.7.0.361</Version>
-    <FileVersion>4.7.0.361</FileVersion>
-    <InformationalVersion>4.7.0.361</InformationalVersion>
+    <Version>4.7.0.362</Version>
+    <FileVersion>4.7.0.362</FileVersion>
+    <InformationalVersion>4.7.0.362</InformationalVersion>
     <RootNamespace>DevMonitor.Windows</RootNamespace>
     <ApplicationIcon>Assets\DevMonitor.ico</ApplicationIcon>
     <Platforms>AnyCPU</Platforms>
