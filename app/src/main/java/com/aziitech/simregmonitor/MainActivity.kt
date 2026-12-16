@@ -1871,9 +1871,9 @@ class MainActivity : ComponentActivity() {
                             onSuccess = { parsed ->
                                 importedSimRegReport = parsed
                                 showSimRegReport = true
-                                message = "Excel report imported: ${parsed.rows.size} device records. The verified HQ snapshot was stored for ${parsed.coverageStart?.let { YearMonth.from(it) } ?: "its report month"}; refresh any view when you want it updated."
+                                message = lastReportImportSummary
                                 DevMonitorAnalytics.log(this@MainActivity, "report_import_success", mapOf("source" to "local_excel"))
-                                addNotification("Report imported", "Excel report loaded with ${parsed.rows.size} device records.", "success")
+                                addNotification("Report accepted", lastReportImportSummary, "success")
                                 if (pendingCheckMyDevicesAfterReport) {
                                     pendingCheckMyDevicesAfterReport = false
                                     pendingCheckMyDevicesAfterProfile = true
@@ -1886,7 +1886,7 @@ class MainActivity : ComponentActivity() {
                                                                         showMyDevicesProfile = true
                                 }
                             },
-                            onFailure = { error -> message = "This workbook could not be imported: ${error.message ?: "unsupported workbook"}" }
+                            onFailure = { error -> message = lastReportImportSummary; addNotification("Report rejected", lastReportImportSummary, "warning") }
                         )
                     }) { Text("Load") }
                 },
@@ -1931,9 +1931,9 @@ class MainActivity : ComponentActivity() {
                                     onlineReportSelectedName = null
                                     importedSimRegReport = parsed
                                     showSimRegReport = true
-                                    message = "Online report imported: ${parsed.rows.size} device records. The verified HQ snapshot was stored for ${parsed.coverageStart?.let { YearMonth.from(it) } ?: "its report month"}; refresh any view when you want it updated."
+                                    message = lastReportImportSummary
                                     DevMonitorAnalytics.log(this@MainActivity, "report_import_success", mapOf("source" to "online_report"))
-                                    addNotification("Online report imported", "Online report loaded with ${parsed.rows.size} device records.", "success")
+                                    addNotification("Report accepted", lastReportImportSummary, "success")
                                     if (pendingCheckMyDevicesAfterReport) {
                                         pendingCheckMyDevicesAfterReport = false
                                         showSimRegReport = false
@@ -1946,7 +1946,8 @@ class MainActivity : ComponentActivity() {
                                 onFailure = { error ->
                                     tempFile.delete()
                                     onlineReportSelectedName = null
-                                    message = "Online report could not be imported: ${error.message ?: "unsupported workbook"}"
+                                    message = lastReportImportSummary
+                                    addNotification("Report rejected", lastReportImportSummary, "warning")
                                 }
                             )
                         }.onFailure { error ->
@@ -3959,9 +3960,9 @@ class MainActivity : ComponentActivity() {
                 onSuccess = { parsed ->
                     importedSimRegReport = parsed
                     showSimRegReport = true
-                    message = "SIMREG report imported and saved: ${parsed.rows.size} device records. The verified HQ snapshot was stored for ${parsed.coverageStart?.let { YearMonth.from(it) } ?: "its report month"}; refresh any view when you want it updated."
+                    message = lastReportImportSummary
                     DevMonitorAnalytics.log(this@MainActivity, "report_import_success", mapOf("source" to "simreg_report"))
-                    addNotification("SIMReg report imported", "SIMReg report saved with ${parsed.rows.size} device records.", "success")
+                    addNotification("Report accepted", lastReportImportSummary, "success")
                     if (pendingCheckMyDevicesAfterReport) {
                         pendingCheckMyDevicesAfterReport = false
                         pendingCheckMyDevicesAfterProfile = true
@@ -3974,7 +3975,7 @@ class MainActivity : ComponentActivity() {
                         showMyDevicesProfile = true
                     }
                 },
-                onFailure = { error -> message = "Could not import SIMREG report: ${error.message ?: "unsupported workbook"}" }
+                onFailure = { error -> message = lastReportImportSummary; addNotification("Report rejected", lastReportImportSummary, "warning") }
                 )
             }
         }
