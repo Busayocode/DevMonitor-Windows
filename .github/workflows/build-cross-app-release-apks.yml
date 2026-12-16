@@ -213,3 +213,4 @@ jobs:
 # Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
 
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
+# Dispatch nudge: start the v377 Gateway Edition release build from this branch.
