@@ -976,25 +976,27 @@ class MainActivity : ComponentActivity() {
                 fork3PerformanceLoading = false
             }
         }
-        var partnerDirectorySearchLoading by remember { mutableStateOf(false) }
-        LaunchedEffect(selectedTab, partnerReportSearchQuery) {
+        LaunchedEffect(selectedTab, partnerReportSearchQuery, partnerDirectoryRows) {
             val query = partnerReportSearchQuery.trim()
-            if (selectedTab != 6 || query.isBlank()) {
+            if (selectedTab != 6 || query.length < 2 || partnerDirectoryRows.isEmpty()) {
                 partnerSearchMatches = emptyList()
-                partnerDirectorySearchLoading = false
             } else {
-                delay(120)
-                partnerDirectorySearchLoading = true
-                try {
-                    // Search the retained HQ snapshots directly instead of relying on a
-                    // menu-open snapshot or the active profile's saved partner-code list.
-                    partnerSearchMatches = withContext(Dispatchers.IO) {
-                        runCatching { companyActivations.searchPartnerDirectory(query, 12) }
-                            .onFailure { DevMonitorLogger.error("PARTNER_SEARCH", "Partner directory lookup failed: ${it.message}", it) }
-                            .getOrDefault(emptyList())
-                    }
-                } finally {
-                    partnerDirectorySearchLoading = false
+                // Keep the proven v239 matching semantics, but filter the directory snapshot
+                // already loaded when My Partners opens. The old path re-read SQLite on every
+                // keystroke, causing avoidable latency and contention with other app work.
+                val directorySnapshot = partnerDirectoryRows
+                delay(90)
+                partnerSearchMatches = withContext(Dispatchers.Default) {
+                    val normalizedQuery = query.lowercase(Locale.US)
+                    directorySnapshot.asSequence()
+                        .filter {
+                            it.partnerName.lowercase(Locale.US).contains(normalizedQuery) ||
+                                it.tradeCode.lowercase(Locale.US).contains(normalizedQuery)
+                        }
+                        .filter { it.tradeCode.isNotBlank() }
+                        .distinctBy { it.tradeCode.trim().uppercase(Locale.US) }
+                        .take(12)
+                        .toList()
                 }
             }
         }
@@ -7635,8 +7637,8 @@ class MainActivity : ComponentActivity() {
                                             value = partnerReportSearchQuery,
                                             onValueChange = { partnerReportSearchQuery = it },
                                             modifier = Modifier.fillMaxWidth(),
-                                            label = { Text("Find a partner") },
-                                            placeholder = { Text("Enter partner name or Trade Code") },
+                                            label = { Text("Find partner in loaded report") },
+                                            placeholder = { Text("Search partner name or Trade Code") },
                                             singleLine = true,
                                             leadingIcon = { Text("⌕", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                                             trailingIcon = {
@@ -7646,9 +7648,7 @@ class MainActivity : ComponentActivity() {
                                         val partnerQuery = partnerReportSearchQuery.trim()
                                         val partnerMatches = if (partnerQuery.isBlank()) emptyList() else partnerSearchMatches
                                         if (partnerQuery.isNotBlank()) {
-                                            if (partnerDirectorySearchLoading) {
-                                                Text("Searching the latest loaded HQ reports…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            } else if (partnerMatches.isEmpty()) {
+                                            if (partnerMatches.isEmpty()) {
                                                 Text("No matching partner in the loaded report. You can still enter a Trade Code manually.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             } else {
                                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
