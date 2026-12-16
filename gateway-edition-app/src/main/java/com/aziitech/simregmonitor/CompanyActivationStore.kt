@@ -41,7 +41,8 @@ class CompanyActivationStore(private val context: Context) {
         val inserted: Int,
         val replaced: Int,
         val deviceCount: Int,
-        val updatedMessage: String?
+        val updatedMessage: String?,
+        val disposition: String = "NEW_SNAPSHOT"
     )
 
     data class CycleContribution(
@@ -220,6 +221,7 @@ class CompanyActivationStore(private val context: Context) {
             else c.getLong(0) to c.getString(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         }
 
+        var disposition = "NEW_SNAPSHOT"
         if (existing != null) {
             val existingEnd = existing.second
             when {
@@ -228,11 +230,14 @@ class CompanyActivationStore(private val context: Context) {
                     throw IllegalArgumentException("Older HQ report rejected: $month already contains data through $existingEnd.")
                 }
                 existingEnd != null && incomingEnd == existingEnd -> {
-                    // Same coverage date does not mean duplicate data. HQ can issue
-                    // different complete report types with the same coverage end date.
-                    // The later valid import therefore replaces the complete snapshot.
+                    disposition = "SAME_COVERAGE_REPLACEMENT"
                     DevMonitorLogger.import("HQ import replacing same-coverage snapshot month=$month coverageEnd=$incomingEnd")
                 }
+                existingEnd != null && incomingEnd.isAfter(existingEnd) -> {
+                    disposition = "NEWER_REPLACEMENT"
+                    DevMonitorLogger.import("HQ import accepting newer snapshot month=$month incomingEnd=$incomingEnd existingEnd=$existingEnd")
+                }
+                else -> disposition = "REPLACEMENT_WITH_UNKNOWN_COVERAGE"
             }
         }
 
@@ -301,7 +306,8 @@ class CompanyActivationStore(private val context: Context) {
             inserted = normalizedRows.size,
             replaced = if (existing != null) normalizedRows.size else 0,
             deviceCount = deviceRows.size,
-            updatedMessage = if (existing != null) "Replaced the previous HQ snapshot for $month with the newer verified report." else "Stored the verified HQ snapshot for $month."
+            updatedMessage = if (existing != null) "Replaced the previous HQ snapshot for $month with the verified report." else "Stored the verified HQ snapshot for $month.",
+            disposition = disposition
         )
     }
 
@@ -398,6 +404,53 @@ class CompanyActivationStore(private val context: Context) {
      * indexed lookup: the dashboard search can fall back to the whole retained
      * HQ database without materializing the report into Compose state.
      */
+    /**
+     * Search the retained HQ snapshots directly by partner name or Trade Code.
+     * One representative row per Trade Code prevents partners with many devices
+     * from crowding out other matches. Current month is checked before previous month.
+     */
+    fun searchPartnerDirectory(query: String, limit: Int = 12): List<DeviceScopeRow> {
+        val q = query.trim()
+        if (q.isBlank() || limit <= 0) return emptyList()
+        val matches = linkedMapOf<String, DeviceScopeRow>()
+        activeMonths().forEach { month ->
+            readable(month)?.rawQuery(
+                """SELECT MIN(d.device_id), MIN(TRIM(d.trade_code)), MAX(COALESCE(d.partner_name,'')),
+                          MAX(COALESCE(d.cluster,'')), MAX(COALESCE(d.region,'')),
+                          MAX(COALESCE(d.territory,'')), MAX(COALESCE(d.staff_name,''))
+                   FROM company_report_devices d
+                   WHERE TRIM(COALESCE(d.trade_code,'')) <> ''
+                     AND (COALESCE(d.partner_name,'') LIKE ? COLLATE NOCASE
+                       OR COALESCE(d.trade_code,'') LIKE ? COLLATE NOCASE)
+                   GROUP BY UPPER(TRIM(d.trade_code))
+                   ORDER BY MAX(COALESCE(d.partner_name,'')) COLLATE NOCASE,
+                            MIN(TRIM(d.trade_code)) COLLATE NOCASE
+                   LIMIT 30""".trimIndent(),
+                arrayOf("%$q%", "%$q%")
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val row = DeviceScopeRow(
+                        canonicalDeviceCode(c.getString(0).orEmpty()),
+                        c.getString(1).orEmpty().trim().uppercase(Locale.US),
+                        c.getString(2).orEmpty(), c.getString(3).orEmpty(),
+                        c.getString(4).orEmpty(), c.getString(5).orEmpty(), c.getString(6).orEmpty()
+                    )
+                    val key = row.tradeCode.trim().uppercase(Locale.US)
+                    if (key.isNotBlank()) matches.putIfAbsent(key, row)
+                }
+            }
+        }
+        return matches.values.sortedWith(
+            compareBy<DeviceScopeRow> {
+                when {
+                    it.tradeCode.equals(q, ignoreCase = true) -> 0
+                    it.partnerName.equals(q, ignoreCase = true) -> 1
+                    else -> 2
+                }
+            }.thenBy { it.partnerName.lowercase(Locale.US) }.thenBy { it.tradeCode }
+        ).take(limit)
+    }
+
     fun searchWholeDatabaseDeviceCodes(query: String, limit: Int = 8): List<String> {
         val q = query.trim()
         if (q.isBlank() || limit <= 0) return emptyList()

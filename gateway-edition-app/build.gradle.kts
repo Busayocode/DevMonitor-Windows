@@ -84,8 +84,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 375
-        versionName = "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V375"
+        versionCode = 376
+        versionName = "5.0.0-GATEWAY-EDITION-ADMOB-CRASHLYTICS-V376"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-4714577695045180~3822025586\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")

@@ -291,6 +291,7 @@ class MainActivity : ComponentActivity() {
     private var pendingExternalExcelUri by mutableStateOf<Uri?>(null)
     private var importingSimReg by mutableStateOf(false)
     private var simRegImportMessage by mutableStateOf("")
+    private var lastReportImportSummary by mutableStateOf("")
     private var simRegLoadingTitle by mutableStateOf("Loading SIMReg report…")
     private var simRegLoadingProgress by mutableFloatStateOf(0f)
     private var companySkeletonLoading by mutableStateOf(false)
@@ -457,6 +458,52 @@ class MainActivity : ComponentActivity() {
         return uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "Excel sheet" } ?: "Excel sheet"
     }
 
+    private fun reportImportSummary(report: SimRegReport, result: CompanyActivationStore.ImportResult): String {
+        val reportType = when (report.reportType.trim().uppercase(Locale.US)) {
+            "ACTIVATIONS" -> "Activation report"
+            "SIM REG" -> "SIMReg report"
+            else -> "Unclassified report (${report.reportType})"
+        }
+        val uniqueDevices = report.rows.map { canonicalDeviceCode(it.deviceId) }.filter { it.isNotBlank() }.distinct().size
+        val uniquePartners = report.rows.map { it.tradeCode.trim().uppercase(Locale.US) }.filter { it.isNotBlank() }.distinct().size
+        val dailyValues = report.rows.sumOf { if (it.dailyByDate.isNotEmpty()) it.dailyByDate.size else it.daily.size }
+        val coverage = "${report.coverageStart?.toString() ?: "unknown"} to ${report.coverageEnd?.toString() ?: "unknown"}"
+        val decision = when (result.disposition) {
+            "NEWER_REPLACEMENT" -> "ACCEPTED — newer report; replaced the older saved snapshot."
+            "SAME_COVERAGE_REPLACEMENT" -> "ACCEPTED — same coverage end date; replaced the saved snapshot with this export."
+            "REPLACEMENT_WITH_UNKNOWN_COVERAGE" -> "ACCEPTED — replaced the prior snapshot whose coverage date was unavailable."
+            else -> "ACCEPTED — first stored snapshot for this reporting month."
+        }
+        return listOf(
+            "ACCEPTED • VALIDATED",
+            "File: ${report.sourceName}",
+            "Type: $reportType",
+            "Coverage: $coverage",
+            "Records: ${report.rows.size} rows • $uniqueDevices unique devices • $uniquePartners partners • $dailyValues daily values",
+            "Stored: ${result.deviceCount} devices • ${result.inserted} activation-day values",
+            "Decision: $decision",
+            "Next step: Review the report table. Other views and calculations are not refreshed automatically; refresh them when ready."
+        ).joinToString("\n")
+    }
+
+    private fun reportImportRejection(sourceName: String, error: Throwable): String {
+        val reason = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        val nextStep = when {
+            reason.contains("Older HQ report rejected", ignoreCase = true) ->
+                "Use the latest report whose coverage end is on or after the saved report. The newer saved snapshot was kept."
+            reason.contains("stores only", ignoreCase = true) ->
+                "Choose a report for the current or immediately previous calendar month. Older months are not accepted into the live store."
+            reason.contains("no usable device", ignoreCase = true) || reason.contains("No device records", ignoreCase = true) ->
+                "Choose an official HQ workbook containing non-empty Device ID records."
+            reason.contains("workbook", ignoreCase = true) || reason.contains("worksheet", ignoreCase = true) ||
+                reason.contains("detailed", ignoreCase = true) || reason.contains("column", ignoreCase = true) ->
+                "Choose a readable .xlsx Activation or SIMReg workbook with a detailed device table and date/day columns."
+            else ->
+                "Check the workbook and its coverage dates, then try again. A rejected import does not replace the saved monthly snapshot."
+        }
+        return listOf("REJECTED • NOT IMPORTED", "File: $sourceName", "Reason: $reason", "Next step: $nextStep").joinToString("\n")
+    }
+
     private fun importSimRegWorkbook(
         uri: Uri,
         sourceName: String,
@@ -465,6 +512,7 @@ class MainActivity : ComponentActivity() {
     ) {
         if (importingSimReg) return
         importingSimReg = true
+        lastReportImportSummary = ""
         OperationForegroundService.start(this, "Report processing", "Reading the selected workbook…")
         simRegLoadingTitle = "Opening your report…"
         simRegLoadingProgress = 0.08f
@@ -477,20 +525,32 @@ class MainActivity : ComponentActivity() {
                         simRegLoadingProgress = 0.28f
                         simRegImportMessage = "Reading the complete workbook…"
                     }
-                    val parsed = contentResolver.openInputStream(uri)?.use { input ->
-                        SimRegReportParser.parse(input, sourceName)
-                    } ?: error("Unable to open the selected workbook")
+                    val parsed = contentResolver.openInputStream(uri)?.use { input -> SimRegReportParser.parse(input, sourceName) }
+                        ?: error("Unable to open the selected workbook")
                     withContext(Dispatchers.Main.immediate) {
-                        simRegLoadingTitle = "Analysing device records…"
+                        val typeLabel = when (parsed.reportType) { "ACTIVATIONS" -> "Activation report"; "SIM REG" -> "SIMReg report"; else -> "Unclassified report: ${parsed.reportType}" }
+                        simRegLoadingTitle = "Classifying and validating report…"
                         simRegLoadingProgress = 0.62f
-                        simRegImportMessage = "Processing sheets and device records…"
+                        simRegImportMessage = "$typeLabel • ${parsed.rows.size} records • coverage ${parsed.coverageStart ?: "unknown"} to ${parsed.coverageEnd ?: "unknown"}"
                     }
                     withContext(Dispatchers.Main.immediate) {
-                        simRegLoadingTitle = "Building DevMonitor intelligence…"
+                        simRegLoadingTitle = "Checking report age and stored coverage…"
+                        simRegLoadingProgress = 0.76f
+                        simRegImportMessage = "Checking whether this report is new, newer, same-date or older than the saved snapshot…"
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        simRegLoadingTitle = "Saving validated report…"
                         simRegLoadingProgress = 0.88f
-                        simRegImportMessage = "Saving normalized activation data…"
+                        simRegImportMessage = "Writing the accepted monthly snapshot…"
                     }
                     val imported = companyActivations.importReport(parsed)
+                    val summary = reportImportSummary(parsed, imported)
+                    withContext(Dispatchers.Main.immediate) {
+                        lastReportImportSummary = summary
+                        simRegLoadingTitle = "Report accepted and saved"
+                        simRegLoadingProgress = 0.94f
+                        simRegImportMessage = summary
+                    }
                     // Import is storage-only. Do not refresh My Devices, Month-on-Month,
                     // payment progression, dashboards, estimations, or other derived
                     // calculations here. Those operations are explicitly user initiated.
@@ -500,16 +560,18 @@ class MainActivity : ComponentActivity() {
             }
             result.onSuccess { parsed ->
                 OperationForegroundService.stop(this@MainActivity)
-                simRegLoadingTitle = "Rendering the imported table…"
+                simRegLoadingTitle = "Report accepted"
                 simRegLoadingProgress = 0.94f
-                simRegImportMessage = "The validated report is saved; preparing the My Devices-first table…"
+                simRegImportMessage = lastReportImportSummary
                 onSuccess(parsed)
             }.onFailure { error ->
                 OperationForegroundService.stop(this@MainActivity)
                 DevMonitorLogger.error("IMPORT", "UI import failed: ${error.message}", error)
+                lastReportImportSummary = reportImportRejection(sourceName, error)
+                simRegLoadingTitle = "Report rejected"
                 simRegLoadingProgress = 0f
                 importingSimReg = false
-                simRegImportMessage = ""
+                simRegImportMessage = lastReportImportSummary
                 onFailure(error)
             }
         }
@@ -547,6 +609,7 @@ class MainActivity : ComponentActivity() {
     ) {
         if (importingSimReg) return
         importingSimReg = true
+        lastReportImportSummary = ""
         OperationForegroundService.start(this, "Report processing", "Opening the downloaded workbook…")
         simRegLoadingTitle = "Opening the downloaded report…"
         simRegLoadingProgress = 0.08f
@@ -561,11 +624,29 @@ class MainActivity : ComponentActivity() {
                     }
                     val parsed = file.inputStream().use { input -> SimRegReportParser.parse(input, sourceName) }
                     withContext(Dispatchers.Main.immediate) {
-                        simRegLoadingTitle = "Building DevMonitor intelligence…"
+                        val typeLabel = when (parsed.reportType) { "ACTIVATIONS" -> "Activation report"; "SIM REG" -> "SIMReg report"; else -> "Unclassified report: ${parsed.reportType}" }
+                        simRegLoadingTitle = "Classifying and validating report…"
+                        simRegLoadingProgress = 0.62f
+                        simRegImportMessage = "$typeLabel • ${parsed.rows.size} records • coverage ${parsed.coverageStart ?: "unknown"} to ${parsed.coverageEnd ?: "unknown"}"
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        simRegLoadingTitle = "Checking report age and stored coverage…"
+                        simRegLoadingProgress = 0.76f
+                        simRegImportMessage = "Checking whether this report is new, newer, same-date or older than the saved snapshot…"
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        simRegLoadingTitle = "Saving validated report…"
                         simRegLoadingProgress = 0.88f
-                        simRegImportMessage = "Saving normalized activation data…"
+                        simRegImportMessage = "Writing the accepted monthly snapshot…"
                     }
                     val imported = companyActivations.importReport(parsed)
+                    val summary = reportImportSummary(parsed, imported)
+                    withContext(Dispatchers.Main.immediate) {
+                        lastReportImportSummary = summary
+                        simRegLoadingTitle = "Report accepted and saved"
+                        simRegLoadingProgress = 0.94f
+                        simRegImportMessage = summary
+                    }
                     // Online imports follow the same storage-only rule as local imports.
                     DevMonitorLogger.import("online import persistence complete reportId=${imported.reportId}; monthly HQ snapshot stored only")
                     parsed
@@ -573,16 +654,18 @@ class MainActivity : ComponentActivity() {
             }
             result.onSuccess { parsed ->
                 OperationForegroundService.stop(this@MainActivity)
-                simRegLoadingTitle = "Rendering the imported table…"
+                simRegLoadingTitle = "Report accepted"
                 simRegLoadingProgress = 0.94f
-                simRegImportMessage = "The validated report is saved; preparing the My Devices-first table…"
+                simRegImportMessage = lastReportImportSummary
                 onSuccess(parsed)
             }.onFailure { error ->
                 OperationForegroundService.stop(this@MainActivity)
                 DevMonitorLogger.error("IMPORT", "Online report import failed: ${error.message}", error)
+                lastReportImportSummary = reportImportRejection(sourceName, error)
+                simRegLoadingTitle = "Report rejected"
                 simRegLoadingProgress = 0f
                 importingSimReg = false
-                simRegImportMessage = ""
+                simRegImportMessage = lastReportImportSummary
                 onFailure(error)
             }
         }
@@ -769,27 +852,25 @@ class MainActivity : ComponentActivity() {
                 fork3PerformanceLoading = false
             }
         }
-        LaunchedEffect(selectedTab, partnerReportSearchQuery, partnerDirectoryRows) {
+        var partnerDirectorySearchLoading by remember { mutableStateOf(false) }
+        LaunchedEffect(selectedTab, partnerReportSearchQuery) {
             val query = partnerReportSearchQuery.trim()
-            if (selectedTab != 6 || query.length < 2 || partnerDirectoryRows.isEmpty()) {
+            if (selectedTab != 6 || query.isBlank()) {
                 partnerSearchMatches = emptyList()
+                partnerDirectorySearchLoading = false
             } else {
-                // Keep the proven v239 matching semantics, but filter the directory snapshot
-                // already loaded when My Partners opens. The old path re-read SQLite on every
-                // keystroke, causing avoidable latency and contention with other app work.
-                val directorySnapshot = partnerDirectoryRows
-                delay(90)
-                partnerSearchMatches = withContext(Dispatchers.Default) {
-                    val normalizedQuery = query.lowercase(Locale.US)
-                    directorySnapshot.asSequence()
-                        .filter {
-                            it.partnerName.lowercase(Locale.US).contains(normalizedQuery) ||
-                                it.tradeCode.lowercase(Locale.US).contains(normalizedQuery)
-                        }
-                        .filter { it.tradeCode.isNotBlank() }
-                        .distinctBy { it.tradeCode.trim().uppercase(Locale.US) }
-                        .take(12)
-                        .toList()
+                delay(120)
+                partnerDirectorySearchLoading = true
+                try {
+                    // Search the retained HQ snapshots directly instead of relying on a
+                    // menu-open snapshot or the active profile's saved partner-code list.
+                    partnerSearchMatches = withContext(Dispatchers.IO) {
+                        runCatching { companyActivations.searchPartnerDirectory(query, 12) }
+                            .onFailure { DevMonitorLogger.error("PARTNER_SEARCH", "Partner directory lookup failed: ${it.message}", it) }
+                            .getOrDefault(emptyList())
+                    }
+                } finally {
+                    partnerDirectorySearchLoading = false
                 }
             }
         }
@@ -7051,8 +7132,8 @@ class MainActivity : ComponentActivity() {
                                             value = partnerReportSearchQuery,
                                             onValueChange = { partnerReportSearchQuery = it },
                                             modifier = Modifier.fillMaxWidth(),
-                                            label = { Text("Find partner in loaded report") },
-                                            placeholder = { Text("Search partner name or Trade Code") },
+                                            label = { Text("Find a partner") },
+                                            placeholder = { Text("Enter partner name or Trade Code") },
                                             singleLine = true,
                                             leadingIcon = { Text("⌕", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
                                             trailingIcon = {
@@ -7062,7 +7143,9 @@ class MainActivity : ComponentActivity() {
                                         val partnerQuery = partnerReportSearchQuery.trim()
                                         val partnerMatches = if (partnerQuery.isBlank()) emptyList() else partnerSearchMatches
                                         if (partnerQuery.isNotBlank()) {
-                                            if (partnerMatches.isEmpty()) {
+                                            if (partnerDirectorySearchLoading) {
+                                                Text("Searching the latest loaded HQ reports…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            } else if (partnerMatches.isEmpty()) {
                                                 Text("No matching partner in the loaded report. You can still enter a Trade Code manually.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             } else {
                                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
