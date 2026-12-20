@@ -149,9 +149,9 @@ class GatewayForegroundService : Service() {
                 return@launch
             }
 
-            saveState(STATE_RUNNING)
+            saveState(STATE_VERIFYING)
             while (isActive) {
-                var failingStage = "controller heartbeat"
+                var failingStage = "registration verification"
                 try {
                     val client = GatewayWorkerControllerClient(
                         baseUrl = baseUrl,
@@ -160,6 +160,8 @@ class GatewayForegroundService : Service() {
                                 ?: throw IllegalStateException("Gateway credential is unavailable")
                         }
                     )
+                    client.verifyRegistration(credential.gatewayId)
+                    failingStage = "controller heartbeat"
                     val readiness = GatewayPhoneReadiness.inspect(applicationContext)
                     val networkReady = hasValidatedNetwork()
                     val dispatchPreferences = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
@@ -209,6 +211,18 @@ class GatewayForegroundService : Service() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    if (failure is GatewayControllerHttpException && (failure.statusCode == 401 || failure.statusCode == 403 || failure.statusCode == 404)) {
+                        runCatching { credentials.clear() }
+                        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_OUTBOUND_SMS_ENABLED, false).apply()
+                        saveState(STATE_NOT_REGISTERED)
+                        updateNotification("Not Registered. The backend no longer recognises this Gateway. Register Gateway again in the app.")
+                        stopSelf()
+                        return@launch
+                    }
+                    if (failingStage == "registration verification") {
+                        saveState(STATE_VERIFY_UNAVAILABLE)
+                        updateNotification("Unable to Verify Registration. No heartbeat or task assignment will run. Retrying the backend check.")
+                    } else {
                     saveState(STATE_DEGRADED)
                     val detail = failure.localizedMessage?.take(120).orEmpty()
                     val diagnostic = "Gateway $failingStage failed"
@@ -216,6 +230,7 @@ class GatewayForegroundService : Service() {
                         if (detail.isBlank()) "$diagnostic. Retrying; SMS processing is disabled."
                         else "$diagnostic: $detail. Retrying; SMS processing is disabled."
                     )
+                    }
                 }
                 delay(HEARTBEAT_INTERVAL_MS)
             }
@@ -285,6 +300,24 @@ class GatewayForegroundService : Service() {
                     ?: throw IllegalStateException("Gateway credential is unavailable")
             }
         )
+        try {
+            controller.verifyRegistration(saved.gatewayId)
+        } catch (failure: GatewayControllerHttpException) {
+            if (failure.statusCode == 401 || failure.statusCode == 403 || failure.statusCode == 404) {
+                runCatching { credentials.clear() }
+                getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_OUTBOUND_SMS_ENABLED, false).apply()
+                saveState(STATE_NOT_REGISTERED)
+                updateNotification("Not Registered. Incoming reply processing is blocked until re-registration.")
+            } else {
+                saveState(STATE_VERIFY_UNAVAILABLE)
+                updateNotification("Unable to Verify Registration. Incoming reply processing is paused.")
+            }
+            return
+        } catch (_: Exception) {
+            saveState(STATE_VERIFY_UNAVAILABLE)
+            updateNotification("Unable to Verify Registration. Incoming reply processing is paused.")
+            return
+        }
         runCatching {
             val note = processDurableReplyInbox(controller)
             // Once the reply is committed, immediately ask the controller for the next
@@ -816,12 +849,15 @@ class GatewayForegroundService : Service() {
         const val STATE_RUNNING = "RUNNING"
         const val STATE_PAUSED = "PAUSED"
         const val STATE_DEGRADED = "DEGRADED"
+        const val STATE_VERIFYING = "VERIFYING_REGISTRATION"
+        const val STATE_VERIFY_UNAVAILABLE = "VERIFY_UNAVAILABLE"
+        const val STATE_NOT_REGISTERED = "NOT_REGISTERED"
         const val STATE_STOPPED = "STOPPED"
 
         fun readState(context: Context): String {
             val saved = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .getString(KEY_WORKER_STATE, STATE_STOPPED) ?: STATE_STOPPED
-            if (saved == STATE_RUNNING || saved == STATE_PAUSED || saved == STATE_DEGRADED) {
+            if (saved == STATE_RUNNING || saved == STATE_PAUSED || saved == STATE_DEGRADED || saved == STATE_VERIFYING || saved == STATE_VERIFY_UNAVAILABLE) {
                 @Suppress("DEPRECATION")
                 val running = (context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
                     .getRunningServices(Int.MAX_VALUE)
