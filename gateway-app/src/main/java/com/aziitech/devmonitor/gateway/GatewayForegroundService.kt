@@ -308,14 +308,17 @@ class GatewayForegroundService : Service() {
                 getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_OUTBOUND_SMS_ENABLED, false).apply()
                 saveState(STATE_NOT_REGISTERED)
                 updateNotification("Not Registered. Incoming reply processing is blocked until re-registration.")
+                stopSelf()
             } else {
                 saveState(STATE_VERIFY_UNAVAILABLE)
                 updateNotification("Unable to Verify Registration. Incoming reply processing is paused.")
+                stopSelf()
             }
             return
         } catch (_: Exception) {
             saveState(STATE_VERIFY_UNAVAILABLE)
             updateNotification("Unable to Verify Registration. Incoming reply processing is paused.")
+            stopSelf()
             return
         }
         runCatching {
