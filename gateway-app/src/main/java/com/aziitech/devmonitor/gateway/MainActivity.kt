@@ -276,12 +276,16 @@ class MainActivity : ComponentActivity() {
             val saved = try {
                 withContext(Dispatchers.IO) { credentialStore.load() }
             } catch (error: Exception) {
+                stopService(Intent(this@MainActivity, GatewayForegroundService::class.java))
                 gatewayId = null
                 registrationState = "UNABLE_TO_VERIFY"
                 status = "Unable to Verify Registration. The saved Gateway identity could not be unlocked. Retry the check; do not register again yet."
                 return@launch
             }
             if (saved == null) {
+                stopService(Intent(this@MainActivity, GatewayForegroundService::class.java))
+                getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+                    .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false).apply()
                 gatewayId = null
                 registrationState = "NOT_REGISTERED"
                 status = "Not Registered. This phone has no saved Gateway credential. Use Register Gateway to enrol it."
@@ -289,6 +293,7 @@ class MainActivity : ComponentActivity() {
             }
             val pinnedUrl = saved.controllerBaseUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
             if (pinnedUrl == null) {
+                stopService(Intent(this@MainActivity, GatewayForegroundService::class.java))
                 gatewayId = saved.gatewayId
                 registrationState = "UNABLE_TO_VERIFY"
                 status = "Unable to Verify Registration. The saved controller address is missing; retry after restoring the original HTTPS endpoint."
