@@ -37,8 +37,8 @@ android {
         applicationId = "com.aziitech.devmonitor.gateway"
         minSdk = 23
         targetSdk = 35
-        versionCode = 388
-        versionName = "5.0.0-GATEWAY-WORKER-OFFLINE-REPLY-RECOVERY-CRASHLYTICS-V388"
+        versionCode = 389
+        versionName = "5.0.0-GATEWAY-WORKER-REGISTRATION-VALIDATION-V389"
     }
 
     buildTypes {
