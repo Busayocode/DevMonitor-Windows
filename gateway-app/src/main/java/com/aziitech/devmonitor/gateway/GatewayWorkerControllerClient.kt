@@ -204,6 +204,16 @@ class GatewayWorkerControllerClient(
     /** Read server-side active work and compare it with locally retained lease material.
      * The server deliberately never returns lease tokens; missing local tokens require safe reconciliation.
      */
+    /** Verify the saved credential against the authoritative backend before any Worker activity. */
+    suspend fun verifyRegistration(expectedGatewayId: String) {
+        requireUuid(expectedGatewayId)
+        val response = get("v1/gateway/queue")
+        val backendGatewayId = response.getString("gateway_id").also(::requireUuid)
+        if (backendGatewayId != expectedGatewayId) {
+            throw IOException("Controller identity does not match this installation's saved Gateway ID")
+        }
+    }
+
     /** Authenticated read-only view of this Gateway's active attempt and eligible waiting jobs. */
     suspend fun getQueueSnapshot(): JSONObject = get("v1/gateway/queue")
 
@@ -607,7 +617,7 @@ class GatewayWorkerControllerClient(
         http.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IOException("Gateway controller returned HTTP ${response.code}: ${raw.take(240)}")
+                throw GatewayControllerHttpException(response.code, "Gateway controller returned HTTP ${response.code}: ${raw.take(240)}")
             }
             JSONObject(raw)
         }
