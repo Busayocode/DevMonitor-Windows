@@ -418,6 +418,10 @@ class MainActivity : ComponentActivity() {
      * foreground-service startup then proceed automatically when ready.
      */
     private fun saveAndStartGateway() {
+        if (registrationState != "REGISTERED" || gatewayId == null) {
+            status = "Start blocked. Verify or register this Gateway with the backend first."
+            return
+        }
         val permissions = arrayOf(
             android.Manifest.permission.SEND_SMS,
             android.Manifest.permission.RECEIVE_SMS,
