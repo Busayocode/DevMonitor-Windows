@@ -38,7 +38,7 @@ android {
         minSdk = 23
         targetSdk = 35
         versionCode = 390
-        versionName = "5.0.0-GATEWAY-WORKER-REGISTRATION-VALIDATION-V389"
+        versionName = "5.0.0-GATEWAY-WORKER-REGISTRATION-VALIDATION-V390"
     }
 
     buildTypes {
