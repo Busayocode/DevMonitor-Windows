@@ -1,3 +1,13 @@
+## 2026-12-20 — Gateway Worker registration validation after backend Factory Reset
+
+- Selected the source branch that produced the user's confirmed Full DevMonitor v381 build: `feature/device-partner-code-rules-all-apps`. The same branch contains the dedicated Gateway Worker app module and v388 release workflow.
+- Confirmed the controller's `authGateway` rejects deleted/revoked registrations with HTTP 401; the Factory Reset endpoint deletes `dm_gateways`. The Worker now verifies the stored Gateway ID against the authenticated controller response before treating the local credential as registered.
+- MainActivity rechecks on each resume/open. Valid backend identity displays **Gateway Registered**; 401/403/404 clears the stale encrypted credential and displays **Not Registered** with **Register Gateway**; connectivity/server/response errors display **Unable to Verify Registration** with **Retry**.
+- GatewayForegroundService independently validates before heartbeat/readiness/task operations and before immediate inbound-reply processing. Invalid registration stops the service and disables outbound SMS; unverifiable registration pauses Worker operations and retries.
+- Preserved the existing heartbeat interval, adaptive/hybrid dispatch, lease/reply recovery and SMS safety logic after successful verification.
+- Advanced Gateway Worker from v388 to v389. Updated the dedicated Worker workflow to run regression tests, build only `com.aziitech.devmonitor.gateway`, and verify version code 389 and the existing signing certificate.
+- This source update does not claim CI success or device-level Factory Reset validation. Those remain pending until the v389 workflow and a live reset/re-registration test complete.
+
 ## 2026-10-22 — Agents database: editable contact import and saveable map picker requirements
 
 - User approved upgrading the bottom-navigation Agents database, explicitly not an individual-agent dashboard.
