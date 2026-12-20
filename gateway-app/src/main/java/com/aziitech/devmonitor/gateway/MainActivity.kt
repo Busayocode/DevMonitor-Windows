@@ -230,6 +230,14 @@ class MainActivity : ComponentActivity() {
                 workerMessage = intent.getStringExtra(GatewayForegroundService.EXTRA_STATUS)
                     ?: getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
                         .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, workerMessage).orEmpty()
+                if (workerState == GatewayForegroundService.STATE_NOT_REGISTERED) {
+                    gatewayId = null
+                    registrationState = "NOT_REGISTERED"
+                    status = "Not Registered. The backend no longer recognises this Gateway. Tap Register Gateway to enrol it again."
+                } else if (workerState == GatewayForegroundService.STATE_VERIFY_UNAVAILABLE) {
+                    registrationState = "UNABLE_TO_VERIFY"
+                    status = "Unable to Verify Registration. The Worker is paused until the backend can be checked. Tap Retry."
+                }
             }
         }
     }
