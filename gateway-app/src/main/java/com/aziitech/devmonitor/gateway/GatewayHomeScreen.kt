@@ -451,7 +451,7 @@ private fun GatewayOverviewContent(
     onStopWorker: () -> Unit,
     onOpenSetup: () -> Unit
 ) {
-    val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED"
+    val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED" || workerState == "VERIFYING_REGISTRATION" || workerState == "VERIFY_UNAVAILABLE"
     val canStart = registrationState == "REGISTERED" && gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !workerActive && !busy
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
