@@ -1,3 +1,11 @@
+## Gateway Worker v389 — backend registration validation (2026-12-20)
+
+- Automatically verify saved Gateway registration against the backend on every app opening/resume.
+- After Factory Reset or revocation, clear the stale local credential, stop Worker activity and show **Not Registered** with an explicit **Register Gateway** action.
+- If the backend cannot be reached or its response cannot be verified, show **Unable to Verify Registration** and **Retry**; do not start heartbeat, inbox forwarding or task assignment.
+- Independently gate service heartbeat, readiness, task claims and immediate inbound 3030 reply processing on backend verification.
+- Preserve existing hybrid dispatch and SMS transaction safety behavior.
+
 ## 2026-12-14 — Gateway Edition v373 startup isolation and Firebase auto-initialization
 
 - Compared Gateway Edition v372 startup with Full Android v380. The Activity startup sequence is materially the same; the Gateway-only startup difference was its custom `GatewayEditionApplication`, which manually initialized Firebase/Crashlytics despite the Google Services Gradle plugin and matching `google-services.json` already being present.
