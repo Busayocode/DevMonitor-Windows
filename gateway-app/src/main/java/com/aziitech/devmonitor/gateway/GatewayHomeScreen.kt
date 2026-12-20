@@ -100,6 +100,8 @@ fun GatewayHomeScreen(
     controllerUrl: String,
     gatewayDisplayName: String,
     gatewayId: String?,
+    registrationState: String,
+    onRetryRegistration: () -> Unit,
     pairingCode: String?,
     pairingExpiresAt: String?,
     busy: Boolean,
@@ -325,7 +327,7 @@ fun GatewayHomeScreen(
                     ) {
                         when (tab) {
                             0 -> GatewayOverviewContent(
-                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, busy,
+                                signedIn, status, controllerUrl, gatewayDisplayName, gatewayId, registrationState, onRetryRegistration, busy,
                                 onControllerUrlChange, onGatewayDisplayNameChange, onSignIn,
                                 onVerifyToken, onTestController, onRegisterGateway, workerState, workerMessage, onSaveAndStartGateway, onStopWorker, { selectedTab = 2 }
                             )
@@ -434,6 +436,8 @@ private fun GatewayOverviewContent(
     controllerUrl: String,
     gatewayDisplayName: String,
     gatewayId: String?,
+    registrationState: String,
+    onRetryRegistration: () -> Unit,
     busy: Boolean,
     onControllerUrlChange: (String) -> Unit,
     onGatewayDisplayNameChange: (String) -> Unit,
@@ -448,11 +452,16 @@ private fun GatewayOverviewContent(
     onOpenSetup: () -> Unit
 ) {
     val workerActive = workerState == "RUNNING" || workerState == "PAUSED" || workerState == "STARTING" || workerState == "DEGRADED"
-    val canStart = gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !workerActive && !busy
+    val canStart = registrationState == "REGISTERED" && gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true) && !workerActive && !busy
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         AuroraHero(
             title = "Community gateway",
-            value = if (gatewayId != null) "Registered" else "Not enrolled",
+            value = when (registrationState) {
+                "REGISTERED" -> "Registered"
+                "VERIFYING" -> "Verifying…"
+                "UNABLE_TO_VERIFY" -> "Unable to verify"
+                else -> "Not Registered"
+            },
             subtitle = "This phone can help process authorised DevMonitor jobs for the shared gateway pool.",
             meta = "Community mode is the default • Personal account is optional",
             modifier = Modifier.fillMaxWidth()
@@ -463,14 +472,23 @@ private fun GatewayOverviewContent(
                 "Save this phone as a community Gateway. Android will ask for SMS and phone permissions the first time; after that, registration and Gateway startup happen automatically. No personal account is required.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            DevMonitorButton(
-                onClick = onSaveAndStartGateway,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = controllerUrl.startsWith("https://", ignoreCase = true) && !busy
-            ) {
-                Text(
-                    if (workerActive) "Gateway service active" else "Start Gateway"
-                )
+            when (registrationState) {
+                "REGISTERED" -> DevMonitorButton(
+                    onClick = onSaveAndStartGateway,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = canStart
+                ) { Text(if (workerActive) "Gateway service active" else "Start Gateway") }
+                "VERIFYING" -> Text("Checking registration with the backend. Worker activity is paused.")
+                "UNABLE_TO_VERIFY" -> DevMonitorOutlinedButton(
+                    onClick = onRetryRegistration,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy
+                ) { Text("Retry registration check") }
+                else -> DevMonitorButton(
+                    onClick = onRegisterGateway,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = controllerUrl.startsWith("https://", ignoreCase = true) && !busy
+                ) { Text("Register Gateway") }
             }
             DevMonitorOutlinedButton(
                 onClick = onStopWorker,
@@ -485,7 +503,15 @@ private fun GatewayOverviewContent(
         }
         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
             Text("Current status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            AuroraStatusPill(if (gatewayId != null) "GATEWAY REGISTERED" else "ENROLLMENT REQUIRED", if (gatewayId != null) AuroraEmerald else AuroraCyan)
+            AuroraStatusPill(
+                when (registrationState) {
+                    "REGISTERED" -> "GATEWAY REGISTERED"
+                    "VERIFYING" -> "VERIFYING REGISTRATION"
+                    "UNABLE_TO_VERIFY" -> "UNABLE TO VERIFY"
+                    else -> "NOT REGISTERED"
+                },
+                if (registrationState == "REGISTERED") AuroraEmerald else AuroraCyan
+            )
             Text("Gateway ID: ${gatewayId ?: "Not assigned"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Service state: $workerState", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (workerState == "DEGRADED") {
