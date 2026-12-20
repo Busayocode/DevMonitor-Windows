@@ -53,3 +53,44 @@ These are the latest package references in the development context at the time t
 - [ ] Compare source changes against the other platform and update the parity register.
 - [ ] Include the parity register, naming procedure, change log and master worksheet in source packages where these project documents are maintained.
 - [ ] Build each intended platform and report the selected ZIP, workflow run, compile status, and runtime test status separately.
+
+## Gateway Worker — mandatory backend registration validation (2026-12-20)
+
+**Priority: required before any Gateway Worker release.**
+
+Every Gateway Worker installation must treat the backend as the authoritative source of registration status. A locally persisted registration flag, cached label, or previous successful session must never be sufficient to declare the Worker registered.
+
+### Required validation lifecycle
+
+1. **Fresh installation / first launch:** contact the registration-status endpoint before showing the Worker as registered or enabling any gateway service.
+2. **Every fresh app opening:** perform a new backend registration check, even when local storage says the Worker was previously registered.
+3. **Backend confirms registration exists and is valid:** persist the verified registration identity/status and show **Gateway Registered**. Only then may the Worker start its normal heartbeat and accept/perform gateway work.
+4. **Backend confirms registration is absent, deleted, revoked, or invalid:** clear or invalidate stale local registration state, stop/withhold registered heartbeat and task assignment, and show **Not Registered** with a clear **Register Gateway** action. Do not silently recreate the deleted registration.
+5. **Backend cannot be reached / request times out / response cannot be validated:** show **Unable to Verify Registration** with a **Retry** action. Do not report registered or not registered, and do not enable gateway work.
+6. **Retry:** repeat the backend check. Transition to Registered or Not Registered only on an authoritative, valid backend response.
+
+### Factory-reset consequence
+
+When the Full app administrator's factory-reset operation removes a Worker registration from the backend, an already-installed Worker must detect that deletion on its next fresh opening. It must no longer continue displaying a stale **Gateway Registered** state. It must present **Not Registered** and the **Register Gateway** action after the backend confirms the deletion.
+
+### Safety and compatibility rules
+
+- Backend verification must complete before gateway services, registered heartbeat, polling, or task assignment are enabled.
+- Network/server failure is an **unknown** state, not proof of registration or deletion.
+- Do not let cached/local registration state bypass a fresh-open verification.
+- Do not silently re-register or recreate a backend record after reset/revocation.
+- Preserve the existing gateway dispatch/heartbeat architecture; this requirement governs registration authority and startup gating, not the hybrid dispatch strategy.
+- Apply to every Worker installation, including upgrades from older releases, not only newly installed copies.
+
+### Implementation and build status — 2026-12-20
+
+- [x] Requirement documented and approved for the Worker master worksheet.
+- [ ] Worker source module located and inspected.
+- [ ] Backend registration-status API contract confirmed against the deployed controller.
+- [ ] Startup/fresh-open validation implemented; stale local state invalidated on confirmed deletion.
+- [ ] Gateway services and task assignment gated on successful validation.
+- [ ] Tests added for registered, deleted/revoked, offline/timeout, malformed response, retry, and upgrade/fresh-open paths.
+- [ ] Worker version code incremented and release APK built.
+- [ ] Build logs and APK artifact verified.
+
+**Repository blocker found during this review:** the current `main` tree contains only the Full app source under `app/` and Gateway Edition source under `gateway-edition-app/`. No separate Gateway Worker module, Worker source ZIP, or Worker-specific build target is present in the inspected tree. The existing `.github/workflows/build-devmonitor.yml` detects Android/Windows projects inside source ZIPs and its Android job is specifically configured for the Full app package `com.aziitech.simregmonitor`; it is not a Gateway Worker build target. Therefore the Worker implementation and APK build must remain **blocked / not built** until the actual Worker source and its build configuration are restored to this repository. Do not substitute the Full app or Gateway Edition and label it as Worker.
