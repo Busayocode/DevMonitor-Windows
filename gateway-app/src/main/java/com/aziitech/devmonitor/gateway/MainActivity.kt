@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private var controllerUrl by mutableStateOf(defaultControllerUrl)
     private var gatewayDisplayName by mutableStateOf(Build.MODEL.orEmpty().take(80).ifBlank { "DevMonitor Gateway phone" })
     private var gatewayId by mutableStateOf<String?>(null)
+    private var registrationState by mutableStateOf("VERIFYING")
     private var pairingCode by mutableStateOf<String?>(null)
     private var pairingExpiresAt by mutableStateOf<String?>(null)
     private var busy by mutableStateOf(false)
@@ -144,26 +145,8 @@ class MainActivity : ComponentActivity() {
         workerMessage = getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE)
             .getString(GatewayForegroundService.KEY_WORKER_MESSAGE, "No operator action has been requested.")
             .orEmpty()
-        lifecycleScope.launch {
-            try {
-                val saved = withContext(Dispatchers.IO) { credentialStore.load() }
-                gatewayId = saved?.gatewayId
-                if (saved != null) {
-                    saved.controllerBaseUrl?.let { pinnedUrl ->
-                        controllerUrl = pinnedUrl
-                        getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
-                            .putString(GatewayForegroundService.KEY_CONTROLLER_URL, pinnedUrl).apply()
-                    }
-                    status = if (saved.controllerBaseUrl == null) {
-                        "This phone is registered as Gateway ${saved.gatewayId}, but its controller endpoint is not pinned. Safe service startup is blocked until identity recovery is completed."
-                    } else {
-                        "This phone is already registered as Gateway ${saved.gatewayId}."
-                    }
-                }
-            } catch (error: Exception) {
-                status = "A saved Gateway credential could not be unlocked. Registration is paused to avoid creating a duplicate identity. ${error.localizedMessage ?: ""}"
-            }
-        }
+        // Registration is revalidated against the backend in onResume; local credentials
+        // are never treated as proof that the backend registration still exists.
         if (signedIn) refreshOperatorAdmin()
         if (signedIn && status.startsWith("Sign in")) {
             status = "A Firebase account is already signed in. Verify the session or register this phone."
@@ -186,6 +169,8 @@ class MainActivity : ComponentActivity() {
                     controllerUrl = controllerUrl,
                     gatewayDisplayName = gatewayDisplayName,
                     gatewayId = gatewayId,
+                    registrationState = registrationState,
+                    onRetryRegistration = { verifySavedRegistration() },
                     pairingCode = pairingCode,
                     pairingExpiresAt = pairingExpiresAt,
                     busy = busy,
@@ -273,11 +258,77 @@ class MainActivity : ComponentActivity() {
         refreshBatteryOptimizationStatus()
         if (signedIn) refreshOperatorAdmin()
         refreshSmsReadiness()
-        if (gatewayId != null && controllerUrl.startsWith("https://", ignoreCase = true)) {
-            refreshGatewayQueue()
-        }
+        verifySavedRegistration()
     }
 
+    private fun verifySavedRegistration() {
+        lifecycleScope.launch {
+            registrationState = "VERIFYING"
+            status = "Verifying Gateway registration with the controller…"
+            val saved = try {
+                withContext(Dispatchers.IO) { credentialStore.load() }
+            } catch (error: Exception) {
+                gatewayId = null
+                registrationState = "UNABLE_TO_VERIFY"
+                status = "Unable to Verify Registration. The saved Gateway identity could not be unlocked. Retry the check; do not register again yet."
+                return@launch
+            }
+            if (saved == null) {
+                gatewayId = null
+                registrationState = "NOT_REGISTERED"
+                status = "Not Registered. This phone has no saved Gateway credential. Use Register Gateway to enrol it."
+                return@launch
+            }
+            val pinnedUrl = saved.controllerBaseUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            if (pinnedUrl == null) {
+                gatewayId = saved.gatewayId
+                registrationState = "UNABLE_TO_VERIFY"
+                status = "Unable to Verify Registration. The saved controller address is missing; retry after restoring the original HTTPS endpoint."
+                return@launch
+            }
+            controllerUrl = pinnedUrl
+            getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+                .putString(GatewayForegroundService.KEY_CONTROLLER_URL, pinnedUrl).apply()
+            try {
+                val client = GatewayWorkerControllerClient(
+                    baseUrl = pinnedUrl,
+                    gatewayTokenProvider = {
+                        withContext(Dispatchers.IO) {
+                            credentialStore.load()?.gatewayToken
+                                ?: throw IllegalStateException("Saved Gateway credential is unavailable")
+                        }
+                    }
+                )
+                withContext(Dispatchers.IO) { client.verifyRegistration(saved.gatewayId) }
+                gatewayId = saved.gatewayId
+                registrationState = "REGISTERED"
+                status = "Gateway Registered. The backend has confirmed this installation."
+                if (workerState == GatewayForegroundService.STATE_VERIFY_UNAVAILABLE) {
+                    workerState = GatewayForegroundService.STATE_STOPPED
+                }
+                refreshGatewayQueue()
+            } catch (error: GatewayControllerHttpException) {
+                if (error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 404) {
+                    withContext(Dispatchers.IO) { credentialStore.clear() }
+                    getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
+                        .putBoolean(GatewayForegroundService.KEY_OUTBOUND_SMS_ENABLED, false).apply()
+                    stopService(Intent(this@MainActivity, GatewayForegroundService::class.java))
+                    gatewayId = null
+                    registrationState = "NOT_REGISTERED"
+                    workerState = GatewayForegroundService.STATE_NOT_REGISTERED
+                    status = "Not Registered. The backend no longer recognises this Gateway (it may have been removed by Factory Reset). Tap Register Gateway to create a new registration."
+                } else {
+                    gatewayId = saved.gatewayId
+                    registrationState = "UNABLE_TO_VERIFY"
+                    status = "Unable to Verify Registration. The controller returned HTTP ${error.statusCode}. No Worker activity is permitted. Tap Retry."
+                }
+            } catch (error: Exception) {
+                gatewayId = saved.gatewayId
+                registrationState = "UNABLE_TO_VERIFY"
+                status = "Unable to Verify Registration. The controller could not be reached or its response was invalid. No Worker activity is permitted. Tap Retry."
+            }
+        }
+    }
 
     private fun operatorAdminClient(): GatewayOperatorAdminClient =
         GatewayOperatorAdminClient(controllerUrl, FirebaseBearerRequestSigner(firebaseTokens))
@@ -431,6 +482,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     gatewayId = registered.gatewayId
+                    registrationState = "REGISTERED"
                     controllerUrl = registered.controllerBaseUrl
                     getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
                         .putString(GatewayForegroundService.KEY_CONTROLLER_URL, registered.controllerBaseUrl)
@@ -591,8 +643,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestGatewayWorkerStart() {
-        if (gatewayId == null) {
-            status = "Register this phone with the controller before starting its heartbeat service."
+        if (gatewayId == null || registrationState != "REGISTERED") {
+            status = "Verify or register this phone with the controller before starting its heartbeat service."
             return
         }
         lifecycleScope.launch {
@@ -620,6 +672,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchGatewayWorkerService() {
+        if (registrationState != "REGISTERED") {
+            status = "Worker startup blocked until backend registration is verified."
+            return
+        }
         val intent = Intent(this, GatewayForegroundService::class.java)
             .setAction(GatewayForegroundService.ACTION_START)
         workerState = "STARTING"
@@ -814,6 +870,7 @@ class MainActivity : ComponentActivity() {
                 )
                 val registered = client.registerCommunityGateway(displayName, credentialStore.loadOrCreateInstallationKey(), credentialStore)
                 gatewayId = registered.gatewayId
+                registrationState = "REGISTERED"
                 controllerUrl = registered.controllerBaseUrl
                 getSharedPreferences(GatewayForegroundService.PREFERENCES, MODE_PRIVATE).edit()
                     .putString(GatewayForegroundService.KEY_CONTROLLER_URL, registered.controllerBaseUrl).apply()
