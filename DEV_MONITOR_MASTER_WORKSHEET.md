@@ -16,7 +16,7 @@ Guardrails: do not change finalized payment/MOM logic, cycle/snapshot rules, tar
 
 # DevMonitor Master Development Worksheet
 
-Last updated: 2026-10-21
+Last updated: 2026-12-20
 
 ## Permanent release rules
 
@@ -53,3 +53,35 @@ These are the latest package references in the development context at the time t
 - [ ] Compare source changes against the other platform and update the parity register.
 - [ ] Include the parity register, naming procedure, change log and master worksheet in source packages where these project documents are maintained.
 - [ ] Build each intended platform and report the selected ZIP, workflow run, compile status, and runtime test status separately.
+
+
+## Gateway Worker — backend registration validation after Factory Reset (2026-12-20)
+
+**Target branch:** `feature/device-partner-code-rules-all-apps`  
+**Worker package:** `com.aziitech.devmonitor.gateway`  
+**Previous baseline:** v388  
+**Implementation target:** v389
+
+### Required registration lifecycle
+
+- On every fresh app opening/resume, load the encrypted local Gateway identity only as a credential candidate; never treat local storage as proof of registration.
+- Verify the credential against the controller before showing **Gateway Registered** or allowing Worker startup. The current controller's authenticated `GET /v1/gateway/queue` response supplies the server-confirmed Gateway ID; the ID must match the locally saved ID.
+- A successful verification is the only path to **Gateway Registered**.
+- HTTP 401/403/404 means the backend no longer recognises the registration (including a Gateway deleted by Factory Reset): clear the stale encrypted Gateway credential, disable outbound SMS, stop the service, show **Not Registered**, and offer **Register Gateway**. Never silently recreate registration.
+- Network failures, 5xx responses, malformed responses, missing pinned controller URL, or credential-unlock failures are **Unable to Verify Registration**. Keep the registration candidate but block all Worker activity and offer **Retry**. Do not misclassify uncertainty as registration loss.
+- The foreground service independently revalidates before each heartbeat cycle and before immediate inbound-reply processing. It must not send heartbeats, answer readiness challenges, forward replies, claim jobs, or dispatch SMS until validation succeeds.
+- A backend revocation discovered while the service is active must clear local registration and be reflected in the open app UI.
+- Preserve the existing hybrid dispatch, heartbeat cadence, lease/reply recovery, SMS safety, and readiness challenge behavior after successful verification.
+
+### v389 source changes
+
+- Added authenticated registration verification using the controller's existing queue identity response; no new backend route or database migration is required.
+- Added automatic app-open verification, a retry state for unavailable verification, explicit re-registration UI for deleted identities, and service-side fail-closed checks.
+- Added service gating for immediate inbound 3030 reply handling as well as heartbeat/queue processing.
+- Worker version code/name and dedicated release workflow advanced to v389. The workflow must run unit tests, build the Worker APK, and verify package ID, version code, and existing release signing certificate.
+
+### Verification status
+
+- Source changes committed on the selected branch.
+- GitHub Actions build/test and signed APK publication: **Pending verification** until the v389 workflow completes successfully.
+- Factory Reset end-to-end runtime test on a device: **Not yet performed**. A successful CI build alone does not prove live backend behavior.
