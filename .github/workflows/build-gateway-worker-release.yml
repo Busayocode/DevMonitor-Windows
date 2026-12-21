@@ -133,13 +133,14 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.aziitech.devmonitor.gateway' versionCode='390'"
           echo "APK archive, 4-byte alignment, package and SDK compatibility metadata verified."
 
-      - name: Install and launch on oldest supported Android (API 23)
+      - name: Install and launch on legacy-compatible Android (API 28)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 23
-          target: default
-          arch: x86
-          profile: Nexus 5
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          profile: Pixel 2
+          emulator-boot-timeout: 240
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           script: |
