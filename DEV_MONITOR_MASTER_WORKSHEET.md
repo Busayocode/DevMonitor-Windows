@@ -60,7 +60,7 @@ These are the latest package references in the development context at the time t
 **Target branch:** `feature/device-partner-code-rules-all-apps`  
 **Worker package:** `com.aziitech.devmonitor.gateway`  
 **Previous baseline:** v388  
-**Implementation target:** v389
+**Implementation target:** v390
 
 ### Required registration lifecycle
 
@@ -73,15 +73,15 @@ These are the latest package references in the development context at the time t
 - A backend revocation discovered while the service is active must clear local registration and be reflected in the open app UI.
 - Preserve the existing hybrid dispatch, heartbeat cadence, lease/reply recovery, SMS safety, and readiness challenge behavior after successful verification.
 
-### v389 source changes
+### v389 source changes (carried into v390)
 
 - Added authenticated registration verification using the controller's existing queue identity response; no new backend route or database migration is required.
 - Added automatic app-open verification, a retry state for unavailable verification, explicit re-registration UI for deleted identities, and service-side fail-closed checks.
 - Added service gating for immediate inbound 3030 reply handling as well as heartbeat/queue processing.
-- Worker version code/name and dedicated release workflow advanced to v389. The workflow must run unit tests, build the Worker APK, and verify package ID, version code, and existing release signing certificate.
+- Worker version code/name and dedicated release workflow advanced to v389, then v390 for installability validation. The workflow runs regression tests, builds the Worker APK, verifies package ID/version/signature, checks ZIP integrity and zipalign, and installs/launches the APK on Android API 28 and API 35 emulators before publishing.
 
 ### Verification status
 
 - Source changes committed on the selected branch.
-- GitHub Actions build/test and signed APK publication: **Pending verification** until the v389 workflow completes successfully.
+- GitHub Actions build/test and signed APK publication: **Pending verification** until the v390 workflow completes successfully, including both emulator install/launch checks.
 - Factory Reset end-to-end runtime test on a device: **Not yet performed**. A successful CI build alone does not prove live backend behavior.
