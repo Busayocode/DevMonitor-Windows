@@ -1,3 +1,11 @@
+## 2026-12-21 — Gateway Worker v390 installation validation hardening
+
+- Investigated the v389 report that Android rejected the APK as an invalid file. The v389 workflow had checked package/version/signing but did not perform an emulator installation.
+- The v390 pipeline adds ZIP archive integrity, 4-byte zip alignment, manifest/SDK checks, and install-and-launch validation on Android API 28 and API 35 before publishing the APK.
+- The first v390 run passed unit tests, APK build, package/version/signature checks, archive integrity and alignment. Its API 23 emulator failed to boot (ADB could not find emulator-5554); this was an emulator startup failure, not an APK install failure. API 35 was skipped because the earlier emulator step failed.
+- Updated the legacy-compatible emulator check to API 28 x86_64 Google APIs with a 240-second boot timeout, retaining the API 35 check. The corrected workflow must pass both emulator install/launch steps before publishing.
+- This change does not claim that the corrected v390 run has passed; await the new Actions result. Do not treat the v389 APK as install-verified.
+
 ## 2026-12-20 — Gateway Worker registration validation after backend Factory Reset
 
 - Selected the source branch that produced the user's confirmed Full DevMonitor v381 build: `feature/device-partner-code-rules-all-apps`. The same branch contains the dedicated Gateway Worker app module and v388 release workflow.
