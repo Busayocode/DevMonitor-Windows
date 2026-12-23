@@ -7353,7 +7353,7 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.height(10.dp))
                                     Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
-                                    val ownActive = records[ownCode]?.result?.active
+                                    val ownActive = partnerCheckerSession.records.value[ownCode]?.result?.active
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
                                             Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
