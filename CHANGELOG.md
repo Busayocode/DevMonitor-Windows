@@ -5,7 +5,7 @@
 - Added the same Promo Target and achievement view to the dashboard when the active profile is a Partner; it reads that Partner profile's own Trade Code and Partner Checker result.
 - Added **ORSC SIM SALES** to every Partner Menu report card and to the Partner dashboard. It reuses retained HQ activation-day records and the existing Trade Code-to-device mapping, with the separate previous-month 21st through current-month 20th period. Completeness requires all mapped devices to have values through the period end.
 - Existing 26th–25th payment-cycle rules and calculations were not changed. Staff profiles continue to see the partner report cards in My Partners; the dashboard additions are Partner-profile-only.
-- Source commits: Full Android `500c412`, `4e8f306`, `74192f2`, `9fba657`, `0a6d38d`; Gateway Edition `88ac489`, `cb31cb2`, `1a7aafb`, `f392d56`.
+- Source commits: Full Android `500c412`, `4e8f306`, `74192f2`, `9fba657`, `0a6d38d`, `2e6d74f`, `9df3783`; Gateway Edition `88ac489`, `cb31cb2`, `1a7aafb`, `f392d56`, `41be437`.
 - Build verification is pending; no new APK is being declared ready in this entry.
 
 ## Gateway Worker v389 — backend registration validation (2026-12-20)
