@@ -31,7 +31,7 @@ object OrscSimSalesPerformance {
         val deviceCount: Int, val devicesWithValue: Int, val total: Int?,
         val availableThrough: LocalDate?
     ) {
-        val complete: Boolean get() = deviceCount > 0 && devicesWithValue == deviceCount
+        val complete: Boolean get() = deviceCount > 0 && devicesWithValue == deviceCount && availableThrough?.let { it >= periodEnd } == true
         val unavailableDevices: Int get() = (deviceCount - devicesWithValue).coerceAtLeast(0)
     }
     fun periodForDate(date: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate> {
