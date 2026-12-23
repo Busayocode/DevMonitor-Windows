@@ -915,6 +915,12 @@ class MainActivity : ComponentActivity() {
         var partnerSearchMatches by remember { mutableStateOf<List<CompanyActivationStore.DeviceScopeRow>>(emptyList()) }
         var fork3PartnerPerformance by remember { mutableStateOf<Map<String, Fork3ActivationPerformance.PartnerResult>>(emptyMap()) }
         var fork3PerformanceLoading by remember { mutableStateOf(false) }
+        var orscPartnerPerformance by remember { mutableStateOf<Map<String, OrscSimSalesPerformance.PartnerResult>>(emptyMap()) }
+        var partnerPromoTargets by remember { mutableStateOf(PartnerPromoTargetStore.load(this@MainActivity)) }
+        var promoTargetDialogCode by remember { mutableStateOf<String?>(null) }
+        var promoTargetInput by remember { mutableStateOf("") }
+        var dashboardPartnerOrsc by remember { mutableStateOf<OrscSimSalesPerformance.PartnerResult?>(null) }
+        var dashboardPartnerPromoTarget by remember { mutableIntStateOf(0) }
         val smsCheckerUserType = (activeProfileId?.let { id -> profiles.firstOrNull { it.id == id }?.userType }
             ?: store.getSetting(SETTING_MY_DEVICES_USER_TYPE).orEmpty()).trim().uppercase(Locale.US)
         val showZeroDevicesButton = smsCheckerUserType != "AGENT"
@@ -964,6 +970,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(selectedTab, codes, partnerDirectoryRows, deviceCheckerStore) {
             if (selectedTab != 6 || codes.isEmpty() || partnerDirectoryRows.isEmpty()) {
                 fork3PartnerPerformance = emptyMap()
+                orscPartnerPerformance = emptyMap()
                 fork3PerformanceLoading = false
             } else {
                 fork3PerformanceLoading = true
@@ -973,7 +980,27 @@ class MainActivity : ComponentActivity() {
                         Fork3ActivationPerformance.calculate(partnerCodesSnapshot, companyActivations, deviceCheckerStore.database)
                     }.getOrDefault(emptyMap())
                 }
+                orscPartnerPerformance = withContext(Dispatchers.IO) {
+                    runCatching {
+                        OrscSimSalesPerformance.calculate(partnerCodesSnapshot, companyActivations)
+                    }.getOrDefault(emptyMap())
+                }
                 fork3PerformanceLoading = false
+            }
+        }
+        LaunchedEffect(activeProfileId, companyActivations) {
+            val activePartner = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+            val tradeCode = activePartner?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
+            if (activePartner?.userType?.equals("PARTNER", ignoreCase = true) == true && tradeCode.isNotBlank()) {
+                dashboardPartnerPromoTarget = PartnerPromoTargetStore.get(this@MainActivity, tradeCode) ?: 0
+                dashboardPartnerOrsc = withContext(Dispatchers.IO) {
+                    runCatching {
+                        OrscSimSalesPerformance.calculate(listOf(tradeCode), companyActivations)[tradeCode]
+                    }.getOrNull()
+                }
+            } else {
+                dashboardPartnerPromoTarget = 0
+                dashboardPartnerOrsc = null
             }
         }
         LaunchedEffect(selectedTab, partnerReportSearchQuery, partnerDirectoryRows) {
@@ -7322,6 +7349,39 @@ class MainActivity : ComponentActivity() {
                                     Text("Payment progression has not been calculated for this profile yet.", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Spacer(Modifier.height(10.dp))
+                                if (dashboardUserType == "PARTNER") {
+                                    Spacer(Modifier.height(10.dp))
+                                    Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
+                                            Text(
+                                                if (dashboardPartnerPromoTarget > 0) "Active achieved: ${estimate?.activations ?: "Not available"} / $dashboardPartnerPromoTarget" else "No local target entered",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (dashboardPartnerPromoTarget > 0 && estimate != null) {
+                                                val percent = estimate.activations.toDouble() * 100.0 / dashboardPartnerPromoTarget.toDouble()
+                                                Text("${String.format(Locale.US, "%.1f", percent)}% achieved", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                            }
+                                        }
+                                        val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
+                                        TextButton(onClick = {
+                                            promoTargetDialogCode = ownCode
+                                            promoTargetInput = if (dashboardPartnerPromoTarget > 0) dashboardPartnerPromoTarget.toString() else ""
+                                        }, enabled = ownCode.isNotBlank()) { Text(if (dashboardPartnerPromoTarget > 0) "Edit target" else "Set target") }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("ORSC SIM SALES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraViolet)
+                                    val orsc = dashboardPartnerOrsc
+                                    if (orsc == null) {
+                                        Text("ORSC sales data is not available yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        Text("${orsc.total?.toString() ?: "Not available"} SIM sales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                                        Text("Period: ${orsc.periodStart} – ${orsc.periodEnd}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${orsc.devicesWithValue}/${orsc.deviceCount} mapped devices with values", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                                 Text("Cycle evidence is calculated by the unified payment engine; this card does not create a second payment calculation.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -8295,6 +8355,46 @@ class MainActivity : ComponentActivity() {
                                                         if (!fork3.deviceMonitor.complete || !fork3.loadedReport.complete) Text("Partial totals exclude devices without valid values.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+
+                                    if (selectedTab == 6) {
+                                        val target = partnerPromoTargets[code.trim().uppercase(Locale.US)] ?: 0
+                                        val achieved = fork3?.deviceMonitor?.total
+                                        val achievement = if (target > 0 && achieved != null) achieved.toDouble() * 100.0 / target.toDouble() else null
+                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
+                                                    Text(
+                                                        if (target > 0) "Active achieved: ${achieved?.toString() ?: "Not available"} / $target" else "No local target entered",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    if (achievement != null) Text("${String.format(Locale.US, "%.1f", achievement)}% achieved", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                                }
+                                                TextButton(onClick = {
+                                                    promoTargetDialogCode = code.trim().uppercase(Locale.US)
+                                                    promoTargetInput = if (target > 0) target.toString() else ""
+                                                }) { Text(if (target > 0) "Edit target" else "Set target") }
+                                            }
+                                            val orsc = orscPartnerPerformance[code.trim().uppercase(Locale.US)]
+                                            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                            Text("ORSC SIM SALES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraViolet)
+                                            if (fork3PerformanceLoading) {
+                                                Text("Calculating ORSC sales…", style = MaterialTheme.typography.bodySmall)
+                                            } else if (orsc == null || orsc.deviceCount == 0) {
+                                                Text("No mapped activation-report devices for this Trade Code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            } else {
+                                                Text("${orsc.total?.toString() ?: "Not available"} SIM sales", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                                                Text("Period: ${orsc.periodStart} – ${orsc.periodEnd} • ${orsc.deviceCount} mapped devices", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    if (orsc.complete) "${orsc.devicesWithValue}/${orsc.deviceCount} devices with report values"
+                                                    else "${orsc.devicesWithValue}/${orsc.deviceCount} devices with values • ${orsc.unavailableDevices} unavailable",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
                                             }
                                         }
                                     }
@@ -9896,6 +9996,53 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 confirmButton = { TextButton(onClick = { showHybridCacheDialog = false }) { Text("Close") } }
+            )
+        }
+
+        if (promoTargetDialogCode != null) {
+            val targetCode = promoTargetDialogCode!!
+            val parsedTarget = promoTargetInput.trim().toIntOrNull()
+            AlertDialog(
+                onDismissRequest = { promoTargetDialogCode = null },
+                title = { Text("Promo Target • $targetCode") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Enter the partner's target for this installation. This value is stored locally and is not synchronized to other devices.", style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = promoTargetInput,
+                            onValueChange = { value -> promoTargetInput = value.filter(Char::isDigit).take(9) },
+                            label = { Text("Promo target (SIMs)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                        )
+                        if (promoTargetInput.isNotBlank() && (parsedTarget == null || parsedTarget <= 0)) {
+                            Text("Enter a target greater than zero.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = parsedTarget != null && parsedTarget > 0,
+                        onClick = {
+                            PartnerPromoTargetStore.set(this@MainActivity, targetCode, parsedTarget)
+                            partnerPromoTargets = PartnerPromoTargetStore.load(this@MainActivity)
+                            val activePartnerCode = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id }?.partnerCode }?.trim()?.uppercase(Locale.US)
+                            if (activePartnerCode == targetCode) dashboardPartnerPromoTarget = parsedTarget ?: 0
+                            promoTargetDialogCode = null
+                        }
+                    ) { Text("Save target") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            PartnerPromoTargetStore.set(this@MainActivity, targetCode, null)
+                            partnerPromoTargets = PartnerPromoTargetStore.load(this@MainActivity)
+                            dashboardPartnerPromoTarget = 0
+                            promoTargetDialogCode = null
+                        }) { Text("Clear") }
+                        TextButton(onClick = { promoTargetDialogCode = null }) { Text("Cancel") }
+                    }
+                }
             )
         }
 
