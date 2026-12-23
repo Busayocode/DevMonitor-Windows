@@ -63,7 +63,9 @@ object OrscSimSalesPerformance {
         companyStore: CompanyActivationStore,
         asOfRequested: LocalDate = LocalDate.now()
     ): Map<String, PartnerResult> {
-        val (periodStart, periodEnd) = periodForDate(asOfRequested)
+        val asOf = PaymentRules.currentAwareDate(asOfRequested)
+        val (periodStart, periodEnd) = periodForDate(asOf)
+        val dataEnd = minOf(periodEnd, asOf)
         val byTradeCode = companyStore.latestDeviceScopeRows().asSequence()
             .filter { it.tradeCode.isNotBlank() && it.deviceId.isNotBlank() }
             .groupBy { it.tradeCode.trim().uppercase(Locale.US) }
@@ -76,7 +78,7 @@ object OrscSimSalesPerformance {
                 val devices = byTradeCode[tradeCode].orEmpty()
                 val values = devices.mapNotNull { deviceId ->
                     runCatching {
-                        companyStore.dailyCoverageForDevice(deviceId, periodStart, periodEnd)
+                        companyStore.dailyCoverageForDevice(deviceId, periodStart, dataEnd)
                     }.getOrNull()?.takeIf { it.isNotEmpty() }
                 }
                 val total = values.takeIf { it.isNotEmpty() }
