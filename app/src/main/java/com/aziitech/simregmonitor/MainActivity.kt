@@ -7349,7 +7349,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Payment progression has not been calculated for this profile yet.", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                if (dashboardUserType == "PARTNER") {
+                                if (dashboardPaymentUserType == "PARTNER") {
                                     Spacer(Modifier.height(10.dp))
                                     Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
