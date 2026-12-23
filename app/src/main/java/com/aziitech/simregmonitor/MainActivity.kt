@@ -7352,20 +7352,21 @@ class MainActivity : ComponentActivity() {
                                 if (dashboardUserType == "PARTNER") {
                                     Spacer(Modifier.height(10.dp))
                                     Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
+                                    val ownActive = records[ownCode]?.result?.active
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
                                             Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
                                             Text(
-                                                if (dashboardPartnerPromoTarget > 0) "Active achieved: ${estimate?.activations ?: "Not available"} / $dashboardPartnerPromoTarget" else "No local target entered",
+                                                if (dashboardPartnerPromoTarget > 0) "Active achieved: ${ownActive ?: "Not available"} / $dashboardPartnerPromoTarget" else "No local target entered",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            if (dashboardPartnerPromoTarget > 0 && estimate != null) {
-                                                val percent = estimate.activations.toDouble() * 100.0 / dashboardPartnerPromoTarget.toDouble()
+                                            if (dashboardPartnerPromoTarget > 0 && ownActive != null) {
+                                                val percent = ownActive.toDouble() * 100.0 / dashboardPartnerPromoTarget.toDouble()
                                                 Text("${String.format(Locale.US, "%.1f", percent)}% achieved", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                                             }
                                         }
-                                        val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
                                         TextButton(onClick = {
                                             promoTargetDialogCode = ownCode
                                             promoTargetInput = if (dashboardPartnerPromoTarget > 0) dashboardPartnerPromoTarget.toString() else ""
@@ -8361,7 +8362,7 @@ class MainActivity : ComponentActivity() {
 
                                     if (selectedTab == 6) {
                                         val target = partnerPromoTargets[code.trim().uppercase(Locale.US)] ?: 0
-                                        val achieved = fork3?.deviceMonitor?.total
+                                        val achieved = result?.active
                                         val achievement = if (target > 0 && achieved != null) achieved.toDouble() * 100.0 / target.toDouble() else null
                                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -10037,7 +10038,8 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick = {
                             PartnerPromoTargetStore.set(this@MainActivity, targetCode, null)
                             partnerPromoTargets = PartnerPromoTargetStore.load(this@MainActivity)
-                            dashboardPartnerPromoTarget = 0
+                            val activePartnerCode = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id }?.partnerCode }?.trim()?.uppercase(Locale.US)
+                            if (activePartnerCode == targetCode) dashboardPartnerPromoTarget = 0
                             promoTargetDialogCode = null
                         }) { Text("Clear") }
                         TextButton(onClick = { promoTargetDialogCode = null }) { Text("Cancel") }
