@@ -370,6 +370,8 @@ public partial class MainWindow : Window
         Grid.SetColumn(new Border { Background=(Brush)FindResource("AccentSoftBrush"), CornerRadius=new CornerRadius(14), Padding=new Thickness(16), Margin=new Thickness(16,8,4,8), VerticalAlignment=VerticalAlignment.Top, Child=Stack(new TextBlock{Text="WORKSPACE STATUS",FontSize=10,FontWeight=FontWeights.Bold,Foreground=(Brush)FindResource("AccentDarkBrush")},new TextBlock{Text="Ready to work",FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,6,0,2)},P("Local-first")) },1);
         hero.Children.Add((UIElement)((Grid)hero).Children[1]);
         root.Children.Add(Card(hero,(Brush)FindResource("AccentBrush")));
+        if (string.Equals(_db.GetSetting("profile_role"), "PARTNER", StringComparison.OrdinalIgnoreCase))
+            root.Children.Add(PartnerDashboardPerformanceCard());
         root.Children.Add(new TextBlock { Text="QUICK ACCESS", FontSize=11, FontWeight=FontWeights.Bold, Foreground=(Brush)FindResource("MutedBrush"), Margin=new Thickness(2,4,0,10) });
         var tiles = new UniformGrid { Columns=3 };
         tiles.Children.Add(ActionTile("SMS Checker","Run device checks and review results","Open checker",()=>Render("Sms"),"01"));
@@ -398,6 +400,41 @@ public partial class MainWindow : Window
         }
         return new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto, HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled, Content=root };
     }
+    private UIElement PartnerDashboardPerformanceCard()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DevMonitor");
+        Directory.CreateDirectory(dir);
+        var targetDb = Path.Combine(dir, "my_partner.db");
+        var profile = _db.GetSetting("profile_name") ?? "default";
+        var partnerName = (_db.GetSetting("profile_partner") ?? profile).Trim();
+        var tradeCode = (_db.GetSetting("profile_partner_trade_code") ?? "").Trim();
+        var target = PartnerPromoOrsc.GetTarget(targetDb, profile, tradeCode);
+        var targetInput = new TextBox { Width = 150, Height = 36, Text = target?.ToString() ?? "", ToolTip = "Enter this partner's Promo Target" };
+        var details = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+        void Refresh()
+        {
+            var currentTarget = PartnerPromoOrsc.GetTarget(targetDb, profile, tradeCode);
+            var current = PartnerPromoOrsc.Calculate(_db, tradeCode, partnerName, DateTime.Today, currentTarget);
+            details.Text = $"ACTIVE ACHIEVED: {(current.Active.HasValue ? current.Active.Value.ToString("N0") : "Unavailable")}    PROMO TARGET: {(current.PromoTarget.HasValue ? current.PromoTarget.Value.ToString("N0") : "Not set")}    ACHIEVEMENT: {(current.PromoAchievement.HasValue ? current.PromoAchievement.Value.ToString("0.0") + "%" : "—")}\nORSC SIM SALES ({current.OrscStart:dd MMM} – {current.OrscEnd:dd MMM}): {(current.OrscSimSales.HasValue ? current.OrscSimSales.Value.ToString("N0") : "Unavailable")} • {(current.OrscComplete ? "Complete" : "Incomplete")} • Devices: {current.DeviceCount}";
+        }
+        Refresh();
+        var save = B("Save Promo Target", (_, _) =>
+        {
+            if (!int.TryParse(targetInput.Text, out var value) || value <= 0)
+            {
+                MessageBox.Show(this, "Enter a Promo Target greater than zero.", "Promo Target", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            try { PartnerPromoOrsc.SetTarget(targetDb, profile, tradeCode, value); Refresh(); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Promo Target", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        });
+        return Card(Stack(H("PARTNER BUSINESS PERFORMANCE", 18),
+            P("Your locally saved Promo Target is compared with your current Active value. Targets are not synchronized to other installations."),
+            details,
+            new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "Set Promo Target", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0) }, targetInput, save } }),
+            Brushes.DarkCyan);
+    }
+
     private Border ActionTile(string title,string description,string action,Action click,string number)
     {
         var open=new Button{Content=action,Style=(Style)FindResource("NavButton"),HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,0),Padding=new Thickness(0,4,0,4),MinHeight=30}; open.Click+=(_,_)=>click();
@@ -989,6 +1026,7 @@ public partial class MainWindow : Window
         var name=new TextBox{MinWidth=230,Height=38,Margin=new Thickness(0,4,8,4)};
         var code=new TextBox{MinWidth=190,Height=38,Margin=new Thickness(0,4,8,4)};
         var notes=new TextBox{MinWidth=250,Height=38,Margin=new Thickness(0,4,8,4)};
+        var promoTarget=new TextBox{MinWidth=130,Height=38,Margin=new Thickness(0,4,8,4),ToolTip="Promo Target for this partner"};
         var search=new TextBox{MinWidth=300,Height=38,Margin=new Thickness(0,4,8,4),ToolTip="Search partner name or Trade Code"};
         var matches=new DataGrid{AutoGenerateColumns=true,IsReadOnly=true,Height=220,SelectionMode=DataGridSelectionMode.Single};
         var saved=new DataGrid{AutoGenerateColumns=true,IsReadOnly=true,Height=210,SelectionMode=DataGridSelectionMode.Single};
@@ -1016,13 +1054,17 @@ public partial class MainWindow : Window
                 .ToList();
             return rows;
         }
-        void Load(){matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);saved.ItemsSource=dt.DefaultView;using var h=conn.CreateCommand();h.CommandText="SELECT partner_name AS Partner,trade_code AS TradeCode,result AS Result,created_at AS Date FROM partner_history WHERE profile=$p ORDER BY id DESC LIMIT 100";h.Parameters.AddWithValue("$p",profile);var hd=new System.Data.DataTable();using var hr=h.ExecuteReader();hd.Load(hr);history.ItemsSource=hd.DefaultView;}
-        void ShowPreview(string partner,string trade,string region,string cluster,string territory,string staff){selectedPartner=new {Partner=partner,TradeCode=trade,Region=region,Cluster=cluster,Territory=territory,Staff=staff};previewTitle.Text=partner;previewCode.Text=$"TRADE CODE  {trade}\nRegion: {region}\nCluster: {cluster}\nTerritory: {territory}\nStaff: {staff}\n\nPartner details from the loaded HQ report. Windows does not send SMS or invent check outcomes.";}
+        void Load(){matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);
+            dt.Columns.Add("Active",typeof(string));dt.Columns.Add("PromoTarget",typeof(string));dt.Columns.Add("Achievement",typeof(string));dt.Columns.Add("ORSC SIM Sales",typeof(string));dt.Columns.Add("ORSC Period",typeof(string));dt.Columns.Add("ORSC Status",typeof(string));
+            foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Active"]=perf.Active?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
+            saved.ItemsSource=dt.DefaultView;using var h=conn.CreateCommand();h.CommandText="SELECT partner_name AS Partner,trade_code AS TradeCode,result AS Result,created_at AS Date FROM partner_history WHERE profile=$p ORDER BY id DESC LIMIT 100";h.Parameters.AddWithValue("$p",profile);var hd=new System.Data.DataTable();using var hr=h.ExecuteReader();hd.Load(hr);history.ItemsSource=hd.DefaultView;}
+        void ShowPreview(string partner,string trade,string region,string cluster,string territory,string staff){selectedPartner=new {Partner=partner,TradeCode=trade,Region=region,Cluster=cluster,Territory=territory,Staff=staff};previewTitle.Text=partner;var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);previewCode.Text=$"TRADE CODE  {trade}\\nRegion: {region}\\nCluster: {cluster}\\nTerritory: {territory}\\nStaff: {staff}\\n\\nACTIVE: {(perf.Active.HasValue?perf.Active.Value.ToString("N0"):"Unavailable")}  •  PROMO TARGET: {(target.HasValue?target.Value.ToString("N0"):"Not set")}  •  ACHIEVEMENT: {(perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—")}\\nORSC SIM SALES ({perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}): {(perf.OrscSimSales.HasValue?perf.OrscSimSales.Value.ToString("N0"):"Unavailable")} • {(perf.OrscComplete?"Complete":"Incomplete")}\\n\\nPartner details from the loaded HQ report. Windows does not send SMS or invent check outcomes.";}
         matches.SelectionChanged+=(_,_)=>{if(matches.SelectedItem is not null){var t=matches.SelectedItem.GetType();string V(string k)=>t.GetProperty(k)?.GetValue(matches.SelectedItem)?.ToString()??"";name.Text=V("Partner");code.Text=V("TradeCode");ShowPreview(V("Partner"),V("TradeCode"),V("Region"),V("Cluster"),V("Territory"),V("Staff"));}};
-        saved.SelectionChanged+=(_,_)=>{if(saved.SelectedItem is System.Data.DataRowView row){name.Text=row["Partner"]?.ToString()??"";code.Text=row["TradeCode"]?.ToString()??"";ShowPreview(name.Text,code.Text,"","","","");}};
+        saved.SelectionChanged+=(_,_)=>{if(saved.SelectedItem is System.Data.DataRowView row){name.Text=row["Partner"]?.ToString()??"";code.Text=row["TradeCode"]?.ToString()??"";promoTarget.Text=PartnerPromoOrsc.GetTarget(path,profile,code.Text)?.ToString()??"";ShowPreview(name.Text,code.Text,"","","","");}};
         var save=B("Add partner to My Partners",(_,_)=>{if(string.IsNullOrWhiteSpace(name.Text)||string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select a loaded-report partner or enter both the partner name and Trade Code.");return;}using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="INSERT INTO partner_entries(profile,partner_name,trade_code,notes,updated_at) VALUES($p,$n,$c,$d,$t)";cmd.Parameters.AddWithValue("$p",profile);cmd.Parameters.AddWithValue("$n",name.Text.Trim());cmd.Parameters.AddWithValue("$c",code.Text.Trim());cmd.Parameters.AddWithValue("$d",notes.Text.Trim());cmd.Parameters.AddWithValue("$t",DateTime.Now.ToString("O"));cmd.ExecuteNonQuery();_db.AddNotification("My Partners entry saved",name.Text.Trim(),"partner");Load();});
+         var saveTarget=B("Save Promo Target",(_,_)=>{if(string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select or enter a partner Trade Code before setting a Promo Target.");return;}if(!int.TryParse(promoTarget.Text,out var value)||value<=0){MessageBox.Show(this,"Enter a Promo Target greater than zero.");return;}try{PartnerPromoOrsc.SetTarget(path,profile,code.Text,value);Load();ShowPreview(name.Text,code.Text,"","","","");}catch(Exception ex){MessageBox.Show(this,ex.Message,"Promo Target",MessageBoxButton.OK,MessageBoxImage.Warning);}});
         var share=B("Share result as PNG",(_,_)=>{try{preview.Measure(new Size(900,double.PositiveInfinity));preview.Arrange(new Rect(0,0,Math.Max(520,preview.DesiredSize.Width),preview.DesiredSize.Height));preview.UpdateLayout();var width=Math.Max(520,(int)Math.Ceiling(preview.ActualWidth));var height=Math.Max(220,(int)Math.Ceiling(preview.ActualHeight));var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bmp.Render(preview);var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"MyPartner-{DevMonitorDb.Canonical(code.Text)}.png"};if(dlg.ShowDialog(this)!=true)return;using var fs=File.Create(dlg.FileName);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));enc.Save(fs);StatusText.Text="Partner result image saved";}catch(Exception ex){MessageBox.Show(this,$"Could not create the partner result image: {ex.Message}","My Partners",MessageBoxButton.OK,MessageBoxImage.Warning);}});
-        root.Children.Add(Card(Stack(H("My Partners",22),P("Staff-only partner-code workspace. Search the loaded HQ report by partner name or Trade Code, select a match to populate the official details, save it to your separate partner list, and export an individual partner result as a shareable PNG. This workspace does not change SMS Checker, device setup, payment calculations or HQ snapshots."),H("Find a partner in loaded reports",17),new WrapPanel{Children={search,B("Search partner codes",(_,_)=>matches.ItemsSource=FindMatches()),B("Clear",(_,_)=>{search.Clear();matches.ItemsSource=FindMatches();})}},matches,H("Add partner code",17),P("Examples: partner name ‘Amina Stores’ or Trade Code ‘TRD-2048’. Select a matching loaded-report row to fill the name and official Trade Code."),new WrapPanel{Children={new StackPanel{Children={new TextBlock{Text="Partner full name"},name}},new StackPanel{Children={new TextBlock{Text="Trade Code"},code}},new StackPanel{Children={new TextBlock{Text="Notes (optional)"},notes}}}},new WrapPanel{Children={save,B("Refresh",(_,_)=>Load())}}),Brushes.MediumPurple));
+        root.Children.Add(Card(Stack(H("My Partners",22),P("Staff-only partner-code workspace. Search the loaded HQ report by partner name or Trade Code, select a match to populate the official details, save it to your separate partner list, and export an individual partner result as a shareable PNG. This workspace does not change SMS Checker, device setup, payment calculations or HQ snapshots."),H("Find a partner in loaded reports",17),new WrapPanel{Children={search,B("Search partner codes",(_,_)=>matches.ItemsSource=FindMatches()),B("Clear",(_,_)=>{search.Clear();matches.ItemsSource=FindMatches();})}},matches,H("Add partner code",17),P("Examples: partner name ‘Amina Stores’ or Trade Code ‘TRD-2048’. Select a matching loaded-report row to fill the name and official Trade Code."),new WrapPanel{Children={new StackPanel{Children={new TextBlock{Text="Partner full name"},name}},new StackPanel{Children={new TextBlock{Text="Trade Code"},code}},new StackPanel{Children={new TextBlock{Text="Notes (optional)"},notes}},new StackPanel{Children={new TextBlock{Text="Promo Target"},promoTarget}}}},new WrapPanel{Children={save,saveTarget,B("Refresh",(_,_)=>Load())}}),Brushes.MediumPurple));
         root.Children.Add(Card(Stack(H("My Partners Result",18),preview,new WrapPanel{Children={share}}),Brushes.DarkCyan));
         root.Children.Add(Card(Stack(H("Saved My Partners",18),saved),Brushes.SteelBlue));
         root.Children.Add(Card(Stack(H("My Partners result history",18),P("Only actual partner-check results received from supported phone-side workflows may be recorded here. This PC screen does not send SMS or manufacture check outcomes."),history),Brushes.DarkCyan));
