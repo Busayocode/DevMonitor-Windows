@@ -6,6 +6,7 @@ on:
     branches:
       - devmonitor-menu-profile-isolation-admin-v369
       - feature/device-partner-code-rules-all-apps
+      - experiment/sms-3030-independent-reconciliation
     paths:
       - 'gateway-edition-app/**'
       - 'hybrid-core/**'
@@ -116,8 +117,8 @@ jobs:
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
           required = [
-              "versionCode = 378",
-              "5.0.0-GATEWAY-EDITION-MTD-HISTORY-CUMULATIVE-V378",
+              "versionCode = 379",
+              "5.0.0-GATEWAY-EDITION-ANDROID-API24-COMPATIBILITY-V379",
               'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
               "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
               'project.findProperty("DRIVE_REPORT_API_KEY")',
@@ -196,7 +197,7 @@ jobs:
           tag_name: gateway-edition-v${{ env.VERSION_CODE }}
           name: DevMonitor Gateway Edition v${{ env.VERSION_CODE }}
           body: |
-            Gateway Edition APK with the shared device/partner-code rules.
+            Gateway Edition APK with Android API 24 compatibility enabled through Java API desugaring.
             Package ID and release signing certificate are verified before publication.
             Android emulator launch smoke-test outcome: ${{ steps.gateway_smoke.outcome }}. A failed or unavailable emulator is explicitly NOT verified; it does not silently count as a pass.
             SHA-256 checksum is attached.
