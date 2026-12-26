@@ -5216,6 +5216,16 @@ class MainActivity : ComponentActivity() {
             showPartnerSourceMenu = false
             showMyDevicesActionMenu = false
             scope.launch {
+                val reconciliationPrefs = getSharedPreferences("devmonitor_sms_reconciliation", Context.MODE_PRIVATE)
+                val questionablePausePolicy = SmsQuestionablePausePolicy(
+                    initialPausedUntil = reconciliationPrefs.getLong("pause_until", 0L)
+                )
+                while (isActive && !questionablePausePolicy.canStartNewSend(System.currentTimeMillis())) {
+                    val remaining = questionablePausePolicy.remainingPauseMs(System.currentTimeMillis())
+                    message = "Partner Summary waiting for the 3030 reconciliation pause to finish (${(remaining + 999L) / 1000L}s)."
+                    delay(750L)
+                }
+                reconciliationPrefs.edit().remove("pause_until").apply()
                 val baseline = SmsInbox.latestId(this@MainActivity)
                 val queryPreparedAt = System.currentTimeMillis()
                 val operationId = UUID.randomUUID().toString()
@@ -5235,7 +5245,6 @@ class MainActivity : ComponentActivity() {
                 var lastId = baseline
                 val seen = mutableSetOf<String>()
                 val consumedResponseIds = mutableSetOf<Long>()
-                val questionablePausePolicy = SmsQuestionablePausePolicy()
                 while (isActive && System.currentTimeMillis() < responseDeadline && matched == null) {
                     for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                         lastId = maxOf(lastId, sms.id)
@@ -5272,16 +5281,18 @@ class MainActivity : ComponentActivity() {
                                     break
                                 }
                                 val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                 responseDeadline = maxOf(responseDeadline, until)
                                 message = "Questionable 3030 partner-summary response — new sends paused for four minutes while the original reply is reconciled."
                             }
                             SmsCorrelationStatus.AMBIGUOUS,
-                            SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED,
-                            SmsCorrelationStatus.NO_CANDIDATE -> {
+                            SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
                                 val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                 responseDeadline = maxOf(responseDeadline, until)
                                 message = "Questionable 3030 partner-summary response — no forced assignment was made; new sends paused for four minutes."
                             }
+                            SmsCorrelationStatus.NO_CANDIDATE -> continue
                         }
                     }
                     if (matched == null) delay(750)
