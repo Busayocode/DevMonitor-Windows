@@ -1,3 +1,8 @@
+## 2026-12-26 — DevMonitor PC v4.7.0.364 build correction
+
+- Corrected a PC compile issue found during the v4.7.0.363 build and fixed ORSC aggregation to merge each partner device's daily HQ rows across the previous/current report months before summing the 21st–20th window.
+- Advanced the PC release to v4.7.0.364; build and installer verification pending. The v4.7.0.363 attempt did not publish.
+
 ## 2026-12-26 — DevMonitor PC v4.7.0.363 Partner Promo Targets and ORSC SIM Sales
 
 - Ported the partner Promo Target and ORSC SIM Sales experience to DevMonitor PC. My Partners lists Active achieved, local Promo Target, achievement percentage, ORSC sales, reporting period and completeness for every saved partner.
