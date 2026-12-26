@@ -1,3 +1,8 @@
+## Windows/PC v4.7.0.365 — Partner performance UI formatting correction (2026-12-26)
+
+- Corrected the Promo Target and ORSC performance text layout on the Partner dashboard and My Partners preview so each metric appears on its own line.
+- Includes the fixed local target declaration and cross-month daily aggregation from the v4.7.0.364 source correction. v4.7.0.364 did not complete a successful build; v4.7.0.365 is the current verification build.
+
 ## Windows/PC v4.7.0.364 — Promo Target and ORSC build correction (2026-12-26)
 
 - Follow-up release version after the first v4.7.0.363 compile exposed a local target declaration issue. Corrected the target helper and ensured ORSC merges each device's daily rows across both retained report months before summing the 21st–20th window.
