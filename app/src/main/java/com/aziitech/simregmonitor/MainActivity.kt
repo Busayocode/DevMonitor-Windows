@@ -2624,7 +2624,7 @@ class MainActivity : ComponentActivity() {
                         code = request.code,
                         destination = request.destination,
                         sentAt = request.sentAt,
-                    attempt = request.attempt
+                        attempt = request.attempt
                     )
                 }
                 val matchedCodes = mutableMapOf<String, SmsInbox.ReceivedSms>()
@@ -5273,7 +5273,7 @@ class MainActivity : ComponentActivity() {
                                 code = request.code,
                                 destination = request.destination,
                                 sentAt = request.sentAt,
-                            attempt = request.attempt
+                                attempt = request.attempt
                             )
                         }
                         val decision = SmsResponseCorrelationEngine.reconcile(
