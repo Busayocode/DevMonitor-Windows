@@ -65,8 +65,10 @@ public static class PartnerPromoOrsc
         if (string.IsNullOrWhiteSpace(partnerName)) return "";
         foreach (var report in db.Reports().OrderByDescending(x => x.Month).Take(2))
         {
+            var partnerKey = DevMonitorDb.Canonical(partnerName);
             var match = db.LoadMonth(report.Month).FirstOrDefault(row =>
-                row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                (row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                 DevMonitorDb.Canonical(row.TradeCode) == partnerKey) &&
                 !string.IsNullOrWhiteSpace(row.TradeCode));
             if (match != null) return match.TradeCode;
         }
@@ -89,7 +91,9 @@ public static class PartnerPromoOrsc
             .Select(group => group.OrderByDescending(row => row.Daily.Count).First()).ToList();
         if (mapped.Count == 0 && !string.IsNullOrWhiteSpace(partnerName))
         {
-            mapped = rows.Where(row => row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase))
+            var partnerKey = DevMonitorDb.Canonical(partnerName);
+            mapped = rows.Where(row => row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                    DevMonitorDb.Canonical(row.TradeCode) == partnerKey)
                 .GroupBy(row => DevMonitorDb.Canonical(row.DeviceId), StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.OrderByDescending(row => row.Daily.Count).First()).ToList();
         }
