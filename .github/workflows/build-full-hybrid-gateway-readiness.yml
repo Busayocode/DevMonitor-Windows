@@ -61,13 +61,13 @@ jobs:
           disable-animations: true
           script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
 
-      - name: Verify Full APK installs on Android 7 (API 24)
+      - name: Verify Full APK installs on Android 6 (API 23)
         continue-on-error: true
         timeout-minutes: 10
         uses: reactivecircus/android-emulator-runner@v2
         with:
           emulator-boot-timeout: 240
-          api-level: 24
+          api-level: 23
           target: default
           arch: x86_64
           profile: pixel_2
