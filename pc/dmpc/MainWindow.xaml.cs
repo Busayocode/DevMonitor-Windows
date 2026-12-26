@@ -407,7 +407,7 @@ public partial class MainWindow : Window
         var targetDb = Path.Combine(dir, "my_partner.db");
         var profile = _db.GetSetting("profile_name") ?? "default";
         var partnerName = (_db.GetSetting("profile_partner") ?? profile).Trim();
-        var tradeCode = (_db.GetSetting("profile_partner_trade_code") ?? "").Trim();
+        var tradeCode = PartnerPromoOrsc.ResolveTradeCode(_db, (_db.GetSetting("profile_partner_trade_code") ?? "").Trim(), partnerName);
         var target = PartnerPromoOrsc.GetTarget(targetDb, profile, tradeCode);
         var targetInput = new TextBox { Width = 150, Height = 36, Text = target?.ToString() ?? "", ToolTip = "Enter this partner's Promo Target" };
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
