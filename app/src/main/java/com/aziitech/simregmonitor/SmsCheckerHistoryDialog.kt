@@ -145,6 +145,28 @@ fun SmsCheckerHistoryScreen(
     val notFound = filteredRows.count { latestInScope(it)?.record?.status == AttemptStatus.NOT_FOUND }
     val failed = filteredRows.count { latestInScope(it)?.record?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED) }
     val totalToday = filteredRows.sumOf(::todayTotal)
+    // Daily totals include every filtered device, not just the currently rendered page.
+    // Cumulative totals restart at each calendar-month boundary.
+    val dailyTotalsByDate = remember(filteredRows, visibleDates) {
+        visibleDates.associateWith { date ->
+            filteredRows.sumOf { row -> row.byDate[date]?.takeIf { it.record.qualityWarning == null }?.record?.result?.today ?: 0 }
+        }
+    }
+    val cumulativeTotalsByDate = remember(dailyTotalsByDate, visibleDates) {
+        val totals = mutableMapOf<String, Int>()
+        var monthKey = ""
+        var runningTotal = 0
+        visibleDates.forEach { date ->
+            val dateMonth = date.take(7)
+            if (dateMonth != monthKey) {
+                monthKey = dateMonth
+                runningTotal = 0
+            }
+            runningTotal += dailyTotalsByDate[date] ?: 0
+            totals[date] = runningTotal
+        }
+        totals.toMap()
+    }
     val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.mtd ?: 0 }
     val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.active ?: 0 }
 
@@ -451,6 +473,28 @@ fun SmsCheckerHistoryScreen(
                                         val total = filteredRows.sumOf { row ->
                                             row.byDate[date]?.takeIf { it.record.qualityWarning == null }?.record?.result?.today ?: 0
                                         }
+                                        val month = runCatching { LocalDate.parse(date).monthValue }.getOrDefault(1)
+                                        SmsHistoryTableCell(total.toString(), column.width, false, tableZoom, bold = true, footer = true,
+                                            tint = smsHistoryMonthTint(month, isSystemInDarkTheme()))
+                                    }
+                                    visibleSummary.forEach { column ->
+                                        SmsHistoryTableCell("", column.width, false, tableZoom, footer = true)
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "sms_history_month_cumulative_totals") {
+                            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                                visibleFixed.firstOrNull { it.key == "DEVICE" }?.let { column ->
+                                    SmsHistoryTableCell("MONTH-TO-DATE TOTAL", column.width, false, tableZoom, bold = true, footer = true)
+                                }
+                                Row(Modifier.weight(1f).horizontalScroll(tableScroll)) {
+                                    visibleFixed.filterNot { it.key == "DEVICE" }.forEach { column ->
+                                        SmsHistoryTableCell("", column.width, false, tableZoom, footer = true)
+                                    }
+                                    visibleDaily.forEach { column ->
+                                        val date = column.key.removePrefix("DATE:")
+                                        val total = cumulativeTotalsByDate[date] ?: 0
                                         val month = runCatching { LocalDate.parse(date).monthValue }.getOrDefault(1)
                                         SmsHistoryTableCell(total.toString(), column.width, false, tableZoom, bold = true, footer = true,
                                             tint = smsHistoryMonthTint(month, isSystemInDarkTheme()))
