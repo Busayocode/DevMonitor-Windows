@@ -65,3 +65,38 @@
 - No changes to `main` or stable branches.
 - No signing-key replacement, package-ID changes, or compatibility downgrades without evidence and explicit approval.
 - No claiming successful builds, tests, or installation until verified from actual workflow/test results.
+
+
+## Current implementation snapshot (2026-12-26)
+
+### Implemented on this branch; verification still running
+
+- Full Android destination selector/add/remove controls have been removed. The interface now identifies 3030 as the only service.
+- Full Android direct SMS send and delivery-monitored send boundaries reject any destination other than 3030.
+- A CI regression script checks that the alternate-destination setting path has not returned.
+- Gateway Worker already has a 3030-only sender primitive and exact 3030 sender recognition. Gateway Edition is remote-only and its build invariant prohibits native SMS transport. DevMonitor PC's Gateway controller client has no SMS transport API.
+- Full Android's live SMS Checker polling now uses request IDs, explicit device codes, exact 3030 sender identity, request/response timestamps, and a shared inbox cursor across the run. A late reply arriving between two device checks is therefore not skipped by a newly captured per-device inbox baseline.
+- A response naming another device is not parsed as the currently active device. A uniquely matched late response updates the original device record and is checked against that device's stored MTD history. The history check is supporting evidence; it does not discard an MTD decrease.
+- Responses without a unique eligible request, responses naming an unrequested device, and malformed 3030 replies remain unresolved and trigger a four-minute pause on new sends. The app continues listening for already-submitted replies during that pause.
+- A repeated request for the same explicit device code remains ambiguous if more than one attempt is eligible; the engine does not choose merely by nearest timestamp.
+- The new correlation engine contains no cascade policy or cascade-event code. No cascade handling has been reintroduced.
+- Automatic immediate delivery retries have been disabled in the Full SMS Checker send helper. The user's explicitly selected repeat count remains available.
+- Automated tests have been added for explicit-code matching, no-code ambiguity, repeated same-code ambiguity, wrong sender, duplicate response, out-of-window response, and the four-minute pause.
+
+### Android installability and permissions
+
+- Full Android and Gateway Edition minimum SDK have been lowered from API 26 to API 24 (Android 7.0), with Java API desugaring enabled for `java.time` and related library APIs. Gateway Worker already targets API 23 with desugaring.
+- Full Android and Gateway Edition target SDK remain unchanged at API 36. This avoids changing modern Android behavior just to widen older-device installation support.
+- Removed the unused `GET_ACCOUNTS` permission from Full Android and Gateway Edition.
+- Added the missing `READ_SMS` manifest declaration to Full Android because its existing runtime permission flow and system-inbox recovery implementation already require it.
+- Retained Full permissions for SEND_SMS, RECEIVE_SMS, READ_SMS, READ_PHONE_STATE, contacts, location, boot completion, notifications, vibration, and foreground service because the current source uses those capabilities.
+- The CAMERA permission remains under review until the scanner dependency's merged-manifest contribution is verified. It has not been removed speculatively.
+- Gateway Edition remains free of native SMS permissions and SMS transport. Its existing remote-only invariant is preserved.
+
+### Current release/test state
+
+- Full Android experiment version: v385.
+- Gateway Edition compatibility experiment version: v379.
+- The Full and Gateway Edition workflows have been enabled for this experiment branch. Emulator smoke-test steps now have a ten-minute ceiling and remain non-blocking for APK packaging.
+- Builds and tests must still complete successfully before these changes are considered verified or APKs are shared. The current commits are source changes, not proof of installability.
+- The four-minute reconciliation pause and late-response integration still require full regression verification, including real-device checks. Do not promote this branch based on unit tests alone.
