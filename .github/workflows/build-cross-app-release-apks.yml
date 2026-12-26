@@ -130,9 +130,14 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
+          import re
+          code = re.search(r"\\bversionCode\\s*=\\s*(\\d+)", source)
+          name = re.search(r'\\bversionName\\s*=\\s*"([^"]+)"', source)
+          if not code or not name:
+              raise SystemExit("Gateway Edition versionCode/versionName metadata is missing.")
+          if "GATEWAY-EDITION" not in name.group(1) or not name.group(1).endswith(f"V{code.group(1)}"):
+              raise SystemExit("Gateway Edition version metadata is inconsistent.")
           required = [
-              "versionCode = 379",
-              "5.0.0-GATEWAY-EDITION-ANDROID-API24-COMPATIBILITY-V379",
               'project.findProperty("DRIVE_REPORT_FOLDER_ID")',
               "1d2mCmBiFgQXoIYHAvgjXAD_JgSvITbwI",
               'project.findProperty("DRIVE_REPORT_API_KEY")',
@@ -140,7 +145,7 @@ jobs:
           missing = [item for item in required if item not in source]
           if missing:
               raise SystemExit("Gateway Edition release configuration is incomplete: " + ", ".join(missing))
-          print("Gateway Edition v378 release configuration, AdMob enablement and Drive BuildConfig wiring verified.")
+          print(f"Gateway Edition v{code.group(1)} release configuration, AdMob enablement and Drive BuildConfig wiring verified.")
           import json
           config = json.loads(Path("gateway-edition-app/google-services.json").read_text(encoding="utf-8"))
           clients = config.get("client", [])
