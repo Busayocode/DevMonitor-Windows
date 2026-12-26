@@ -12,7 +12,8 @@ data class SmsCorrelationRequest(
     val operationId: String,
     val code: String,
     val destination: String,
-    val sentAt: Long
+    val sentAt: Long,
+    val attempt: Int = 1
 )
 
 data class SmsCorrelationResponse(
