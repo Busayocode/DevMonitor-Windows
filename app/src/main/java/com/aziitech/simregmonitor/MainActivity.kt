@@ -3464,7 +3464,7 @@ class MainActivity : ComponentActivity() {
                                         sms.body,
                                         formatTime(sms.receivedAt)
                                     )
-                                    if (originalRequest.code == code) {
+                                    if (originalRequest.requestId == queryAttemptId || originalRequest.code == code) {
                                         if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
                                             consumedSmsResponseIds.add(sms.id)
                                             matched = parsed
