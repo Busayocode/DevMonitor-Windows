@@ -3347,6 +3347,80 @@ class MainActivity : ComponentActivity() {
                             (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal,
                             controls = true
                         )
+                        // Continue reconciling already-sent requests during the pause.
+                        // This loop never sends, retries, advances, or queues another code.
+                        for (sms in SmsInbox.after(this@MainActivity, lastProcessedSmsId).sortedBy { it.receivedAt }) {
+                            lastProcessedSmsId = maxOf(lastProcessedSmsId, sms.id)
+                            reconciliationPrefs.edit().putLong("last_processed_sms_id", lastProcessedSmsId).apply()
+                            val candidates = checkerStore.smsQueryAttemptsForCodes(
+                                codes,
+                                (sms.receivedAt - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS).coerceAtLeast(0L)
+                            ).map { request ->
+                                SmsCorrelationRequest(
+                                    requestId = request.id,
+                                    operationId = request.operationId,
+                                    code = request.code,
+                                    destination = request.destination,
+                                    sentAt = request.sentAt,
+                                    attempt = request.attempt
+                                )
+                            }
+                            val decision = SmsResponseCorrelationEngine.reconcile(
+                                SmsCorrelationResponse(sms.id, sms.sender, sms.body, sms.receivedAt),
+                                candidates,
+                                consumedSmsResponseIds
+                            )
+                            when (decision.status) {
+                                SmsCorrelationStatus.MATCHED -> {
+                                    val request = decision.request ?: continue
+                                    val parsed = SmsParser.parse(request.code, sms.body, formatTime(sms.receivedAt))
+                                    if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                        val previous = records[request.code]
+                                        if (previous == null || previous.status !in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND)) {
+                                            val previousMtd = activeSmsHistoryStore.recordsForCode(request.code)
+                                                .maxByOrNull { it.completedAt }?.record?.result?.mtd
+                                            val historyNote = when {
+                                                previousMtd == null || parsed.mtd == null -> "No comparable prior MTD value was available."
+                                                parsed.mtd >= previousMtd -> "Device history MTD progression: $previousMtd → ${parsed.mtd}."
+                                                else -> "Device history shows an MTD decrease: $previousMtd → ${parsed.mtd}; the result is retained for review."
+                                            }
+                                            updateRecord(
+                                                request.code,
+                                                QueryRecord(
+                                                    code = request.code,
+                                                    type = QueryType.from(request.code),
+                                                    attempt = request.attempt,
+                                                    repetitionsSent = previous?.repetitionsSent ?: 1,
+                                                    responseCount = 1,
+                                                    status = parsed.status,
+                                                    result = parsed,
+                                                    firstAttemptStatus = previous?.firstAttemptStatus,
+                                                    completedAt = sms.receivedAt
+                                                )
+                                            )
+                                            addNotification(
+                                                "Late 3030 response reconciled",
+                                                "A response received during the reconciliation pause was matched to ${request.code}. $historyNote",
+                                                "success"
+                                            )
+                                            feedback.success()
+                                        }
+                                        consumedSmsResponseIds.add(sms.id)
+                                    } else {
+                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                    }
+                                }
+                                SmsCorrelationStatus.AMBIGUOUS,
+                                SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
+                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                }
+                                SmsCorrelationStatus.DUPLICATE,
+                                SmsCorrelationStatus.WRONG_SENDER,
+                                SmsCorrelationStatus.NO_CANDIDATE -> Unit
+                            }
+                        }
                         delay(750L)
                     }
                     if (questionablePausePolicy.canStartNewSend(System.currentTimeMillis())) {
