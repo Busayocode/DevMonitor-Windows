@@ -71,6 +71,11 @@
 
 ### Implemented on this branch; verification still running
 
+### Reuse of the previous failed experiment
+
+The accessible commit history from the earlier failed experiment exposed its policy document, but did not provide a verified, drop-in validation-engine source suitable for safe integration. This branch therefore implements a new, tested Kotlin correlation engine from the agreed matching rules instead of blindly cherry-picking unverified code. No cascade-event code or cascade policy has been copied.
+
+
 - Full Android destination selector/add/remove controls have been removed. The interface now identifies 3030 as the only service.
 - Full Android direct SMS send and delivery-monitored send boundaries reject any destination other than 3030.
 - A CI regression script checks that the alternate-destination setting path has not returned.
