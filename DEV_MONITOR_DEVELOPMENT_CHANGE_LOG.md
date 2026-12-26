@@ -1,3 +1,11 @@
+## 2026-12-26 — SMS Checker History MONTH CUMULATIVE uses MTD snapshots
+
+- Replaced the previous sum of daily Today values with an as-of-date sum of each filtered device's latest MTD snapshot within the same calendar month. The latest available snapshot is carried forward across dates without adding repeated MTD snapshots together.
+- Questionable-result records are included because the current warning can be caused by a device-code mismatch against SMS returns. Full Android's Useful Summary Latest MTD total now includes those records too; DAILY TOTAL and Active calculations remain unchanged.
+- Applied the same history calculation to Full Android and Gateway Edition, including Partner History's device-filtered view.
+- Full Android advanced to v384; Gateway Edition advanced to v378. Source and workflow changes are committed on `feature/device-partner-code-rules-all-apps`; `main` is untouched.
+- GitHub Actions runs: Full #51954864569 and Gateway Edition #51954867885. Both were queued/pending at the time of this log entry. APK build, signature, installation and publication are not yet verified.
+
 ## 2026-12-21 — Gateway Worker v390 installation validation hardening
 
 - Investigated the v389 report that Android rejected the APK as an invalid file. The v389 workflow had checked package/version/signing but did not perform an emulator installation.
