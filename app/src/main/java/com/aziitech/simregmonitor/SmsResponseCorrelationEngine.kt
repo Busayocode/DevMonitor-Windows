@@ -82,22 +82,20 @@ object SmsResponseCorrelationEngine {
                     reason = "The response names $explicitCode, but no eligible 3030 request for that code exists."
                 )
             }
-            val nearest = matching.minOf { response.receivedAt - it.sentAt }
-            val closest = matching.filter { response.receivedAt - it.sentAt == nearest }
-            if (closest.size != 1) {
+            if (matching.size != 1) {
                 return SmsCorrelationDecision(
                     SmsCorrelationStatus.AMBIGUOUS,
                     explicitCode = explicitCode,
-                    candidateRequestIds = closest.map { it.requestId },
-                    reason = "Multiple attempts for the explicit device code are equally plausible."
+                    candidateRequestIds = matching.map { it.requestId },
+                    reason = "More than one request for the explicit device code remains eligible; time proximity alone is not enough to guess which attempt received the reply."
                 )
             }
             return SmsCorrelationDecision(
                 SmsCorrelationStatus.MATCHED,
-                request = closest.single(),
+                request = matching.single(),
                 explicitCode = explicitCode,
-                candidateRequestIds = closest.map { it.requestId },
-                reason = "The explicit device code and 3030 request time identify one unique request."
+                candidateRequestIds = matching.map { it.requestId },
+                reason = "The explicit device code identifies exactly one eligible 3030 request."
             )
         }
 
