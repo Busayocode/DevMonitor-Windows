@@ -141,27 +141,19 @@ fun SmsCheckerHistoryDialog(
     val notFound = filteredRows.count { latestInScope(it)?.record?.status == AttemptStatus.NOT_FOUND }
     val failed = filteredRows.count { latestInScope(it)?.record?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED) }
     val totalToday = filteredRows.sumOf(::todayTotal)
-    // Daily totals include every filtered device, not just the currently rendered page.
-    // Cumulative totals restart at each calendar-month boundary.
-    val dailyTotalsByDate = remember(filteredRows, visibleDates) {
+    // MONTH CUMULATIVE is an as-of-date MTD snapshot across every filtered device.
+    // Carry each device's latest MTD forward within the same calendar month; do not add
+    // MTD snapshots from different days together. Questionable flags do not exclude a record.
+    val cumulativeTotalsByDate = remember(filteredRows, visibleDates) {
         visibleDates.associateWith { date ->
-            filteredRows.sumOf { row -> row.byDate[date]?.record?.result?.today ?: 0 }
-        }
-    }
-    val cumulativeTotalsByDate = remember(dailyTotalsByDate, visibleDates) {
-        val totals = mutableMapOf<String, Int>()
-        var monthKey = ""
-        var runningTotal = 0
-        visibleDates.forEach { date ->
-            val dateMonth = date.take(7)
-            if (dateMonth != monthKey) {
-                monthKey = dateMonth
-                runningTotal = 0
+            val monthKey = date.take(7)
+            filteredRows.sumOf { row ->
+                row.byDate.entries.asSequence()
+                    .filter { (snapshotDate, _) -> snapshotDate.take(7) == monthKey && snapshotDate <= date }
+                    .maxByOrNull { it.key }
+                    ?.value?.record?.result?.mtd ?: 0
             }
-            runningTotal += dailyTotalsByDate[date] ?: 0
-            totals[date] = runningTotal
         }
-        totals.toMap()
     }
     val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.result?.mtd ?: 0 }
     val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.result?.active ?: 0 }
