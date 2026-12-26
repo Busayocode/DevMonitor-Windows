@@ -1,3 +1,9 @@
+## Current PC development — v4.7.0.363 Partner Promo Targets and ORSC SIM Sales (2026-12-26)
+- My Partners shows Active, per-partner local Promo Target, achievement %, ORSC SIM Sales, period and completeness for every saved partner.
+- Partner-profile Dashboard shows its own partner performance; target entry/edit remains local to this Windows profile and is not synced.
+- ORSC uses retained HQ daily rows mapped by Trade Code, previous month 21st through current month 20th. Existing 26th–25th payment rules are protected.
+- Release guard: `verify_partner_promo_orsc.py`; Windows build/runtime verification pending.
+
 ## Current PC pairing UI update — v317
 - Sidebar and Dashboard now expose **Pair Phone ↔ PC** as the clear entry point to the existing encrypted sync bridge.
 - Pairing currently still uses the PC URL and pairing key manually; QR-code scanning and automatic discovery remain future implementation work and must not be represented as shipped.
