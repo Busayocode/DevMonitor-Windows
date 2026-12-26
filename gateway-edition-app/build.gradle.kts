@@ -82,7 +82,7 @@ android {
     }
     defaultConfig {
         applicationId = "com.aziitech.devmonitor.gatewayedition"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 378
@@ -106,7 +106,7 @@ android {
             isMinifyEnabled = false
         }
     }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions { isCoreLibraryDesugaringEnabled = true; sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     // Keep release creation bounded; CI performs its own manifest, signature and DEX checks.
     lint {
@@ -122,6 +122,7 @@ android {
 }
 tasks.named("preBuild").configure { dependsOn(verifyGatewayEditionSmsBoundary) }
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // The shared MainActivity uses Google Play services Code Scanner for QR pairing.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation(project(":hybrid-core"))
