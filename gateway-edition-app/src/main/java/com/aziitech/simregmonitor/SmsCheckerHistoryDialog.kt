@@ -470,7 +470,7 @@ fun SmsCheckerHistoryDialog(
                         item(key = "sms_history_month_cumulative_totals") {
                             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                                 visibleFixed.firstOrNull { it.key == "DEVICE" }?.let { column ->
-                                    SmsHistoryTableCell("MONTH-TO-DATE TOTAL", column.width, false, tableZoom, bold = true, footer = true)
+                                    SmsHistoryTableCell("MONTH CUMULATIVE", column.width, false, tableZoom, bold = true, footer = true)
                                 }
                                 Row(Modifier.weight(1f).horizontalScroll(tableScroll)) {
                                     visibleFixed.filterNot { it.key == "DEVICE" }.forEach { column ->
@@ -490,7 +490,7 @@ fun SmsCheckerHistoryDialog(
                             }
                         }
                         item(key = "sms_history_footer") {
-                            Text("${renderedRows.size} of ${filteredRows.size} device(s) • daily totals include all filtered devices, including rows not yet rendered • MTD / Active / bars show the latest return in the selected date scope • same-day rechecks replace that day's snapshot", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${renderedRows.size} of ${filteredRows.size} device(s) • daily totals include all filtered devices, including rows not yet rendered • MTD / Active / bars show the latest return in the selected date scope • same-day rechecks replace that day's snapshot • cumulative totals reset at each calendar month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (tableHeaderIndex >= 0 && listState.firstVisibleItemIndex > tableHeaderIndex) {
