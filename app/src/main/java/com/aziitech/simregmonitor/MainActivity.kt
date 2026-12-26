@@ -3294,6 +3294,9 @@ class MainActivity : ComponentActivity() {
 
                 val questionablePausePolicy = SmsQuestionablePausePolicy()
                 val consumedSmsResponseIds = mutableSetOf<Long>()
+                // Keep one inbox cursor for the whole user-requested run. A late reply
+                // arriving between two device checks must remain visible to the next poll.
+                var lastProcessedSmsId = SmsInbox.latestId(this@MainActivity)
 
                 while (isActive) {
                     while (pauseAfterCurrent && isActive) {
@@ -3358,9 +3361,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         existing?.attempt ?: 1
                     }
-                    logSmsCheckerCrashStage("sms_inbox_baseline")
-                    val baseline = SmsInbox.latestId(this@MainActivity)
-                    logSmsCheckerCrashStage("sms_inbox_baseline_complete")
+                    logSmsCheckerCrashStage("sms_inbox_cursor_ready")
                     val operationId = hybridOperationId
                     val queryPreparedAt = System.currentTimeMillis()
                     logSmsCheckerCrashStage("persist_sms_query")
@@ -3415,7 +3416,7 @@ class MainActivity : ComponentActivity() {
                     }
                     OperationForegroundService.update(this@MainActivity, "SMS Checker", "Waiting for 3030 reply — $code", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, controls = true)
                     var matched: SimRegResult? = null
-                    var lastId = baseline
+                    var lastId = lastProcessedSmsId
                     var responseDeadline = start + requestTimeoutMs
                     val seen = mutableSetOf<String>()
 
@@ -3430,7 +3431,7 @@ class MainActivity : ComponentActivity() {
                         logSmsCheckerCrashStage("sms_inbox_poll")
                         for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                             lastId = maxOf(lastId, sms.id)
-                            if (sms.receivedAt < start) continue
+                            lastProcessedSmsId = lastId
 
                             val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
                             if (!seen.add(signature)) continue
