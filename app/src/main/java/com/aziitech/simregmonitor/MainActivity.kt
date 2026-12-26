@@ -2610,9 +2610,10 @@ class MainActivity : ComponentActivity() {
                 val recoveryStart = todayStart - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS
                 val messages = SmsInbox.systemInbox(this@MainActivity, recoveryStart)
                     .filter { it.sender.filter { digit -> digit.isDigit() } == SmsResponseCorrelationEngine.SERVICE_NUMBER }
-                    .filter {
-                        SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.SUCCESS ||
-                            SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.NOT_FOUND
+                    .filter { sms ->
+                        val responseCode = SmsParser.extractCode(sms.body).orEmpty()
+                        val parsed = SmsParser.parse(responseCode, sms.body, formatTime(sms.receivedAt))
+                        parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND
                     }
                     .sortedBy { it.receivedAt }
                 val attempts = checkerStore.smsQueryAttemptsForCodes(codes, recoveryStart)
