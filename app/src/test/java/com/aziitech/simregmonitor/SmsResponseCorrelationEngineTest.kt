@@ -41,6 +41,15 @@ class SmsResponseCorrelationEngineTest {
         assertNull(decision.request)
     }
 
+    @Test fun repeatedRequestsForSameExplicitCodeRemainAmbiguous() {
+        val decision = SmsResponseCorrelationEngine.reconcile(
+            response(17, "Device Code: GLO-GD-1717\\nMTD SIMReg Count: 20", 5_000),
+            listOf(request(17, "GLO-GD-1717", 3_000), request(18, "GLO-GD-1717", 4_000))
+        )
+        assertEquals(SmsCorrelationStatus.AMBIGUOUS, decision.status)
+        assertNull(decision.request)
+    }
+
     @Test fun explicitCodeThatWasNotRequestedIsNeverAssignedToAnotherDevice() {
         val decision = SmsResponseCorrelationEngine.reconcile(
             response(13, "Device Code: GLO-GD-9999\nMTD SIMReg Count: 20", 5_000),
