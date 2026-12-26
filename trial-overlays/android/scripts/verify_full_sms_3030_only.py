@@ -4,6 +4,7 @@ from pathlib import Path
 
 source = Path("app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt").read_text(encoding="utf-8")
 gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 
 required = [
     'private const val DEFAULT_SMS_DESTINATION = "3030"',
@@ -29,4 +30,18 @@ for forbidden in [
 if "versionCode = 385" not in gradle or "SMS-3030-ONLY" not in gradle:
     raise SystemExit("Full Android experiment version metadata is not v385 / SMS-3030-ONLY")
 
-print("Full Android SMS destination is fixed to 3030; configurable alternate destinations are absent.")
+if "minSdk = 23" not in gradle or "isCoreLibraryDesugaringEnabled = true" not in gradle:
+    raise SystemExit("Full Android API 23 compatibility/desugaring configuration is missing.")
+
+for permission in [
+    "android.permission.SEND_SMS",
+    "android.permission.RECEIVE_SMS",
+    "android.permission.READ_SMS",
+]:
+    if permission not in manifest:
+        raise SystemExit(f"Required Full Android SMS permission is missing: {permission}")
+
+if "android.permission.GET_ACCOUNTS" in manifest:
+    raise SystemExit("Unused GET_ACCOUNTS permission must not be requested.")
+
+print("Full Android is 3030-only, declares the required SMS permissions, and targets API 23 with desugaring.")
