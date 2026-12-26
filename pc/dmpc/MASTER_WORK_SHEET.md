@@ -1,3 +1,8 @@
+## Current PC release — v4.7.0.365 partner performance verification
+- Corrected metric line breaks in Partner dashboard and My Partners preview.
+- Includes installation-local Promo Target storage, Trade Code mapping, and ORSC daily-row aggregation across both report months. Payment cycle remains 26th–25th.
+- v4.7.0.365 build and installer verification pending.
+
 ## Current PC release — v4.7.0.364 build correction (2026-12-26)
 - Fixed a compile error found in the v4.7.0.363 build and corrected ORSC aggregation to merge daily data for each mapped device across both retained HQ report months.
 - Promo Targets remain installation-local per Trade Code; no cloud or phone/PC sync. Existing payment rules are protected.
