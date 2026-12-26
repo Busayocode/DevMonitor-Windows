@@ -27,8 +27,13 @@ for forbidden in [
     if forbidden in source:
         raise SystemExit(f"Legacy configurable SMS destination path remains: {forbidden}")
 
-if "versionCode = 385" not in gradle or "SMS-3030-ONLY" not in gradle:
-    raise SystemExit("Full Android experiment version metadata is not v385 / SMS-3030-ONLY")
+import re
+version_code = re.search(r"\\bversionCode\\s*=\\s*(\\d+)", gradle)
+version_name = re.search(r'\\bversionName\\s*=\\s*"([^"]+)"', gradle)
+if not version_code or not version_name:
+    raise SystemExit("Full Android versionCode/versionName metadata is missing.")
+if "SMS-3030-ONLY" not in version_name.group(1) or not version_name.group(1).endswith(f"V{version_code.group(1)}"):
+    raise SystemExit("Full Android version metadata is inconsistent or not marked SMS-3030-ONLY.")
 
 if "minSdk = 23" not in gradle or "isCoreLibraryDesugaringEnabled = true" not in gradle:
     raise SystemExit("Full Android API 23 compatibility/desugaring configuration is missing.")
