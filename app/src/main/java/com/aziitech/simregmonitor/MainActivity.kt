@@ -2658,8 +2658,12 @@ class MainActivity : ComponentActivity() {
                 for ((code, sms) in matchedCodes) {
                     val parsed = SmsParser.parse(code, sms.body, formatTime(sms.receivedAt))
                     val existing = records[code]
+                    if (existing != null &&
+                        existing.status in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND) &&
+                        existing.completedAt >= sms.receivedAt
+                    ) continue
                     // Recovery never blocks future rechecks. It only restores the latest
-                    // trustworthy result that was actually received by the phone.
+                    // response that was safely correlated to its original 3030 request.
                     updateRecord(code, QueryRecord(
                         code = code,
                         type = QueryType.from(code),
