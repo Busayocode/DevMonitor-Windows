@@ -483,7 +483,6 @@ fun SmsCheckerHistoryScreen(
                                 }
                             }
                         }
-                        if (title.contains("Device Monitor", ignoreCase = true)) {
                         item(key = "sms_history_month_cumulative_totals") {
                             Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
                                 visibleFixed.firstOrNull { it.key == "DEVICE" }?.let { column ->
@@ -506,10 +505,8 @@ fun SmsCheckerHistoryScreen(
                                 }
                             }
                         }
-
-                        }
                         item(key = "sms_history_footer") {
-                            Text("${renderedRows.size} of ${filteredRows.size} device(s) • daily totals include all filtered devices, including rows not yet rendered • MTD / Active / bars show the latest return in the selected date scope • same-day rechecks replace that day's snapshot • cumulative totals reset at each calendar month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${renderedRows.size} of ${filteredRows.size} device(s) • daily and cumulative totals include all filtered history rows, including rows not yet rendered • MTD / Active / bars show the latest return in the selected date scope • same-day rechecks replace that day's snapshot • cumulative totals reset at each calendar month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     if (tableHeaderIndex >= 0 && listState.firstVisibleItemIndex > tableHeaderIndex) {
