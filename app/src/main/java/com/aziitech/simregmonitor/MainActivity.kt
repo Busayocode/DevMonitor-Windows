@@ -2702,12 +2702,12 @@ class MainActivity : ComponentActivity() {
                     code,
                     selectedSubId.takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID },
                     destination,
-                    maxImmediateRetries = 2
+                    maxImmediateRetries = 0
                 )
                 if (result.apiAccepted) sent++
                 if (result.deliveryFailure) deliveryWarning = true
                 if (result.reportObserved && result.deliveryFailure) {
-                    message = "SMS delivery problem: $code — retried ${result.attempts}× immediately; continuing with the query."
+                    message = "SMS delivery problem: $code — no automatic retry was performed; continuing with the query."
                 }
                 if (index < count - 1) delay(250)
             }
@@ -3292,10 +3292,24 @@ class MainActivity : ComponentActivity() {
     
                 }
 
+                val questionablePausePolicy = SmsQuestionablePausePolicy()
+                val consumedSmsResponseIds = mutableSetOf<Long>()
+
                 while (isActive) {
                     while (pauseAfterCurrent && isActive) {
                         OperationForegroundService.update(this@MainActivity, "SMS Checker", "Paused — waiting to resume", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, paused = true, pauseRequested = true, controls = true)
                         delay(300)
+                    }
+                    while (isActive && !questionablePausePolicy.canStartNewSend(System.currentTimeMillis())) {
+                        val remaining = questionablePausePolicy.remainingPauseMs(System.currentTimeMillis())
+                        secondsLeft = ((remaining + 999L) / 1000L).coerceAtLeast(0L)
+                        OperationForegroundService.update(
+                            this@MainActivity, "SMS Checker",
+                            "Questionable 3030 response — new sends paused while in-flight replies are reconciled",
+                            (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal,
+                            controls = true
+                        )
+                        delay(750L)
                     }
                     // Drain the original request first, then consume any device
                     // Rechecks added from visible cards while this run is active.
@@ -3350,7 +3364,7 @@ class MainActivity : ComponentActivity() {
                     val operationId = hybridOperationId
                     val queryPreparedAt = System.currentTimeMillis()
                     logSmsCheckerCrashStage("persist_sms_query")
-                    checkerStore.recordSmsQuery(operationId, code, destination, queryPreparedAt, attempt)
+                    val queryAttemptId = checkerStore.recordSmsQuery(operationId, code, destination, queryPreparedAt, attempt)
 
                     updateRecord(
                         code,
@@ -3395,38 +3409,116 @@ class MainActivity : ComponentActivity() {
                     )
 
                     message = if (deliveryWarning) {
-                        "SMS sending/delivery is reporting a problem. Retried failed sends and continued. Sent ${sent}× via SMS to $destination using ${simLabel(activeSims, selectedSubId)}. Waiting up to ${timeoutMinutes} minutes: $code"
+                        "SMS sending/delivery is reporting a problem. No automatic retry was performed. Sent ${sent}× via SMS to $destination using ${simLabel(activeSims, selectedSubId)}. Waiting up to ${timeoutMinutes} minutes: $code"
                     } else {
                         "Sent ${sent}× via SMS to $destination using ${simLabel(activeSims, selectedSubId)}. Waiting up to ${timeoutMinutes} minutes: $code"
                     }
                     OperationForegroundService.update(this@MainActivity, "SMS Checker", "Waiting for 3030 reply — $code", (processedCodes.size + hybridRemoteCompleted).coerceAtMost(runTotal), runTotal, controls = true)
                     var matched: SimRegResult? = null
                     var lastId = baseline
+                    var responseDeadline = start + requestTimeoutMs
                     val seen = mutableSetOf<String>()
 
-                    while (isActive &&
-                        System.currentTimeMillis() - start < requestTimeoutMs &&
-                        matched == null
-                    ) {
-                        val elapsed = System.currentTimeMillis() - start
-                        secondsLeft = ((requestTimeoutMs - elapsed + 999) / 1000).coerceAtLeast(0)
-                        if (runHybridMode && elapsed >= 8_000L) dynamicHandoffProbe()
+                    while (isActive && System.currentTimeMillis() < responseDeadline && matched == null) {
+                        val now = System.currentTimeMillis()
+                        val elapsed = now - start
+                        secondsLeft = ((responseDeadline - now + 999L) / 1000L).coerceAtLeast(0L)
+                        if (runHybridMode && elapsed >= 8_000L && questionablePausePolicy.canStartNewSend(now)) {
+                            dynamicHandoffProbe()
+                        }
 
                         logSmsCheckerCrashStage("sms_inbox_poll")
                         for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                             lastId = maxOf(lastId, sms.id)
                             if (sms.receivedAt < start) continue
-                            if (sms.sender.filter { it.isDigit() }.takeLast(4) != destination.takeLast(4)) continue
 
                             val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
                             if (!seen.add(signature)) continue
 
-                            val parsed = SmsParser.parse(code, sms.body, formatTime(sms.receivedAt))
-                            if (parsed.status == AttemptStatus.SUCCESS ||
-                                parsed.status == AttemptStatus.NOT_FOUND
-                            ) {
-                                matched = parsed
-                                break
+                            val requestCandidates = checkerStore.smsQueryAttemptsForCodes(
+                                codes,
+                                (sms.receivedAt - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS).coerceAtLeast(0L)
+                            ).map { request ->
+                                SmsCorrelationRequest(
+                                    requestId = request.id,
+                                    operationId = request.operationId,
+                                    code = request.code,
+                                    destination = request.destination,
+                                    sentAt = request.sentAt
+                                )
+                            }
+                            val decision = SmsResponseCorrelationEngine.reconcile(
+                                SmsCorrelationResponse(sms.id, sms.sender, sms.body, sms.receivedAt),
+                                requestCandidates,
+                                consumedSmsResponseIds
+                            )
+
+                            when (decision.status) {
+                                SmsCorrelationStatus.DUPLICATE,
+                                SmsCorrelationStatus.WRONG_SENDER -> continue
+
+                                SmsCorrelationStatus.MATCHED -> {
+                                    val originalRequest = decision.request ?: continue
+                                    val parsed = SmsParser.parse(
+                                        originalRequest.code,
+                                        sms.body,
+                                        formatTime(sms.receivedAt)
+                                    )
+                                    if (originalRequest.code == code) {
+                                        if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                            consumedSmsResponseIds.add(sms.id)
+                                            matched = parsed
+                                            break
+                                        }
+                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        responseDeadline = maxOf(responseDeadline, until)
+                                        message = "Questionable 3030 response for $code — new sends paused for four minutes; still listening for the original reply."
+                                    } else if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                        val previous = records[originalRequest.code]
+                                        if (previous == null || previous.status !in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND)) {
+                                            val previousMtd = activeSmsHistoryStore.recordsForCode(originalRequest.code)
+                                                .maxByOrNull { it.completedAt }?.record?.result?.mtd
+                                            val historyNote = when {
+                                                previousMtd == null || parsed.mtd == null -> "No comparable prior MTD value was available."
+                                                parsed.mtd >= previousMtd -> "Device history MTD progression: $previousMtd → ${parsed.mtd}."
+                                                else -> "Device history shows an MTD decrease: $previousMtd → ${parsed.mtd}; the response is retained for review, not discarded."
+                                            }
+                                            updateRecord(
+                                                originalRequest.code,
+                                                QueryRecord(
+                                                    code = originalRequest.code,
+                                                    type = QueryType.from(originalRequest.code),
+                                                    attempt = originalRequest.attempt,
+                                                    repetitionsSent = previous?.repetitionsSent ?: 1,
+                                                    responseCount = 1,
+                                                    status = parsed.status,
+                                                    result = parsed,
+                                                    firstAttemptStatus = previous?.firstAttemptStatus,
+                                                    completedAt = sms.receivedAt
+                                                )
+                                            )
+                                            addNotification(
+                                                "Late 3030 response reconciled",
+                                                "The response was matched to the original request for ${originalRequest.code}, not the device currently being checked. $historyNote",
+                                                "success"
+                                            )
+                                            feedback.success()
+                                        }
+                                        consumedSmsResponseIds.add(sms.id)
+                                    } else {
+                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        responseDeadline = maxOf(responseDeadline, until)
+                                        message = "Questionable late 3030 response for ${originalRequest.code} — preserved as unresolved; new sends paused for four minutes."
+                                    }
+                                }
+
+                                SmsCorrelationStatus.AMBIGUOUS,
+                                SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED,
+                                SmsCorrelationStatus.NO_CANDIDATE -> {
+                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                    responseDeadline = maxOf(responseDeadline, until)
+                                    message = "Questionable 3030 response — no forced device assignment was made. New sends paused for four minutes while in-flight replies are reconciled."
+                                }
                             }
                         }
 
