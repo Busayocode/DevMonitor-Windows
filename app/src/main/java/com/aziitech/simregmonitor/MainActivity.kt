@@ -3483,7 +3483,8 @@ class MainActivity : ComponentActivity() {
                                     operationId = request.operationId,
                                     code = request.code,
                                     destination = request.destination,
-                                    sentAt = request.sentAt
+                                    sentAt = request.sentAt,
+                                    attempt = request.attempt
                                 )
                             }
                             val decision = SmsResponseCorrelationEngine.reconcile(
