@@ -31,7 +31,8 @@ public static class PartnerPromoOrsc
 
     public static int? GetTarget(string databasePath, string profile, string tradeCode)
     {
-        // One target per Trade Code on this Windows installation, independent of the active profile.\n        var code = DevMonitorDb.Canonical(tradeCode);
+        // One target per Trade Code on this Windows installation, independent of the active profile.
+        var code = DevMonitorDb.Canonical(tradeCode);
         if (code.Length == 0) return null;
         using var connection = Open(databasePath);
         using var command = connection.CreateCommand();
