@@ -59,6 +59,20 @@ public static class PartnerPromoOrsc
         command.ExecuteNonQuery();
     }
 
+    public static string ResolveTradeCode(DevMonitorDb db, string tradeCode, string partnerName)
+    {
+        if (!string.IsNullOrWhiteSpace(tradeCode)) return tradeCode.Trim();
+        if (string.IsNullOrWhiteSpace(partnerName)) return "";
+        foreach (var report in db.Reports().OrderByDescending(x => x.Month).Take(2))
+        {
+            var match = db.LoadMonth(report.Month).FirstOrDefault(row =>
+                row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(row.TradeCode));
+            if (match != null) return match.TradeCode;
+        }
+        return "";
+    }
+
     public static PartnerPerformanceSnapshot Calculate(
         DevMonitorDb db, string tradeCode, string partnerName, DateTime asOf, int? promoTarget)
     {
