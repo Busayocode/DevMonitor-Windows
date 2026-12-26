@@ -27,7 +27,7 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
     }
     defaultConfig {
         applicationId = "com.aziitech.simregmonitor"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
         versionCode = 385
         versionName = "5.0.0-FULL-SMS-3030-ONLY-INDEPENDENT-RECONCILIATION-V385"
@@ -44,6 +44,7 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
         manifestPlaceholders["ADMOB_APP_ID"] = project.findProperty("ADMOB_APP_ID") ?: "ca-app-pub-4714577695045180~3822025586"
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -70,6 +71,7 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation(project(":hybrid-core"))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
