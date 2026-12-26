@@ -1,5 +1,5 @@
 # Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
-name: DevMonitor PC v4.7.0.362 Release Build
+name: DevMonitor PC v4.7.0.363 Release Build
 
 on:
   push:
@@ -50,6 +50,10 @@ jobs:
       - name: Verify 26th–25th payment-cycle rules
         working-directory: pc/dmpc
         run: python scripts/verify_payment_cycle.py
+
+      - name: Verify local partner Promo Target and ORSC logic
+        working-directory: pc/dmpc
+        run: python verify_partner_promo_orsc.py
 
       - name: Restore dependencies
         working-directory: pc/dmpc
