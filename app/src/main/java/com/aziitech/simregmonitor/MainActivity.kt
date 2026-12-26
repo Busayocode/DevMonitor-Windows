@@ -5217,6 +5217,13 @@ class MainActivity : ComponentActivity() {
             showPartnerSourceMenu = false
             showMyDevicesActionMenu = false
             scope.launch {
+                val operationLease = SmsOperationCoordinator.tryAcquire("partner-summary")
+                if (operationLease == null) {
+                    partnerSummaryLoading = false
+                    message = "Another SMS operation is already active. Wait for it to finish before requesting a Partner Summary."
+                    return@launch
+                }
+                try {
                 val reconciliationPrefs = getSharedPreferences("devmonitor_sms_reconciliation", Context.MODE_PRIVATE)
                 val questionablePausePolicy = SmsQuestionablePausePolicy(
                     initialPausedUntil = reconciliationPrefs.getLong("pause_until", 0L)
@@ -5329,7 +5336,13 @@ class MainActivity : ComponentActivity() {
                 message = when (matched?.status) {
                     AttemptStatus.SUCCESS -> "Partner summary received for $cleanTradeCode."
                     AttemptStatus.NOT_FOUND -> "30-30 reported that partner code $cleanTradeCode was not found."
-                    else -> "No valid 30-30 partner summary response was received for $cleanTradeCode within 3 minutes."
+                    else -> "No valid 3030 partner summary response was received for $cleanTradeCode within the reconciliation window."
+                }
+                } catch (failure: Exception) {
+                    partnerSummaryLoading = false
+                    message = "Partner Summary request failed: ${failure.message.orEmpty()}"
+                } finally {
+                    SmsOperationCoordinator.release(operationLease)
                 }
             }
         }
