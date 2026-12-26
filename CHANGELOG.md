@@ -1,3 +1,7 @@
+## 2026-12-26 — DevMonitor PC v4.7.0.365 partner performance UI correction
+
+- Corrected the Partner dashboard and My Partners preview metric line breaks. The source also includes the repaired Promo Target declaration and cross-month ORSC aggregation. Build and installer verification pending.
+
 ## 2026-12-26 — DevMonitor PC v4.7.0.364 build correction
 
 - Corrected a PC compile issue found during the v4.7.0.363 build and fixed ORSC aggregation to merge each partner device's daily HQ rows across the previous/current report months before summing the 21st–20th window.
