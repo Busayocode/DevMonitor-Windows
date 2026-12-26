@@ -76,6 +76,14 @@ class SmsResponseCorrelationEngineTest {
         assertEquals(SmsCorrelationStatus.WRONG_SENDER, decision.status)
     }
 
+    @Test fun exact3030CountryCodeSenderFormIsAccepted() {
+        val decision = SmsResponseCorrelationEngine.reconcile(
+            response(20, "MTD SIMReg Count: 20", 5_000, sender = "+234 3030"),
+            listOf(request(20, "GLO-GD-2020", 4_000))
+        )
+        assertEquals(SmsCorrelationStatus.MATCHED, decision.status)
+    }
+
     @Test fun consumedResponseCannotBeUsedTwice() {
         val decision = SmsResponseCorrelationEngine.reconcile(
             response(15, "MTD SIMReg Count: 20", 5_000),
