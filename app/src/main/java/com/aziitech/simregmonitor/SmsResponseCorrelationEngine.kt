@@ -57,7 +57,7 @@ object SmsResponseCorrelationEngine {
             )
         }
 
-        if (digits(response.sender) != SERVICE_NUMBER) {
+        if (!isServiceSender(response.sender)) {
             return SmsCorrelationDecision(
                 SmsCorrelationStatus.WRONG_SENDER,
                 reason = "The sender is not exactly the 3030 service number."
@@ -118,6 +118,9 @@ object SmsResponseCorrelationEngine {
             )
         }
     }
+
+    fun isServiceSender(value: String): Boolean =
+        digits(value) in setOf(SERVICE_NUMBER, "2343030")
 
     private fun digits(value: String): String = value.filter(Char::isDigit)
 }
