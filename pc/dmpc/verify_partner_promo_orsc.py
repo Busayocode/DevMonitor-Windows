@@ -17,7 +17,7 @@ checks = {
     "ORSC sums retained daily HQ rows": "row.Daily" in helper and "day.Key.Date >= orscStart" in helper,
     "Partner dashboard includes Promo Target and ORSC": "PartnerDashboardPerformanceCard" in main,
     "My Partners table includes Promo Target and ORSC columns": "ORSC SIM Sales" in main and "PromoTarget" in main,
-    "PC project and installer versions agree": project.count("4.7.0.364") >= 3 and "4.7.0.364" in installer,
+    "PC project and installer versions agree": project.count("4.7.0.365") >= 3 and "4.7.0.365" in installer,
 }
 failed = [name for name, passed in checks.items() if not passed]
 for name, passed in checks.items():
