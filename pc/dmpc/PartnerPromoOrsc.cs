@@ -88,7 +88,15 @@ public static class PartnerPromoOrsc
         IEnumerable<DeviceRow> matched = rows.Where(row =>
             normalizedCode.Length > 0 && DevMonitorDb.Canonical(row.TradeCode) == normalizedCode);
         var mapped = matched.GroupBy(row => DevMonitorDb.Canonical(row.DeviceId), StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.OrderByDescending(row => row.Daily.Count).First()).ToList();
+            .Select(group =>
+            {
+                var first = group.First();
+                var daily = group.SelectMany(row => row.Daily)
+                    .GroupBy(day => day.Key.Date)
+                    .ToDictionary(days => days.Key, days => days.Last().Value);
+                return new DeviceRow(first.DeviceId, first.TradeCode, first.PartnerName,
+                    first.Cluster, first.Region, first.Territory, first.StaffName, daily);
+            }).ToList();
         if (mapped.Count == 0 && !string.IsNullOrWhiteSpace(partnerName))
         {
             var partnerKey = DevMonitorDb.Canonical(partnerName);
