@@ -5415,6 +5415,9 @@ class MainActivity : ComponentActivity() {
                     AttemptStatus.NOT_FOUND -> "3030 reported that partner code $cleanTradeCode was not found."
                     else -> "No valid 3030 partner summary response was received for $cleanTradeCode within the reconciliation window."
                 }
+                } catch (failure: kotlinx.coroutines.CancellationException) {
+                    partnerSummaryLoading = false
+                    throw failure
                 } catch (failure: Exception) {
                     partnerSummaryLoading = false
                     message = "Partner Summary request failed: ${failure.message.orEmpty()}"
