@@ -1,3 +1,10 @@
+## 2026-12-26 — Android SMS Checker History MTD cumulative correction
+
+- Replaced MONTH CUMULATIVE's sum of daily Today values with an as-of-date sum of each filtered device's latest available MTD snapshot within that calendar month. Earlier snapshots are carried forward until a newer result is saved; MTD values from different dates are never added together.
+- Included questionable-result records in MONTH CUMULATIVE. In Full Android, the Useful Summary's Latest MTD total now also includes those records so it reconciles with the cumulative total for the same devices and date scope. DAILY TOTAL and Active calculations are unchanged.
+- Applied the same MONTH CUMULATIVE calculation to Full Android and Gateway Edition, including Partner History's filtered device scope.
+- Advanced Full Android to v384 and Gateway Edition to v378. Build and release verification is pending; this entry records the source change, not a claim that either APK has passed.
+
 ## 2026-12-26 — Month cumulative row added to Partner history
 
 - Extended the **MONTH CUMULATIVE** row to the Partner history menu in both Full Android and Gateway Edition, in addition to Device Monitor all-devices history.
