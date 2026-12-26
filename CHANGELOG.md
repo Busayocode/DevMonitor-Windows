@@ -1,3 +1,10 @@
+## 2026-12-26 — DevMonitor PC v4.7.0.363 Partner Promo Targets and ORSC SIM Sales
+
+- Ported the partner Promo Target and ORSC SIM Sales experience to DevMonitor PC. My Partners lists Active achieved, local Promo Target, achievement percentage, ORSC sales, reporting period and completeness for every saved partner.
+- Partner-profile Dashboard shows its own partner performance and allows local target entry. Targets are stored only on that Windows installation and are shared between its local profiles; no phone/PC or cloud sync is added.
+- ORSC uses retained HQ daily activation rows and Trade Code-to-device mapping for the previous month's 21st through current month's 20th. Existing 26th–25th payment-cycle logic remains unchanged.
+- PC release version advanced to 4.7.0.363 with a dedicated pre-build verification script. Build and installer verification pending.
+
 ## 2026-12-23 — Partner Promo Targets and ORSC SIM Sales (Full Android + Gateway Edition)
 
 - Added per-Trade-Code Promo Targets stored only in the app's local SharedPreferences. No cloud synchronization or cross-installation target sharing is introduced.
