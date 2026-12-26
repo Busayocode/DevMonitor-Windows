@@ -85,8 +85,8 @@ android {
         minSdk = 24
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 378
-        versionName = "5.0.0-GATEWAY-EDITION-MTD-HISTORY-CUMULATIVE-V378"
+        versionCode = 379
+        versionName = "5.0.0-GATEWAY-EDITION-ANDROID-API24-COMPATIBILITY-V379"
         buildConfigField("Boolean", "GATEWAY_EDITION", "true")
         buildConfigField("String", "ADMOB_APP_ID", "\"ca-app-pub-4714577695045180~3822025586\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"ca-app-pub-4714577695045180/2678615670\"")
