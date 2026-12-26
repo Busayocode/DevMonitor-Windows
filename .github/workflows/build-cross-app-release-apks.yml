@@ -131,8 +131,8 @@ jobs:
           from pathlib import Path
           source = Path("gateway-edition-app/build.gradle.kts").read_text(encoding="utf-8")
           import re
-          code = re.search(r"\\bversionCode\\s*=\\s*(\\d+)", source)
-          name = re.search(r'\\bversionName\\s*=\\s*"([^"]+)"', source)
+          code = re.search(r"\bversionCode\s*=\s*(\d+)", source)
+          name = re.search(r'\bversionName\s*=\s*"([^"]+)"', source)
           if not code or not name:
               raise SystemExit("Gateway Edition versionCode/versionName metadata is missing.")
           if "GATEWAY-EDITION" not in name.group(1) or not name.group(1).endswith(f"V{code.group(1)}"):
