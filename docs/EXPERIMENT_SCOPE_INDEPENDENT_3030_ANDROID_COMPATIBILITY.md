@@ -9,7 +9,7 @@
 
 1. Reuse the validation/correlation-engine ideas from the earlier failed experiment only after reviewing the source. Do not blindly copy code or bring back unwanted behavior.
 2. Treat every outgoing SMS request and every incoming 3030 response as an independent event.
-3. **No cascade behavior whatsoever.** No cascade-event handlers, cascade policy, automatic advancement to another device after a failed result, or cascade-triggered retries.
+3. **No cascade behavior whatsoever.** No cascade-event handlers, cascade policy, cascade-triggered progression, or cascade-triggered retries. The app may continue its existing sequential pass through the device codes the user explicitly selected; a failure must not add, trigger, or redirect work to another device.
 4. Do not allow one device's late or duplicate response to be attached to the currently active or next device merely because it arrived while that device is being checked.
 5. Correlate responses against durable request evidence: original outgoing request time, destination/sender, explicit device code when present, raw response body, receive time, request/operation identity, and the device's performance history/progression.
 6. Preserve raw inbound and outbound evidence and an auditable match decision. Distinguish at least: confidently matched, late-but-matched, duplicate, ambiguous, unmatched, and data-anomaly/questionable outcomes.
