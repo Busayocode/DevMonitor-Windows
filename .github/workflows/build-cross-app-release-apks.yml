@@ -56,6 +56,7 @@ jobs:
 
       - name: Run Gateway Edition persistence tests on Android 10 debug emulator
         continue-on-error: true
+        timeout-minutes: 10
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
