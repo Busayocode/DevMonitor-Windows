@@ -31,12 +31,12 @@ public static class PartnerPromoOrsc
 
     public static int? GetTarget(string databasePath, string profile, string tradeCode)
     {
-        var code = DevMonitorDb.Canonical(tradeCode);
+        // One target per Trade Code on this Windows installation, independent of the active profile.\n        var code = DevMonitorDb.Canonical(tradeCode);
         if (code.Length == 0) return null;
         using var connection = Open(databasePath);
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT target FROM partner_promo_targets WHERE profile=$p AND trade_code=$c";
-        command.Parameters.AddWithValue("$p", profile);
+        command.Parameters.AddWithValue("$p", "local");
         command.Parameters.AddWithValue("$c", code);
         var value = command.ExecuteScalar();
         return value == null || value == DBNull.Value ? null : Convert.ToInt32(value);
@@ -52,7 +52,7 @@ public static class PartnerPromoOrsc
         command.CommandText = @"INSERT INTO partner_promo_targets(profile,trade_code,target,updated_at)
             VALUES($p,$c,$t,$u)
             ON CONFLICT(profile,trade_code) DO UPDATE SET target=excluded.target,updated_at=excluded.updated_at";
-        command.Parameters.AddWithValue("$p", profile);
+        command.Parameters.AddWithValue("$p", "local");
         command.Parameters.AddWithValue("$c", code);
         command.Parameters.AddWithValue("$t", target);
         command.Parameters.AddWithValue("$u", DateTimeOffset.Now.ToString("O"));
