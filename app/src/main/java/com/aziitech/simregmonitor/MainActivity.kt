@@ -3330,6 +3330,7 @@ class MainActivity : ComponentActivity() {
                 val latestInboxId = SmsInbox.latestId(this@MainActivity)
                 var lastProcessedSmsId = reconciliationPrefs.getLong("last_processed_sms_id", latestInboxId)
                     .coerceAtMost(latestInboxId)
+                reconciliationPrefs.edit().putLong("last_processed_sms_id", lastProcessedSmsId).apply()
 
                 while (isActive) {
                     while (pauseAfterCurrent && isActive) {
@@ -5226,7 +5227,10 @@ class MainActivity : ComponentActivity() {
                     delay(750L)
                 }
                 reconciliationPrefs.edit().remove("pause_until").apply()
-                val baseline = SmsInbox.latestId(this@MainActivity)
+                val latestPartnerInboxId = SmsInbox.latestId(this@MainActivity)
+                var lastId = reconciliationPrefs.getLong("partner_last_processed_sms_id", latestPartnerInboxId)
+                    .coerceAtMost(latestPartnerInboxId)
+                reconciliationPrefs.edit().putLong("partner_last_processed_sms_id", lastId).apply()
                 val queryPreparedAt = System.currentTimeMillis()
                 val operationId = UUID.randomUUID().toString()
                 val queryAttemptId = partnerCheckerStore.recordSmsQuery(
@@ -5242,12 +5246,12 @@ class MainActivity : ComponentActivity() {
                 val start = System.currentTimeMillis()
                 var responseDeadline = start + PARTNER_TIMEOUT_MS
                 var matched: SimRegResult? = null
-                var lastId = baseline
                 val seen = mutableSetOf<String>()
                 val consumedResponseIds = mutableSetOf<Long>()
                 while (isActive && System.currentTimeMillis() < responseDeadline && matched == null) {
                     for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                         lastId = maxOf(lastId, sms.id)
+                        reconciliationPrefs.edit().putLong("partner_last_processed_sms_id", lastId).apply()
                         val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
                         if (!seen.add(signature)) continue
                         val candidates = partnerCheckerStore.smsQueryAttemptsForCodes(
