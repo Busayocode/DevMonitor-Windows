@@ -705,7 +705,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun sendSmsWithDeliveryMonitoring(
-        code: String, subscriptionId: Int?, destination: String, maxImmediateRetries: Int = 2
+        code: String, subscriptionId: Int?, destination: String, maxImmediateRetries: Int = 0
     ): SmsDeliverySendResult = withContext(Dispatchers.IO) {
         if (destination.trim() != DEFAULT_SMS_DESTINATION) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
         if (!hasPermission(Manifest.permission.SEND_SMS)) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
