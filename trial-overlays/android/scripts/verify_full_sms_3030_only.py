@@ -28,8 +28,8 @@ for forbidden in [
         raise SystemExit(f"Legacy configurable SMS destination path remains: {forbidden}")
 
 import re
-version_code = re.search(r"\\bversionCode\\s*=\\s*(\\d+)", gradle)
-version_name = re.search(r'\\bversionName\\s*=\\s*"([^"]+)"', gradle)
+version_code = re.search(r"\bversionCode\s*=\s*(\d+)", gradle)
+version_name = re.search(r'\bversionName\s*=\s*"([^"]+)"', gradle)
 if not version_code or not version_name:
     raise SystemExit("Full Android versionCode/versionName metadata is missing.")
 if "SMS-3030-ONLY" not in version_name.group(1) or not version_name.group(1).endswith(f"V{version_code.group(1)}"):
