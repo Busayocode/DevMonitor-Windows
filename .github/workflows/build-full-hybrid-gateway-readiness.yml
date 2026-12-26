@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   build-full:
-    name: Test and build signed Full DevMonitor v385
+    name: Test and build signed Full DevMonitor
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
