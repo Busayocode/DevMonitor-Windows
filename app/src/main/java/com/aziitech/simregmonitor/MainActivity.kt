@@ -2654,6 +2654,11 @@ class MainActivity : ComponentActivity() {
                         SmsCorrelationStatus.NO_CANDIDATE -> Unit
                     }
                 }
+                if (ambiguous > 0) {
+                    val until = SmsQuestionablePausePolicy().pauseNewSends(System.currentTimeMillis())
+                    getSharedPreferences("devmonitor_sms_reconciliation", Context.MODE_PRIVATE)
+                        .edit().putLong("pause_until", until).apply()
+                }
                 var recovered = 0
                 for ((code, sms) in matchedCodes) {
                     val parsed = SmsParser.parse(code, sms.body, formatTime(sms.receivedAt))
@@ -3315,11 +3320,16 @@ class MainActivity : ComponentActivity() {
     
                 }
 
-                val questionablePausePolicy = SmsQuestionablePausePolicy()
+                val reconciliationPrefs = getSharedPreferences("devmonitor_sms_reconciliation", Context.MODE_PRIVATE)
+                val questionablePausePolicy = SmsQuestionablePausePolicy(
+                    initialPausedUntil = reconciliationPrefs.getLong("pause_until", 0L)
+                )
                 val consumedSmsResponseIds = mutableSetOf<Long>()
-                // Keep one inbox cursor for the whole user-requested run. A late reply
-                // arriving between two device checks must remain visible to the next poll.
-                var lastProcessedSmsId = SmsInbox.latestId(this@MainActivity)
+                // Persist the local-inbox cursor so late replies arriving between operations
+                // or across an app restart are still available for reconciliation.
+                val latestInboxId = SmsInbox.latestId(this@MainActivity)
+                var lastProcessedSmsId = reconciliationPrefs.getLong("last_processed_sms_id", latestInboxId)
+                    .coerceAtMost(latestInboxId)
 
                 while (isActive) {
                     while (pauseAfterCurrent && isActive) {
@@ -3336,6 +3346,9 @@ class MainActivity : ComponentActivity() {
                             controls = true
                         )
                         delay(750L)
+                    }
+                    if (questionablePausePolicy.canStartNewSend(System.currentTimeMillis())) {
+                        reconciliationPrefs.edit().remove("pause_until").apply()
                     }
                     // Drain the original request first, then consume any device
                     // Rechecks added from visible cards while this run is active.
@@ -3455,6 +3468,7 @@ class MainActivity : ComponentActivity() {
                         for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                             lastId = maxOf(lastId, sms.id)
                             lastProcessedSmsId = lastId
+                            reconciliationPrefs.edit().putLong("last_processed_sms_id", lastId).apply()
 
                             val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
                             if (!seen.add(signature)) continue
@@ -3495,6 +3509,7 @@ class MainActivity : ComponentActivity() {
                                             break
                                         }
                                         val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                         responseDeadline = maxOf(responseDeadline, until)
                                         message = "Questionable 3030 response for $code — new sends paused for four minutes; still listening for the original reply."
                                     } else if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
@@ -3531,18 +3546,20 @@ class MainActivity : ComponentActivity() {
                                         consumedSmsResponseIds.add(sms.id)
                                     } else {
                                         val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                         responseDeadline = maxOf(responseDeadline, until)
                                         message = "Questionable late 3030 response for ${originalRequest.code} — preserved as unresolved; new sends paused for four minutes."
                                     }
                                 }
 
                                 SmsCorrelationStatus.AMBIGUOUS,
-                                SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED,
-                                SmsCorrelationStatus.NO_CANDIDATE -> {
+                                SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
                                     val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                     responseDeadline = maxOf(responseDeadline, until)
                                     message = "Questionable 3030 response — no forced device assignment was made. New sends paused for four minutes while in-flight replies are reconciled."
                                 }
+                                SmsCorrelationStatus.NO_CANDIDATE -> continue
                             }
                         }
 
