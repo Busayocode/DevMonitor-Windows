@@ -2609,7 +2609,7 @@ class MainActivity : ComponentActivity() {
                 val todayStart = dayStartMillis()
                 val recoveryStart = todayStart - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS
                 val messages = SmsInbox.systemInbox(this@MainActivity, recoveryStart)
-                    .filter { it.sender.filter { digit -> digit.isDigit() } == SmsResponseCorrelationEngine.SERVICE_NUMBER }
+                    .filter { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
                     .filter { sms ->
                         val responseCode = SmsParser.extractCode(sms.body).orEmpty()
                         val parsed = SmsParser.parse(responseCode, sms.body, formatTime(sms.receivedAt))
