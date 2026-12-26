@@ -69,6 +69,19 @@ jobs:
           disable-animations: true
           script: timeout --signal=TERM --kill-after=10s 3m ./gradlew --no-daemon --stacktrace :gateway-edition-app:connectedDebugAndroidTest
 
+      - name: Verify Gateway Edition installs on Android 7 (API 24)
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          emulator-boot-timeout: 240
+          api-level: 24
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: ./gradlew --no-daemon :gateway-edition-app:installDebug && adb shell pm path com.aziitech.devmonitor.gatewayedition
+
       - name: Configure Gateway Edition Online Reports
         shell: bash
         env:
