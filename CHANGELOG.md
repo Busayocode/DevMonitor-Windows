@@ -1,3 +1,10 @@
+## 2026-12-26 — Month cumulative row added to Partner history
+
+- Extended the **MONTH CUMULATIVE** row to the Partner history menu in both Full Android and Gateway Edition, in addition to Device Monitor all-devices history.
+- Partner history calculates the running total from the partner's own filtered history rows and selected date scope; it restarts at each calendar-month boundary.
+- The row remains immediately below **DAILY TOTAL**. Existing daily-total logic and the My Partners list itself are unchanged.
+- Updated the history footer explanation to cover all filtered history rows, including rows not yet rendered by Show More.
+
 ## 2026-12-26 — SMS Checker History monthly cumulative totals
 
 - Added a second summary row beneath the existing DAILY TOTAL row in the all-devices SMS Checker History table for Full Android and Gateway Edition. It is limited to the Device Monitor all-devices history view, not My Partners history.
