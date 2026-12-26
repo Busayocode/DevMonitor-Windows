@@ -1,5 +1,5 @@
 # Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
-name: DevMonitor PC v4.7.0.363 Release Build
+name: DevMonitor PC v4.7.0.364 Release Build
 
 on:
   push:
