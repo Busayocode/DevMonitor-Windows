@@ -1,3 +1,9 @@
+## 2026-12-26 — SMS Checker History monthly cumulative totals
+
+- Added a second summary row beneath the existing DAILY TOTAL row in the all-devices SMS Checker History table for Full Android and Gateway Edition.
+- The new MONTH CUMULATIVE row shows the running sum of each day's all-device total as the month progresses. It resets at each calendar-month boundary, including when both retained months are visible.
+- Totals include all filtered devices, including devices beyond the currently rendered page, and follow each edition's existing DAILY TOTAL inclusion rules. Existing per-day totals are unchanged.
+
 ## 2026-12-26 — DevMonitor PC v4.7.0.365 partner performance UI correction
 
 - Corrected the Partner dashboard and My Partners preview metric line breaks. The source also includes the repaired Promo Target declaration and cross-month ORSC aggregation. Build and installer verification pending.
