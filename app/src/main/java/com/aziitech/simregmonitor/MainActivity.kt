@@ -5412,7 +5412,7 @@ class MainActivity : ComponentActivity() {
                 }
                 message = when (matched?.status) {
                     AttemptStatus.SUCCESS -> "Partner summary received for $cleanTradeCode."
-                    AttemptStatus.NOT_FOUND -> "30-30 reported that partner code $cleanTradeCode was not found."
+                    AttemptStatus.NOT_FOUND -> "3030 reported that partner code $cleanTradeCode was not found."
                     else -> "No valid 3030 partner summary response was received for $cleanTradeCode within the reconciliation window."
                 }
                 } catch (failure: Exception) {
@@ -5503,7 +5503,7 @@ class MainActivity : ComponentActivity() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             if (partnerActionMode == "SUMMARY")
-                                "Enter either the Trade Code or the Channel Partner Name. Channel Partner Name is supported for everyday lookups; Device Monitor will translate it to the Trade Code before sending the 30-30 request."
+                                "Enter either the Trade Code or the Channel Partner Name. Channel Partner Name is supported for everyday lookups; Device Monitor will translate it to the Trade Code before sending the 3030 request."
                             else
                                 "Enter either the Trade Code or the Channel Partner Name to find the partner's devices in the loaded data."
                         )
@@ -5604,7 +5604,7 @@ class MainActivity : ComponentActivity() {
                 title = { Text("Partner Summary") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Sending Trade Code ${partnerSummaryCode} to $destination and waiting up to 3 minutes for the 30-30 summary…")
+                        Text("Sending Trade Code ${partnerSummaryCode} to $destination and waiting up to 3 minutes for the 3030 summary…")
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 },
@@ -5619,7 +5619,7 @@ class MainActivity : ComponentActivity() {
                 title = { Text("Partner Summary — $partnerSummaryCode") },
                 text = {
                     Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (result.status == AttemptStatus.SUCCESS) "30-30 summary received" else result.status.name)
+                        Text(if (result.status == AttemptStatus.SUCCESS) "3030 summary received" else result.status.name)
                         partnerSummaryWarning?.let { warning ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -5635,7 +5635,7 @@ class MainActivity : ComponentActivity() {
                         Text("Bar 96: ${result.bar96 ?: "-"}")
                         result.duplicates?.let { Text("Duplicates: $it") }
                         Spacer(Modifier.height(4.dp))
-                        Text("30-30 response", fontWeight = FontWeight.Bold)
+                        Text("3030 response", fontWeight = FontWeight.Bold)
                         Text(result.raw.ifBlank { "No response text available." }, style = MaterialTheme.typography.bodySmall)
                     }
                 },
