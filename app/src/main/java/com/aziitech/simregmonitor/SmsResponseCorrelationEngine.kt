@@ -72,7 +72,7 @@ object SmsResponseCorrelationEngine {
 
         if (explicitCode != null) {
             val matching = eligible.filter {
-                canonicalDeviceCode(it.code) == canonicalDeviceCode(explicitCode)
+                it.code.trim().equals(explicitCode.trim(), ignoreCase = true)
             }
             if (matching.isEmpty()) {
                 return SmsCorrelationDecision(
