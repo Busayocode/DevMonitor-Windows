@@ -1,3 +1,12 @@
+## Windows/PC v4.7.0.363 — Partner Promo Targets and ORSC SIM Sales (2026-12-26)
+
+- Added locally stored Promo Targets per partner Trade Code, scoped to the Windows profile. No phone/PC or cloud synchronization is introduced.
+- My Partners now displays each saved partner's Active achieved value, Promo Target, achievement percentage, ORSC SIM Sales, reporting period and completeness status. Staff can edit each partner's Promo Target.
+- Partner-profile Dashboard now shows the same partner's business performance and allows its locally stored target to be entered/updated.
+- Achievement is Active ÷ Promo Target × 100. ORSC SIM Sales reuses retained HQ daily activation rows and Trade Code-to-device mapping for the previous month's 21st through current month's 20th; incomplete coverage is labelled.
+- Existing 26th–25th payment-cycle logic and calculations remain unchanged. The separate My Partners workspace, HQ source authority and SMS Checker boundaries remain intact.
+- Added a PC release guard for local target persistence, calculation, date boundaries, and UI wiring. Windows build and installer verification are pending.
+
 ## Windows/PC v340 — Android v340 parity reconciliation (2026-11-07)
 
 - Advanced Windows project and installer identity to `4.7.0.340`.
