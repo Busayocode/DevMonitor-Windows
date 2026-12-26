@@ -1,3 +1,9 @@
+## Windows/PC v4.7.0.364 — Promo Target and ORSC build correction (2026-12-26)
+
+- Follow-up release version after the first v4.7.0.363 compile exposed a local target declaration issue. Corrected the target helper and ensured ORSC merges each device's daily rows across both retained report months before summing the 21st–20th window.
+- This prevents losing the previous-month portion of ORSC when the same device appears in both monthly HQ reports. The previous v4.7.0.363 run did not publish a release.
+- Existing 26th–25th payment-cycle logic remains unchanged. Build and installer verification pending.
+
 ## Windows/PC v4.7.0.363 — Partner Promo Targets and ORSC SIM Sales (2026-12-26)
 
 - Added locally stored Promo Targets per partner Trade Code, scoped to this Windows installation, shared across local profiles. No phone/PC or cloud synchronization is introduced.
