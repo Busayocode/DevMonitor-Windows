@@ -16,7 +16,8 @@ if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = tr
     throw GradleException("Gateway Edition release signing requires the existing DevMonitor release keystore properties.")
 }
 // Gateway Edition owns its complete MainActivity source. No Full-app source copying or
-// build-time source rewriting is permitted.
+// build-time source rewriting is permitted. The startup invariant script reads the configured
+// release version dynamically, so ordinary version increments do not create false failures.
 val verifyGatewayEditionSmsBoundary by tasks.registering {
     val gatewaySources = fileTree("src/main/java") { include("**/*.kt") } +
         fileTree("src/gatewayEdition") { include("**/*.kt") }
