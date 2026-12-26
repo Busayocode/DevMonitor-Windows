@@ -43,7 +43,7 @@ class SmsResponseCorrelationEngineTest {
 
     @Test fun repeatedRequestsForSameExplicitCodeRemainAmbiguous() {
         val decision = SmsResponseCorrelationEngine.reconcile(
-            response(17, "Device Code: GLO-GD-1717\\nMTD SIMReg Count: 20", 5_000),
+            response(17, "Device Code: GLO-GD-1717\nMTD SIMReg Count: 20", 5_000),
             listOf(request(17, "GLO-GD-1717", 3_000), request(18, "GLO-GD-1717", 4_000))
         )
         assertEquals(SmsCorrelationStatus.AMBIGUOUS, decision.status)
