@@ -82,7 +82,7 @@ android {
     }
     defaultConfig {
         applicationId = "com.aziitech.devmonitor.gatewayedition"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 379
