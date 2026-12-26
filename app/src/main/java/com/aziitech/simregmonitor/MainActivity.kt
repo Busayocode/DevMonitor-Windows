@@ -112,7 +112,6 @@ private const val SETTING_SMS_SUB_ID = "sms_subscription_id"
 private const val SETTING_SMS_SIM_MODE = "sms_subscription_selection_mode"
 private const val SMS_SIM_MODE_AUTO_GLO = "AUTO_GLO"
 private const val SMS_SIM_MODE_MANUAL = "MANUAL"
-private const val SETTING_DESTINATIONS = "sms_destinations"
 private const val SETTING_RETENTION = DatabaseStore.SETTING_RETENTION_MONTHS
 private const val SETTING_ONBOARDING_SEEN = "onboarding_seen"
 private const val SETTING_WELCOME_SEEN = "welcome_introduction_seen"
@@ -610,6 +609,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendSms(code: String, subscriptionId: Int?, destination: String): Boolean {
+        if (destination.trim() != DEFAULT_SMS_DESTINATION) return false
         if (!hasPermission(Manifest.permission.SEND_SMS)) return false
         return try {
             val subId = subscriptionId ?: return false
@@ -707,6 +707,7 @@ class MainActivity : ComponentActivity() {
     private suspend fun sendSmsWithDeliveryMonitoring(
         code: String, subscriptionId: Int?, destination: String, maxImmediateRetries: Int = 2
     ): SmsDeliverySendResult = withContext(Dispatchers.IO) {
+        if (destination.trim() != DEFAULT_SMS_DESTINATION) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
         if (!hasPermission(Manifest.permission.SEND_SMS)) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
         val subId = subscriptionId ?: return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
         if (!isSubscriptionReady(subId)) return@withContext SmsDeliverySendResult(false, false, false, false, 0, false)
@@ -1991,7 +1992,6 @@ class MainActivity : ComponentActivity() {
         }
 
         var saveName by remember { mutableStateOf("") }
-        var destinationInput by remember { mutableStateOf("") }
         var activeSims by remember { mutableStateOf<List<SubscriptionInfo>>(emptyList()) }
         var selectedSubId by remember {
             mutableIntStateOf(
@@ -1999,12 +1999,7 @@ class MainActivity : ComponentActivity() {
                     ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
             )
         }
-        var destinations by remember {
-            mutableStateOf(loadDestinations(store.getSetting(SETTING_DESTINATIONS)))
-        }
-        var destination by remember {
-            mutableStateOf(destinations.firstOrNull() ?: DEFAULT_SMS_DESTINATION)
-        }
+        val destination = DEFAULT_SMS_DESTINATION
         var retention by remember {
             mutableIntStateOf(
                 (store.getSetting(SETTING_RETENTION)?.toIntOrNull() ?: 60).coerceIn(1, 60)
@@ -4944,39 +4939,8 @@ class MainActivity : ComponentActivity() {
                 title = { Text("Monitor settings") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("SMS destination numbers")
-                        destinations.forEach { number ->
-                            FilterChip(
-                                selected = destination == number,
-                                onClick = { destination = number },
-                                label = { Text(number) },
-                                enabled = !running
-                            )
-                        }
-                        TextField(
-                            value = destinationInput,
-                            onValueChange = { destinationInput = it.filter { it.isDigit() } },
-                            label = { Text("Add destination code") },
-                            placeholder = { Text("e.g. 3030") },
-                            singleLine = true
-                        )
-                        Row {
-                            TextButton(onClick = {
-                                if (destinationInput.length >= 3 && !destinations.contains(destinationInput)) {
-                                    destinations = (destinations + destinationInput).distinct().take(6)
-                                    store.setSetting(SETTING_DESTINATIONS, JSONArray(destinations).toString())
-                                    destination = destinationInput
-                                    destinationInput = ""
-                                }
-                            }) { Text("Add") }
-                            TextButton(onClick = {
-                                if (destinations.size > 1) {
-                                    destinations = destinations.filterNot { it == destination }
-                                    destination = destinations.first()
-                                    store.setSetting(SETTING_DESTINATIONS, JSONArray(destinations).toString())
-                                }
-                            }) { Text("Remove selected") }
-                        }
+                        Text("SMS service: 3030")
+                        Text("DevMonitor uses 3030 as its only supported SMS service number.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         HorizontalDivider()
                         Text("Sound & Haptics", fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -10142,24 +10106,6 @@ class MainActivity : ComponentActivity() {
         return buildList { for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let(::add) }.distinct()
     }
 
-    private fun loadDestinations(raw: String?): List<String> {
-        val array = runCatching {
-            if (raw.isNullOrBlank()) null else JSONArray(raw)
-        }.getOrNull()
-
-        if (array == null || array.length() == 0) return listOf(DEFAULT_SMS_DESTINATION)
-
-        val result = buildList {
-            for (i in 0 until array.length()) {
-                array.optString(i)
-                    .filter { it.isDigit() }
-                    .takeIf { it.length >= 3 }
-                    ?.let { add(it) }
-            }
-        }.distinct()
-
-        return result.ifEmpty { listOf(DEFAULT_SMS_DESTINATION) }
-    }
 }
 
 
