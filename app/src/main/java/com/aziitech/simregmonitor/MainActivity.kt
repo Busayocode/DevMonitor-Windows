@@ -5200,28 +5200,71 @@ class MainActivity : ComponentActivity() {
             showMyDevicesActionMenu = false
             scope.launch {
                 val baseline = SmsInbox.latestId(this@MainActivity)
+                val queryPreparedAt = System.currentTimeMillis()
+                val operationId = UUID.randomUUID().toString()
+                val queryAttemptId = partnerCheckerStore.recordSmsQuery(
+                    operationId, cleanTradeCode, destination, queryPreparedAt, 1
+                )
                 val sent = sendRepeated(cleanTradeCode, 1).first
                 if (sent == 0) {
                     partnerSummaryLoading = false
                     message = "Could not send the partner summary request for $cleanTradeCode."
                     return@launch
                 }
-                message = "Sent partner summary request for $cleanTradeCode to $destination. Waiting up to 3 minutes for the 30-30 response…"
+                message = "Sent partner summary request for $cleanTradeCode to $destination. Waiting up to 3 minutes for the 3030 response…"
                 val start = System.currentTimeMillis()
+                var responseDeadline = start + PARTNER_TIMEOUT_MS
                 var matched: SimRegResult? = null
                 var lastId = baseline
                 val seen = mutableSetOf<String>()
-                while (isActive && System.currentTimeMillis() - start < PARTNER_TIMEOUT_MS && matched == null) {
+                val consumedResponseIds = mutableSetOf<Long>()
+                val questionablePausePolicy = SmsQuestionablePausePolicy()
+                while (isActive && System.currentTimeMillis() < responseDeadline && matched == null) {
                     for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
                         lastId = maxOf(lastId, sms.id)
-                        if (sms.receivedAt < start) continue
-                        if (sms.sender.filter { it.isDigit() }.takeLast(4) != destination.filter { it.isDigit() }.takeLast(4)) continue
                         val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
                         if (!seen.add(signature)) continue
-                        val parsed = SmsParser.parse(cleanTradeCode, sms.body, formatTime(sms.receivedAt))
-                        if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
-                            matched = parsed
-                            break
+                        val candidates = partnerCheckerStore.smsQueryAttemptsForCodes(
+                            listOf(cleanTradeCode),
+                            (sms.receivedAt - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS).coerceAtLeast(0L)
+                        ).map { request ->
+                            SmsCorrelationRequest(
+                                requestId = request.id,
+                                operationId = request.operationId,
+                                code = request.code,
+                                destination = request.destination,
+                                sentAt = request.sentAt
+                            )
+                        }
+                        val decision = SmsResponseCorrelationEngine.reconcile(
+                            SmsCorrelationResponse(sms.id, sms.sender, sms.body, sms.receivedAt),
+                            candidates,
+                            consumedResponseIds
+                        )
+                        when (decision.status) {
+                            SmsCorrelationStatus.DUPLICATE,
+                            SmsCorrelationStatus.WRONG_SENDER -> continue
+                            SmsCorrelationStatus.MATCHED -> {
+                                val request = decision.request ?: continue
+                                val parsed = SmsParser.parse(request.code, sms.body, formatTime(sms.receivedAt))
+                                if ((request.requestId == queryAttemptId || request.code == cleanTradeCode) &&
+                                    (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND)
+                                ) {
+                                    consumedResponseIds.add(sms.id)
+                                    matched = parsed
+                                    break
+                                }
+                                val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                responseDeadline = maxOf(responseDeadline, until)
+                                message = "Questionable 3030 partner-summary response — new sends paused for four minutes while the original reply is reconciled."
+                            }
+                            SmsCorrelationStatus.AMBIGUOUS,
+                            SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED,
+                            SmsCorrelationStatus.NO_CANDIDATE -> {
+                                val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                responseDeadline = maxOf(responseDeadline, until)
+                                message = "Questionable 3030 partner-summary response — no forced assignment was made; new sends paused for four minutes."
+                            }
                         }
                     }
                     if (matched == null) delay(750)
