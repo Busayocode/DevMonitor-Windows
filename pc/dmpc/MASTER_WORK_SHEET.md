@@ -1,3 +1,8 @@
+## Current PC release — v4.7.0.364 build correction (2026-12-26)
+- Fixed a compile error found in the v4.7.0.363 build and corrected ORSC aggregation to merge daily data for each mapped device across both retained HQ report months.
+- Promo Targets remain installation-local per Trade Code; no cloud or phone/PC sync. Existing payment rules are protected.
+- Rebuilding v4.7.0.364; previous v4.7.0.363 attempt did not publish.
+
 ## Current PC development — v4.7.0.363 Partner Promo Targets and ORSC SIM Sales (2026-12-26)
 - My Partners shows Active, per-partner local Promo Target, achievement %, ORSC SIM Sales, period and completeness for every saved partner.
 - Partner-profile Dashboard shows its own partner performance; target entry/edit remains local to this Windows profile and is not synced.
