@@ -27,7 +27,7 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
     }
     defaultConfig {
         applicationId = "com.aziitech.simregmonitor"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 36
         versionCode = 385
         versionName = "5.0.0-FULL-SMS-3030-ONLY-INDEPENDENT-RECONCILIATION-V385"
