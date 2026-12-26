@@ -23,6 +23,15 @@ class SmsResponseCorrelationEngineTest {
         assertEquals(1L, decision.request?.requestId)
     }
 
+    @Test fun explicitPartnerTradeCodeCanIdentifyItsOwnSummaryRequest() {
+        val decision = SmsResponseCorrelationEngine.reconcile(
+            response(19, "Trade Code: ABC123\\nMTD SIMReg Count: 20", 5_000),
+            listOf(request(19, "ABC123", 4_000))
+        )
+        assertEquals(SmsCorrelationStatus.MATCHED, decision.status)
+        assertEquals("ABC123", decision.request?.code)
+    }
+
     @Test fun oneCandidateCanBeMatchedWithoutAnExplicitCode() {
         val decision = SmsResponseCorrelationEngine.reconcile(
             response(11, "MTD SIMReg Count: 20", 5_000),
