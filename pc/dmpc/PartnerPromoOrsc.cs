@@ -103,7 +103,15 @@ public static class PartnerPromoOrsc
             mapped = rows.Where(row => row.PartnerName.Equals(partnerName.Trim(), StringComparison.OrdinalIgnoreCase) ||
                     DevMonitorDb.Canonical(row.TradeCode) == partnerKey)
                 .GroupBy(row => DevMonitorDb.Canonical(row.DeviceId), StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.OrderByDescending(row => row.Daily.Count).First()).ToList();
+                .Select(group =>
+                {
+                    var first = group.First();
+                    var daily = group.SelectMany(row => row.Daily)
+                        .GroupBy(day => day.Key.Date)
+                        .ToDictionary(days => days.Key, days => days.Last().Value);
+                    return new DeviceRow(first.DeviceId, first.TradeCode, first.PartnerName,
+                        first.Cluster, first.Region, first.Territory, first.StaffName, daily);
+                }).ToList();
         }
 
         int? active = null;
