@@ -116,16 +116,16 @@ jobs:
           import os, re
           from pathlib import Path
           source = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          code = re.search(r"\\bversionCode\\s*=\\s*(\\d+)", source)
-          name = re.search(r'\\bversionName\\s*=\\s*"([^"]+)"', source)
+          code = re.search(r"\bversionCode\s*=\s*(\d+)", source)
+          name = re.search(r'\bversionName\s*=\s*"([^"]+)"', source)
           if not code or not name:
               raise SystemExit("Could not read Full APK versionCode/versionName from app/build.gradle.kts")
           version_code, version_name = code.group(1), name.group(1)
           if "SMS-3030-ONLY" not in version_name or not version_name.endswith(f"V{version_code}"):
               raise SystemExit(f"Inconsistent Full version metadata: code={version_code}, name={version_name}")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"FULL_VERSION_CODE={version_code}\\n")
-              env.write(f"FULL_VERSION_NAME={version_name}\\n")
+              env.write(f"FULL_VERSION_CODE={version_code}\n")
+              env.write(f"FULL_VERSION_NAME={version_name}\n")
           print(f"Canonical Full release identity: versionCode={version_code}, versionName={version_name}")
           PY
 
@@ -163,8 +163,8 @@ jobs:
           test -s "$APK"
           ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$ANALYZER" manifest application-id "$APK" | grep -Fx "com.aziitech.simregmonitor"
-          ACTUAL_VERSION_CODE="$(\"$ANALYZER\" manifest version-code "$APK")"
-          ACTUAL_VERSION_NAME="$(\"$ANALYZER\" manifest version-name "$APK")"
+          ACTUAL_VERSION_CODE="$("$ANALYZER" manifest version-code "$APK")"
+          ACTUAL_VERSION_NAME="$("$ANALYZER" manifest version-name "$APK")"
           [ "$ACTUAL_VERSION_CODE" = "$FULL_VERSION_CODE" ] || { echo "::error::APK versionCode $ACTUAL_VERSION_CODE differs from source $FULL_VERSION_CODE."; exit 1; }
           [ "$ACTUAL_VERSION_NAME" = "$FULL_VERSION_NAME" ] || { echo "::error::APK versionName $ACTUAL_VERSION_NAME differs from source $FULL_VERSION_NAME."; exit 1; }
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
