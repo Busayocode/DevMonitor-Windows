@@ -89,7 +89,7 @@
 
 ### Android installability and permissions
 
-- Full Android and Gateway Edition minimum SDK have been lowered from API 26 to API 24 (Android 7.0), with Java API desugaring enabled for `java.time` and related library APIs. Gateway Worker already targets API 23 with desugaring.
+- Full Android and Gateway Edition minimum SDK have been lowered from API 26 to API 23 (Android 6.0), with Java API desugaring enabled for `java.time` and related library APIs. Gateway Worker already targets API 23 with desugaring.
 - Full Android and Gateway Edition target SDK remain unchanged at API 36. This avoids changing modern Android behavior just to widen older-device installation support.
 - Removed the unused `GET_ACCOUNTS` permission from Full Android and Gateway Edition.
 - Added the missing `READ_SMS` manifest declaration to Full Android because its existing runtime permission flow and system-inbox recovery implementation already require it.
@@ -101,6 +101,6 @@
 
 - Full Android experiment version: v385.
 - Gateway Edition compatibility experiment version: v379.
-- The Full and Gateway Edition workflows have been enabled for this experiment branch. Emulator smoke-test steps now have a ten-minute ceiling and remain non-blocking for APK packaging. A separate Android 7 / API 24 install smoke test has also been added for both variants.
+- The Full and Gateway Edition workflows have been enabled for this experiment branch. Emulator smoke-test steps now have a ten-minute ceiling and remain non-blocking for APK packaging. A separate Android 6 / API 23 install smoke test has also been added for both variants.
 - Builds and tests must still complete successfully before these changes are considered verified or APKs are shared. The current commits are source changes, not proof of installability.
 - The four-minute reconciliation pause and late-response integration still require full regression verification, including real-device checks. Do not promote this branch based on unit tests alone.
