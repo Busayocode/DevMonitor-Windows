@@ -42,6 +42,9 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify Full Android 3030-only SMS boundary
+        run: python3 trial-overlays/android/scripts/verify_full_sms_3030_only.py
+
       - name: Run Full Android unit regression tests
         run: ./gradlew --no-daemon --stacktrace :hybrid-core:test :app:testDebugUnitTest
 
