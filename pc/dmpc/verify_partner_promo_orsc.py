@@ -10,7 +10,7 @@ installer = (root / "DevMonitor-Setup.iss").read_text(encoding="utf-8")
 
 checks = {
     "Promo Targets are persisted in a local SQLite table": "partner_promo_targets" in helper,
-    "Targets are scoped by local profile and Trade Code": "PRIMARY KEY(profile, trade_code)" in helper,
+    "Targets remain local to this PC installation": helper.count('AddWithValue("$p", "local")') >= 2,
     "Target achievement uses Active divided by target": "active.Value * 100.0 / promoTarget.Value" in helper,
     "ORSC starts on the previous month's 21st": "AddMonths(-1).AddDays(20)" in helper,
     "ORSC ends on the current month's 20th": "AddDays(19)" in helper,
