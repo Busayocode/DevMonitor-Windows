@@ -77,6 +77,8 @@
 - Gateway Worker already has a 3030-only sender primitive and exact 3030 sender recognition. Gateway Edition is remote-only and its build invariant prohibits native SMS transport. DevMonitor PC's Gateway controller client has no SMS transport API.
 - Full Android's live SMS Checker polling now uses request IDs, explicit device codes, exact 3030 sender identity, request/response timestamps, and a shared inbox cursor across the run. A late reply arriving between two device checks is therefore not skipped by a newly captured per-device inbox baseline.
 - Full Android's system-inbox recovery now uses the same conservative correlation engine, including exact 3030 sender matching, unique request matching, one-response/one-request consumption, and ambiguity retention. Explicit device-code replies are validated against their own code instead of being rejected because the recovery parser was called with an empty code.
+- Partner Summary requests now persist their own outbound request attempts and use the same correlation policy for incoming 3030 replies. Partner Summary is serialized through the same physical-SMS operation lock as device checks.
+- The four-minute pause is stored in app-wide preferences and is honored by subsequent device checks and Partner Summary operations. Device-check and Partner Summary inbox cursors are kept separately so one flow does not consume the other's replies.
 - The default immediate delivery retry count is now zero across Full Android send paths. Repetition remains only when explicitly selected by the operator.
 - A response naming another device is not parsed as the currently active device. A uniquely matched late response updates the original device record and is checked against that device's stored MTD history. The history check is supporting evidence; it does not discard an MTD decrease.
 - Responses without a unique eligible request, responses naming an unrequested device, and malformed 3030 replies remain unresolved and trigger a four-minute pause on new sends. The app continues listening for already-submitted replies during that pause.
@@ -99,6 +101,6 @@
 
 - Full Android experiment version: v385.
 - Gateway Edition compatibility experiment version: v379.
-- The Full and Gateway Edition workflows have been enabled for this experiment branch. Emulator smoke-test steps now have a ten-minute ceiling and remain non-blocking for APK packaging.
+- The Full and Gateway Edition workflows have been enabled for this experiment branch. Emulator smoke-test steps now have a ten-minute ceiling and remain non-blocking for APK packaging. A separate Android 7 / API 24 install smoke test has also been added for both variants.
 - Builds and tests must still complete successfully before these changes are considered verified or APKs are shared. The current commits are source changes, not proof of installability.
 - The four-minute reconciliation pause and late-response integration still require full regression verification, including real-device checks. Do not promote this branch based on unit tests alone.
