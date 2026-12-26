@@ -5,7 +5,7 @@ object SmsParser {
     fun extractCode(raw: String): String? {
         val patterns = listOf(
             Regex("(?i)\\b(GLO-(?:GD|DD|FD)-[A-Z0-9]+)\\b"),
-            Regex("(?im)^(?:agent\\s*code|code|device\\s*code)\\s*[:=-]\\s*([A-Z0-9-]+)\\s*$")
+            Regex("(?im)^(?:agent\\s*code|trade\\s*code|partner\\s*code|code|device\\s*code)\\s*[:=-]\\s*([A-Z0-9-]+)\\s*$")
         )
         for (p in patterns) p.find(raw)?.groupValues?.getOrNull(1)?.let { return canonicalDeviceCode(it) }
         return null
