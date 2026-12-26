@@ -126,9 +126,10 @@ object SmsResponseCorrelationEngine {
  * outstanding requests and it does not enqueue or auto-start any device.
  */
 class SmsQuestionablePausePolicy(
-    private val pauseDurationMs: Long = 4 * 60 * 1000L
+    private val pauseDurationMs: Long = 4 * 60 * 1000L,
+    initialPausedUntil: Long = 0L
 ) {
-    @Volatile private var pausedUntil: Long = 0L
+    @Volatile private var pausedUntil: Long = initialPausedUntil.coerceAtLeast(0L)
 
     init {
         require(pauseDurationMs > 0L) { "Pause duration must be positive." }
