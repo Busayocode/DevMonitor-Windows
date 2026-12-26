@@ -94,6 +94,12 @@ class SmsResponseCorrelationEngineTest {
         assertTrue(policy.canStartNewSend(until))
     }
 
+    @Test fun persistedPauseIsHonouredByANewPolicyInstance() {
+        val policy = SmsQuestionablePausePolicy(initialPausedUntil = 250_000L)
+        assertFalse(policy.canStartNewSend(249_999L))
+        assertTrue(policy.canStartNewSend(250_000L))
+    }
+
     @Test fun repeatedQuestionableEventExtendsRatherThanShortensPause() {
         val policy = SmsQuestionablePausePolicy()
         policy.pauseNewSends(10_000L)
