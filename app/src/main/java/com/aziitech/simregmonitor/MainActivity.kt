@@ -2607,33 +2607,51 @@ class MainActivity : ComponentActivity() {
             if (!smsRecoveryPermissionOk || codes.isEmpty() || running) return
             scope.launch {
                 val todayStart = dayStartMillis()
-                val messages = SmsInbox.systemInbox(this@MainActivity, todayStart)
-                    .filter { it.sender.filter { it.isDigit() }.takeLast(4) == destination.filter { it.isDigit() }.takeLast(4) }
-                    .filter { SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.SUCCESS ||
-                              SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.NOT_FOUND }
+                val recoveryStart = todayStart - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS
+                val messages = SmsInbox.systemInbox(this@MainActivity, recoveryStart)
+                    .filter { it.sender.filter { digit -> digit.isDigit() } == SmsResponseCorrelationEngine.SERVICE_NUMBER }
+                    .filter {
+                        SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.SUCCESS ||
+                            SmsParser.parse("", it.body, formatTime(it.receivedAt)).status == AttemptStatus.NOT_FOUND
+                    }
                     .sortedBy { it.receivedAt }
-                val attempts = checkerStore.smsQueryAttemptsForCodes(codes, todayStart)
+                val attempts = checkerStore.smsQueryAttemptsForCodes(codes, recoveryStart)
+                val requests = attempts.map { request ->
+                    SmsCorrelationRequest(
+                        requestId = request.id,
+                        operationId = request.operationId,
+                        code = request.code,
+                        destination = request.destination,
+                        sentAt = request.sentAt
+                    )
+                }
                 val matchedCodes = mutableMapOf<String, SmsInbox.ReceivedSms>()
+                val consumedResponseIds = mutableSetOf<Long>()
+                val consumedRequestIds = mutableSetOf<Long>()
                 var ambiguous = 0
                 for (sms in messages) {
-                    val explicit = SmsParser.extractCode(sms.body)?.let(::canonicalDeviceCode)
-                    if (explicit != null && codes.contains(explicit)) {
-                        matchedCodes[explicit] = sms
-                        continue
+                    val decision = SmsResponseCorrelationEngine.reconcile(
+                        SmsCorrelationResponse(sms.id, sms.sender, sms.body, sms.receivedAt),
+                        requests,
+                        consumedResponseIds
+                    )
+                    when (decision.status) {
+                        SmsCorrelationStatus.MATCHED -> {
+                            val request = decision.request ?: continue
+                            if (request.requestId in consumedRequestIds) {
+                                ambiguous++
+                                continue
+                            }
+                            matchedCodes[request.code] = sms
+                            consumedResponseIds.add(sms.id)
+                            consumedRequestIds.add(request.requestId)
+                        }
+                        SmsCorrelationStatus.AMBIGUOUS,
+                        SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> ambiguous++
+                        SmsCorrelationStatus.DUPLICATE,
+                        SmsCorrelationStatus.WRONG_SENDER,
+                        SmsCorrelationStatus.NO_CANDIDATE -> Unit
                     }
-                    if (explicit != null) continue
-                    val candidates = attempts.filter { a ->
-                        records[a.code]?.result == null &&
-                        codes.contains(a.code) &&
-                        a.destination.filter { it.isDigit() }.takeLast(4) == destination.filter { it.isDigit() }.takeLast(4) &&
-                        sms.receivedAt >= a.sentAt && sms.receivedAt - a.sentAt <= 10 * 60 * 1000L
-                    }
-                    if (candidates.isEmpty()) continue
-                    val ranked = candidates.sortedBy { sms.receivedAt - it.sentAt }
-                    if (ranked.size > 1 && (sms.receivedAt - ranked[0].sentAt) == (sms.receivedAt - ranked[1].sentAt)) {
-                        ambiguous++; continue
-                    }
-                    matchedCodes[ranked.first().code] = sms
                 }
                 var recovered = 0
                 for ((code, sms) in matchedCodes) {
