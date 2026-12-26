@@ -8664,7 +8664,7 @@ class MainActivity : ComponentActivity() {
                                 Text("Monitor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
                                         Text("Device Monitor", fontWeight = FontWeight.SemiBold)
-                                        Text("SMS destinations: ${destinations.size} configured • Retention: $retention months", style = MaterialTheme.typography.bodySmall)
+                                        Text("SMS service: 3030 • Retention: $retention months", style = MaterialTheme.typography.bodySmall)
                                         DevMonitorButton(onClick = { showSettings = true }, Modifier.fillMaxWidth()) { Text("Open Monitor Settings") }
                                     }
 
