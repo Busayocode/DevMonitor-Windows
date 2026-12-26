@@ -50,6 +50,7 @@ jobs:
 
       - name: Run Full Android persistence tests on Android 10 emulator
         continue-on-error: true
+        timeout-minutes: 10
         uses: reactivecircus/android-emulator-runner@v2
         with:
           emulator-boot-timeout: 240
