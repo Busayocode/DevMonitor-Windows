@@ -666,6 +666,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
     orscPeriod: String,
     promoTarget: Int?,
     promoAchievementPercent: Double?,
+    activationOnly: Boolean = false,
     onFinished: (Boolean) -> Unit = {}
 ) {
     val appContext = context.applicationContext
@@ -673,10 +674,14 @@ fun sharePartnerDevicePerformanceExcelAsync(
         val prepared = runCatching {
             fun cell(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             val body = rows.joinToString("") { row ->
-                """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td><td>${row.orscSimSales?.toString() ?: ""}</td><td>${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: ""}</td></tr>"""
+                if (activationOnly) """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td></tr>"""
+                else """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td><td>${row.orscSimSales?.toString() ?: ""}</td><td>${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: ""}</td></tr>"""
             }
-            val summary = """<p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
-            val html = """<html><head><meta charset="utf-8"></head><body><h2>DevMonitor Partner Device Performance</h2>$summary<table border="1"><thead><tr><th>Device Code</th><th>Activation Circle</th><th>ORSC SIM Sales</th><th>Contribution to Promo Target (%)</th></tr></thead><tbody>$body</tbody></table></body></html>"""
+            val summary = if (activationOnly) """<p>Activation circle: ${cell(activationPeriod)}</p>"""
+                else """<p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
+            val headings = if (activationOnly) "<th>Device Code</th><th>Activation</th>"
+                else "<th>Device Code</th><th>Activation Circle</th><th>ORSC SIM Sales</th><th>Contribution to Promo Target (%)</th>"
+            val html = """<html><head><meta charset="utf-8"></head><body><h2>${if (activationOnly) "Previous Partner Activation Circle" else "DevMonitor Partner Device Performance"}</h2>$summary<table border="1"><thead><tr>$headings</tr></thead><tbody>$body</tbody></table></body></html>"""
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val file = File(appContext.cacheDir, "DevMonitor_Partner_Device_Performance_${tradeCode.replace(Regex("[^A-Za-z0-9_-]"), "_")}_$stamp.xls")
             FileOutputStream(file).use { it.write(html.toByteArray(Charsets.UTF_8)) }
