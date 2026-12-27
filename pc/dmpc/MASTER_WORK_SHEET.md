@@ -302,3 +302,7 @@ This PC feature must mirror the project master worksheet. It is not a single com
 - Add tests for source coverage, period boundaries, 1/9/10-device format thresholds, large workbooks and partner data isolation.
 
 **Status:** Specification recorded; PC implementation and build/runtime verification pending.
+
+
+### Historical source-retention finding (2026-12-27)
+The Android company activation store normally reads only the current and immediately previous calendar month. That is not a durable source for a completed 26th–25th circle after another calendar rollover. PC's two retained HQ report months also must not be assumed to cover every historical request. Report B therefore requires a separate durable, idempotent per-device activation-circle snapshot path; Report A must remain independent and use current live calculations. Capture only after complete source coverage is available, retry after later data refreshes, key by Trade Code + canonical device code + exact circle dates, and store only devices with recorded figures. Missing coverage is not zero.
