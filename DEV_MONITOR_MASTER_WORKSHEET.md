@@ -85,3 +85,53 @@ These are the latest package references in the development context at the time t
 - Source changes committed on the selected branch.
 - GitHub Actions build/test and signed APK publication: **Pending verification** until the v390 workflow completes successfully, including both emulator install/launch checks.
 - Factory Reset end-to-end runtime test on a device: **Not yet performed**. A successful CI build alone does not prove live backend behavior.
+
+
+## Partner device-performance sharing — corrected scope (2026-12-27)
+
+This is **two separate, on-demand partner reports**, not one combined report and not automatically a new historical database.
+
+### A. Current partner device-performance report
+
+Purpose: give a partner a view of how each device is performing in the **current** reporting periods and how the devices contribute to the partner's current business results.
+
+For each device that has recorded figures, show:
+- Device code.
+- Current activation-circle performance, using the existing **26th–25th** activation circle.
+- Device SIM-sales contribution to the current ORSC period, using the separate **21st–20th** ORSC window.
+- Device contribution to the partner's current Promo Target achievement. The partner-level target remains the denominator; do not invent a separate per-device target.
+
+The report must also make the partner-level Promo Target and achievement context clear, so device contributions can be understood against the actual target.
+
+### B. Historical activation-circle device-performance report
+
+Purpose: on demand, when a partner asks, show how their individual devices performed in a **selected completed activation circle**.
+
+- Staff selects the completed 26th–25th activation circle.
+- Show each qualifying device's activation performance for that exact circle.
+- Do not mix in current activation, current ORSC, or Promo Target metrics.
+- Retrieve from existing retained/report data where that data genuinely covers the selected dates. First inspect retention and coverage; do not assume a historical store exists or invent missing values.
+- Only introduce additional historical persistence if existing retained data cannot reliably answer this request. If required, persist the completed circle's final per-device value at rollover, idempotently, without overwriting prior circles.
+
+### Format selection for both reports
+
+Choose the format based on the number of devices **with recorded figures in that specific report**:
+- 1–9 qualifying devices: use the existing polished, shareable partner-card visual direction, expanded to include every qualifying device.
+- 10 or more qualifying devices: generate an Excel workbook containing every qualifying device.
+- Excel partner-facing data is limited to device code and the relevant performance values/period columns. Do not expose staff names, device status, hierarchy, registration details, or other internal fields.
+- Sort devices from highest to lowest for the principal performance measure.
+- Include the exact reporting dates.
+- Do not include devices with no recorded figures or treat missing data as zero.
+- These are user-triggered exports/shares; do not send automatically.
+
+### Cross-platform and calculation guardrails
+
+- Implement equivalent behavior in Full Android, Gateway Edition, and DevMonitor PC.
+- Reuse the existing authoritative calculations and source records; do not create a second calculation that can disagree with the app.
+- Current Report A uses current activation/ORSC/Promo Target data. Historical Report B is activation-circle-only.
+- Keep the 26th–25th activation/payment cycle separate from the 21st–20th ORSC cycle.
+- Do not change payment, MOM, activation, ORSC, Promo Target, SMS, or HQ snapshot business rules as part of presentation/export work.
+- Add regression coverage for period boundaries, devices with missing values, 1/9/10-device format thresholds, large Excel exports, partner isolation, and historical source coverage.
+- Record actual build and runtime evidence per platform; source inspection alone is not release verification.
+
+**Status:** Approved specification recorded. Implementation and platform verification are pending until code changes and tests are completed.
