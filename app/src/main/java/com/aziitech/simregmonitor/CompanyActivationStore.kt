@@ -860,6 +860,46 @@ class CompanyActivationStore(private val context: Context) {
         return out
     }
 
+
+    /** Returns per-Trade-Code, per-device activation totals using the report row that supplied each daily value. */
+    fun partnerDeviceActivationTotals(start: LocalDate, end: LocalDate): Map<String, Map<String, Int>> {
+        if (start.isAfter(end)) return emptyMap()
+        // Resolve each device/date from the newest imported report row, preserving the
+        // Trade Code attached to that same report rather than applying today's roster.
+        val daily = linkedMapOf<String, Triple<String, String, Int>>()
+        var month = YearMonth.from(start)
+        val last = YearMonth.from(end)
+        while (!month.isAfter(last)) {
+            val db = readable(month)
+            if (db != null) {
+                db.rawQuery(
+                    """SELECT d.trade_code,a.device_id,a.activation_date,a.activation_count
+                       FROM activation_days a
+                       JOIN company_report_devices d ON d.report_id=a.report_id AND d.device_id=a.device_id
+                       WHERE a.activation_date BETWEEN ? AND ? AND TRIM(COALESCE(d.trade_code,''))<>''
+                       ORDER BY a.imported_at DESC,a.rowid DESC""".trimIndent(),
+                    arrayOf(start.toString(), end.toString())
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val trade = c.getString(0).orEmpty().trim().uppercase(Locale.US)
+                        val device = canonicalDeviceCode(c.getString(1).orEmpty())
+                        val date = c.getString(2).orEmpty()
+                        if (trade.isBlank() || device.isBlank() || date.isBlank()) continue
+                        val key = "$trade|$device|$date"
+                        if (!daily.containsKey(key)) daily[key] = Triple(trade, device, c.getInt(3))
+                    }
+                }
+            }
+            month = month.plusMonths(1)
+        }
+        val totals = linkedMapOf<String, MutableMap<String, Int>>()
+        daily.values.forEach { (trade, device, value) ->
+            val devices = totals.getOrPut(trade) { linkedMapOf() }
+            devices[device] = (devices[device] ?: 0) + value.coerceAtLeast(0)
+        }
+        return totals
+    }
+
     fun dailyCoverageForDevice(deviceId: String, start: LocalDate, end: LocalDate): Map<LocalDate,Int> {
         if(start.isAfter(end)) return emptyMap();val code=canonicalDeviceCode(deviceId);val out=linkedMapOf<LocalDate,Int>();var month=YearMonth.from(start);val last=YearMonth.from(end)
         while(!month.isAfter(last)){readable(month)?.rawQuery("SELECT activation_date,activation_count FROM activation_days WHERE device_id=? AND activation_date BETWEEN ? AND ? ORDER BY activation_date",arrayOf(code,start.toString(),end.toString())).useIfNotNull{c->while(c.moveToNext()){val d=runCatching{LocalDate.parse(c.getString(0))}.getOrNull()?:continue;out[d]=c.getInt(1)}};month=month.plusMonths(1)};return out
