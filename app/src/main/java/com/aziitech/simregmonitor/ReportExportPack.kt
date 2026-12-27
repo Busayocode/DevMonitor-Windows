@@ -685,6 +685,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
             if (!activationOnly) {
                 row(textCell("ORSC period"), textCell(orscPeriod))
                 row(textCell("Partner Promo Target"), textCell(promoTarget?.toString() ?: "Not set"))
+                row(textCell("Promo Active achieved"), textCell(rows.mapNotNull { it.promoActiveContribution }.sum().toString()))
                 row(textCell("Partner achievement"), textCell(promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"))
             }
             if (activationOnly) row(textCell("Device Code"), textCell("Activation"))
