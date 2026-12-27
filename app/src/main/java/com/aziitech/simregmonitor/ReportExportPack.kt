@@ -633,6 +633,8 @@ object ReportExportPack {
 fun sharePartnerDevicePerformanceCardAsync(
     context: Context,
     tradeCode: String,
+    title: String,
+    period: String,
     metrics: String,
     onFinished: (Boolean) -> Unit = {}
 ) {
@@ -640,7 +642,7 @@ fun sharePartnerDevicePerformanceCardAsync(
     Thread({
         val prepared = runCatching {
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val file = createPartnerResultImage(appContext, "", tradeCode, "", "", "", metrics, stamp)
+            val file = createPartnerDevicePerformanceImage(appContext, title, period, metrics, stamp)
             FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
         }.getOrNull()
         Handler(Looper.getMainLooper()).post {
@@ -674,7 +676,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
             val body = rows.joinToString("") { row ->
                 """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td><td>${row.orscSimSales?.toString() ?: ""}</td><td>${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: ""}</td></tr>"""
             }
-            val summary = """<p>Trade Code: ${cell(tradeCode)}</p><p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
+            val summary = """<p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
             val html = """<html><head><meta charset="utf-8"></head><body><h2>DevMonitor Partner Device Performance</h2>$summary<table border="1"><thead><tr><th>Device Code</th><th>Activation Circle</th><th>ORSC SIM Sales</th><th>Contribution to Promo Target (%)</th></tr></thead><tbody>$body</tbody></table></body></html>"""
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val file = File(appContext.cacheDir, "DevMonitor_Partner_Device_Performance_${tradeCode.replace(Regex("[^A-Za-z0-9_-]"), "_")}_$stamp.xls")
@@ -686,13 +688,59 @@ fun sharePartnerDevicePerformanceExcelAsync(
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/vnd.ms-excel"
                 putExtra(Intent.EXTRA_STREAM, prepared)
-                putExtra(Intent.EXTRA_TEXT, "DevMonitor partner device performance — $tradeCode")
+                putExtra(Intent.EXTRA_TEXT, "DevMonitor partner device performance report")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val launched = runCatching { context.startActivity(Intent.createChooser(intent, "Share Partner Excel Report")) }.isSuccess
             onFinished(launched)
         }
     }, "DevMonitor-Partner-Excel").apply { isDaemon = true; start() }
+}
+
+
+private fun createPartnerDevicePerformanceImage(
+    context: Context,
+    title: String,
+    period: String,
+    metrics: String,
+    stamp: String
+): File {
+    val width = 1080
+    val lines = metrics.lineSequence().filter { it.isNotBlank() }.toList()
+    val height = (500 + lines.size * 62).coerceIn(1050, 1650)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val anti = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint(anti).apply {
+        shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(),
+            intArrayOf(0xFFEAF4FC.toInt(), 0xFFF9FCFF.toInt(), 0xFFE4F7EE.toInt()), null, android.graphics.Shader.TileMode.CLAMP)
+    })
+    canvas.drawRoundRect(28f, 28f, 1052f, (height - 28).toFloat(), 42f, 42f, Paint(anti).apply { color = 0xFFFFFFFF.toInt() })
+    canvas.drawRoundRect(64f, 64f, 1016f, 250f, 28f, 28f, Paint(anti).apply { color = 0xFF0D9B78.toInt() })
+    canvas.drawText("DevMonitor", 98f, 125f, Paint(anti).apply { color = 0xFFFFFFFF.toInt(); textSize = 34f; typeface = Typeface.DEFAULT_BOLD })
+    canvas.drawText(title.take(42), 98f, 183f, Paint(anti).apply { color = 0xFFFFFFFF.toInt(); textSize = 39f; typeface = Typeface.DEFAULT_BOLD })
+    canvas.drawText(period.take(48), 98f, 220f, Paint(anti).apply { color = 0xFFE4FFF2.toInt(); textSize = 22f })
+    var y = 310f
+    lines.forEachIndexed { index, line ->
+        val isHeader = index == 0
+        val top = y - 34f
+        canvas.drawRoundRect(72f, top, 1008f, y + 24f, 16f, 16f, Paint(anti).apply {
+            color = if (isHeader) 0xFFE5F2F8.toInt() else if (index % 2 == 0) 0xFFF5F9FC.toInt() else 0xFFFFFFFF.toInt()
+        })
+        val paint = Paint(anti).apply {
+            color = if (isHeader) 0xFF0B2946.toInt() else 0xFF243B53.toInt()
+            textSize = if (isHeader) 22f else 23f
+            typeface = if (isHeader) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        }
+        var shown = line
+        while (paint.measureText(shown) > 900f && shown.length > 12) shown = shown.dropLast(2) + "…"
+        canvas.drawText(shown, 98f, y + 4f, paint)
+        y += 62f
+    }
+    val file = File(context.cacheDir, "DevMonitor_Partner_Device_Report_$stamp.png")
+    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return file
 }
 
 enum class SnapshotFormat { IMAGE, PDF }
