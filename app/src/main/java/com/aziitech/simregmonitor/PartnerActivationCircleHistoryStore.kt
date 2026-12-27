@@ -55,6 +55,8 @@ class PartnerActivationCircleHistoryStore(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            // Re-capture replaces the whole circle so corrected HQ imports cannot leave stale device rows.
+            db.delete("partner_activation_circle_device", "circle_start=? AND circle_end=?", arrayOf(start.toString(), end.toString()))
             scoped.forEach { (tradeCode, rows) ->
                 rows.map { canonicalDeviceCode(it.deviceId) }.filter { it.isNotBlank() }.distinct().forEach { device ->
                     val total = daily[device].orEmpty().filterKeys { !it.isBefore(start) && !it.isAfter(end) }
