@@ -1,3 +1,10 @@
+## Windows/PC v4.7.0.366 — Partner Promo Target and ORSC release
+
+- Packages the existing Partner Promo Target and ORSC SIM Sales implementation for Windows.
+- My Partners includes Active achieved, locally stored Promo Target, achievement percentage, ORSC SIM Sales, reporting period and completeness; Partner dashboard shows the selected partner's performance.
+- ORSC uses retained HQ daily rows mapped across the partner's devices for the previous month's 21st through current month's 20th. The existing 26th–25th payment cycle remains unchanged.
+- Release guard and Windows build/installer verification run as part of this release.
+
 ## Windows/PC v4.7.0.365 — Partner performance UI formatting correction (2026-12-26)
 
 - Corrected the Promo Target and ORSC performance text layout on the Partner dashboard and My Partners preview so each metric appears on its own line.
