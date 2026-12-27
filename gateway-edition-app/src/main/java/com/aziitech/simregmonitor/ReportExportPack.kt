@@ -627,6 +627,34 @@ object ReportExportPack {
     }
 }
 
+
+/** Shares a device-only partner performance card; no partner name, staff, or hierarchy metadata is included. */
+fun sharePartnerDevicePerformanceCardAsync(
+    context: Context,
+    tradeCode: String,
+    metrics: String,
+    onFinished: (Boolean) -> Unit = {}
+) {
+    val appContext = context.applicationContext
+    Thread({
+        val prepared = runCatching {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val file = createPartnerResultImage(appContext, "", tradeCode, "", "", "", metrics, stamp)
+            FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+        }.getOrNull()
+        Handler(Looper.getMainLooper()).post {
+            if (prepared == null) { onFinished(false); return@post }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, prepared)
+                putExtra(Intent.EXTRA_TEXT, "DevMonitor device performance report")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            onFinished(runCatching { context.startActivity(Intent.createChooser(intent, "Share Device Performance")) }.isSuccess)
+        }
+    }, "DevMonitor-Partner-Device-Card").apply { isDaemon = true; start() }
+}
+
 /** Shares a partner-facing Excel-compatible workbook for large device fleets. */
 fun sharePartnerDevicePerformanceExcelAsync(
     context: Context,
