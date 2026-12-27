@@ -155,7 +155,7 @@ public static class PartnerDeviceReportCalculator
         var cycle = PaymentRules.PaymentCycleForDate(asOf);
         var orscStart = new DateTime(asOf.Year, asOf.Month, 1).AddMonths(-1).AddDays(20);
         var orscEnd = new DateTime(asOf.Year, asOf.Month, 1).AddDays(19);
-        var orscThrough = asOf < orscEnd ? asOf : orscEnd;
+        var orscDataEnd = asOf < orscEnd ? asOf : orscEnd;
         var normalizedTrade = DevMonitorDb.Canonical(tradeCode);
         var months = db.Reports().OrderByDescending(report => report.Month).Take(2).ToList();
         var mapped = months.SelectMany(report => db.LoadMonth(report.Month))
@@ -175,9 +175,9 @@ public static class PartnerDeviceReportCalculator
         var devices = mapped.Select(row =>
         {
             var id = DevMonitorDb.Canonical(row.DeviceId);
-            int? active = snapshots.TryGetValue(id, out var snapshot) ? snapshot.Active : null;
+            int? active = snapshots.TryGetValue(id, out var snapshot) && string.IsNullOrWhiteSpace(snapshot.Flag) ? snapshot.Active : null;
             active = active > 0 ? active : null;
-            var orsc = row.Daily.Where(day => day.Key.Date >= orscStart.Date && day.Key.Date <= orscThrough.Date)
+            var orsc = row.Daily.Where(day => day.Key.Date >= orscStart.Date && day.Key.Date <= orscDataEnd.Date)
                 .Sum(day => Math.Max(0, day.Value));
             int? orscValue = orsc > 0 ? orsc : null;
             if (active is null && orscValue is null) return null;
@@ -187,7 +187,7 @@ public static class PartnerDeviceReportCalculator
           .OrderByDescending(row => row.ActivationCircle ?? 0).ThenBy(row => row.DeviceCode).ToList();
         var promoActive = devices.Where(row => row.ActivationCircle.HasValue).Sum(row => row.ActivationCircle!.Value);
         int? activeTotal = devices.Any(row => row.ActivationCircle.HasValue) ? promoActive : null;
-        return new PartnerDevicePerformanceData(normalizedTrade, cycle.Start, asOf, orscStart, orscThrough,
+        return new PartnerDevicePerformanceData(normalizedTrade, cycle.Start, asOf, orscStart, orscEnd,
             promoTarget, activeTotal, activeTotal.HasValue && promoTarget is > 0 ? activeTotal.Value * 100.0 / promoTarget.Value : null, devices);
     }
 }
