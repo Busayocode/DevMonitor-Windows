@@ -12,6 +12,7 @@ public sealed record PartnerDevicePerformanceRow(
     string DeviceCode,
     int? ActivationCircle,
     int? OrscSimSales,
+    int? PromoActiveContribution,
     double? PromoTargetContributionPercent);
 
 public sealed record PartnerDevicePerformanceData(
@@ -175,18 +176,21 @@ public static class PartnerDeviceReportCalculator
         var devices = mapped.Select(row =>
         {
             var id = DevMonitorDb.Canonical(row.DeviceId);
-            int? active = snapshots.TryGetValue(id, out var snapshot) && string.IsNullOrWhiteSpace(snapshot.Flag) ? snapshot.Active : null;
-            active = active > 0 ? active : null;
+            int? promoActive = snapshots.TryGetValue(id, out var snapshot) && string.IsNullOrWhiteSpace(snapshot.Flag) ? snapshot.Active : null;
+            promoActive = promoActive > 0 ? promoActive : null;
+            var activation = row.Daily.Where(day => day.Key.Date >= cycle.Start.Date && day.Key.Date <= asOf.Date)
+                .Sum(day => Math.Max(0, day.Value));
+            int? activationValue = activation > 0 ? activation : null;
             var orsc = row.Daily.Where(day => day.Key.Date >= orscStart.Date && day.Key.Date <= orscDataEnd.Date)
                 .Sum(day => Math.Max(0, day.Value));
             int? orscValue = orsc > 0 ? orsc : null;
-            if (active is null && orscValue is null) return null;
-            return new PartnerDevicePerformanceRow(id, active, orscValue,
-                active.HasValue && promoTarget is > 0 ? active.Value * 100.0 / promoTarget.Value : null);
+            if (activationValue is null && orscValue is null && promoActive is null) return null;
+            return new PartnerDevicePerformanceRow(id, activationValue, orscValue, promoActive,
+                promoActive.HasValue && promoTarget is > 0 ? promoActive.Value * 100.0 / promoTarget.Value : null);
         }).Where(row => row is not null).Cast<PartnerDevicePerformanceRow>()
           .OrderByDescending(row => row.ActivationCircle ?? 0).ThenBy(row => row.DeviceCode).ToList();
-        var promoActive = devices.Where(row => row.ActivationCircle.HasValue).Sum(row => row.ActivationCircle!.Value);
-        int? activeTotal = devices.Any(row => row.ActivationCircle.HasValue) ? promoActive : null;
+        var promoActive = devices.Where(row => row.PromoActiveContribution.HasValue).Sum(row => row.PromoActiveContribution!.Value);
+        int? activeTotal = devices.Any(row => row.PromoActiveContribution.HasValue) ? promoActive : null;
         return new PartnerDevicePerformanceData(normalizedTrade, cycle.Start, asOf, orscStart, orscEnd,
             promoTarget, activeTotal, activeTotal.HasValue && promoTarget is > 0 ? activeTotal.Value * 100.0 / promoTarget.Value : null, devices);
     }
@@ -207,14 +211,16 @@ public static class PartnerDeviceReportExporter
         sheet.Cell(header, 1).Value = "Device Code";
         sheet.Cell(header, 2).Value = "Activation Circle";
         sheet.Cell(header, 3).Value = "ORSC SIM Sales";
-        sheet.Cell(header, 4).Value = "Promo Target Contribution (%)";
+        sheet.Cell(header, 4).Value = "Promo Active Contribution";
+        sheet.Cell(header, 5).Value = "Promo Target Contribution (%)";
         for (var i = 0; i < report.Devices.Count; i++)
         {
             var row = report.Devices[i]; var targetRow = header + i + 1;
             sheet.Cell(targetRow, 1).Value = row.DeviceCode;
             if (row.ActivationCircle.HasValue) sheet.Cell(targetRow, 2).Value = row.ActivationCircle.Value;
             if (row.OrscSimSales.HasValue) sheet.Cell(targetRow, 3).Value = row.OrscSimSales.Value;
-            if (row.PromoTargetContributionPercent.HasValue) sheet.Cell(targetRow, 4).Value = row.PromoTargetContributionPercent.Value;
+            if (row.PromoActiveContribution.HasValue) sheet.Cell(targetRow, 4).Value = row.PromoActiveContribution.Value;
+            if (row.PromoTargetContributionPercent.HasValue) sheet.Cell(targetRow, 5).Value = row.PromoTargetContributionPercent.Value;
         }
         sheet.Columns().AdjustToContents();
         sheet.SheetView.FreezeRows(header);
