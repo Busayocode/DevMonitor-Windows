@@ -8772,7 +8772,10 @@ class MainActivity : ComponentActivity() {
                                                                         add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
                                                                     }
                                                                 }.joinToString("\n")
-                                                                ReportExportPack.sharePartnerDevicePerformanceCardAsync(context, code, lines) { ok ->
+                                                                ReportExportPack.sharePartnerDevicePerformanceCardAsync(
+                                                                    context, code, "CURRENT DEVICE PERFORMANCE",
+                                                                    "${report.activationStart} – ${report.activationEnd}", lines
+                                                                ) { ok ->
                                                                     if (!ok) android.widget.Toast.makeText(context, "Could not create the partner device card.", android.widget.Toast.LENGTH_LONG).show()
                                                                 }
                                                             }
@@ -8812,7 +8815,10 @@ class MainActivity : ComponentActivity() {
                                                                         add("DEVICE CODE | ACTIVATION")
                                                                         values.forEach { add("${it.deviceCode} | ${it.activationCircle}") }
                                                                     }.joinToString("\n")
-                                                                    ReportExportPack.sharePartnerDevicePerformanceCardAsync(context, code, lines) { ok ->
+                                                                    ReportExportPack.sharePartnerDevicePerformanceCardAsync(
+                                                                        context, code, "PREVIOUS ACTIVATION CIRCLE",
+                                                                        "$circleStart – $circleEnd", lines
+                                                                    ) { ok ->
                                                                         if (!ok) android.widget.Toast.makeText(context, "Could not create the previous-circle device card.", android.widget.Toast.LENGTH_LONG).show()
                                                                     }
                                                                 }
