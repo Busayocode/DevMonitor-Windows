@@ -1,4 +1,4 @@
-# v379 — Gateway Edition API 24 compatibility with Firebase startup protections.
+# v380 — Gateway Edition API 24 compatibility with Firebase startup protections.
 name: DevMonitor Gateway Edition — Startup Protection Regression (APK only)
 
 on:
@@ -123,7 +123,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition v379 release configuration
+      - name: Verify Gateway Edition v380 release configuration
         shell: bash
         run: |
           set -euo pipefail
