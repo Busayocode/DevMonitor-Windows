@@ -8737,6 +8737,97 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
 
+                                    if (selectedTab == 6) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Text("PARTNER DEVICE REPORTS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                            DevMonitorOutlinedButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            val target = PartnerPromoTargetStore.get(context, code)
+                                                            val report = withContext(Dispatchers.IO) {
+                                                                PartnerDevicePerformanceReport.calculate(code, companyActivations, deviceCheckerStore.database, target)
+                                                            }
+                                                            if (report.devices.isEmpty()) {
+                                                                android.widget.Toast.makeText(context, "No positive device performance figures are available for this partner yet.", android.widget.Toast.LENGTH_LONG).show()
+                                                            } else if (report.devices.size >= 10) {
+                                                                ReportExportPack.sharePartnerDevicePerformanceExcelAsync(
+                                                                    context, code, report.devices,
+                                                                    "${report.activationStart} – ${report.activationEnd}",
+                                                                    "${report.orscStart} – ${report.orscEnd}",
+                                                                    report.promoTarget, report.promoAchievementPercent
+                                                                ) { ok ->
+                                                                    if (!ok) android.widget.Toast.makeText(context, "Could not create the partner Excel report.", android.widget.Toast.LENGTH_LONG).show()
+                                                                }
+                                                            } else {
+                                                                val lines = buildList {
+                                                                    add("CURRENT DEVICE PERFORMANCE")
+                                                                    add("Activation circle: ${report.activationStart} – ${report.activationEnd}")
+                                                                    add("ORSC SIM sales: ${report.orscStart} – ${report.orscEnd}")
+                                                                    add("Partner Promo Target: ${report.promoTarget?.toString() ?: "Not set"}")
+                                                                    add("Partner achievement: ${report.promoActive?.toString() ?: "Unavailable"} / ${report.promoTarget?.toString() ?: "—"} (${report.promoAchievementPercent?.let { "%.1f%%".format(Locale.US, it) } ?: "—"})")
+                                                                    add("")
+                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO TARGET CONTRIBUTION")
+                                                                    report.devices.forEach { row ->
+                                                                        add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
+                                                                    }
+                                                                }.joinToString("\n")
+                                                                ReportExportPack.sharePartnerDevicePerformanceCardAsync(context, code, lines) { ok ->
+                                                                    if (!ok) android.widget.Toast.makeText(context, "Could not create the partner device card.", android.widget.Toast.LENGTH_LONG).show()
+                                                                }
+                                                            }
+                                                        } catch (error: Exception) {
+                                                            android.widget.Toast.makeText(context, "Partner report failed: ${error.message ?: "unknown error"}", android.widget.Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                enabled = !running
+                                            ) { Text("Share current device performance") }
+                                            DevMonitorOutlinedButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            val currentStart = PaymentRules.paymentCycleForDate(PaymentRules.currentAwareDate()).first
+                                                            val circleEnd = currentStart.minusDays(1)
+                                                            val circleStart = circleEnd.minusMonths(1).withDayOfMonth(26)
+                                                            val rows = withContext(Dispatchers.IO) {
+                                                                partnerActivationCircleHistory.load(code, circleStart, circleEnd)
+                                                            }
+                                                            if (rows.isEmpty()) {
+                                                                android.widget.Toast.makeText(context, "The previous activation circle is not archived yet. Load complete HQ coverage for that circle and refresh My Partners.", android.widget.Toast.LENGTH_LONG).show()
+                                                            } else {
+                                                                val values = rows.map { PartnerDevicePerformanceReport.DeviceValue(it.deviceCode, it.activation, null, null) }
+                                                                if (values.size >= 10) {
+                                                                    ReportExportPack.sharePartnerDevicePerformanceExcelAsync(
+                                                                        context, code, values, "$circleStart – $circleEnd", "Not included in historical activation report", null, null
+                                                                    ) { ok ->
+                                                                        if (!ok) android.widget.Toast.makeText(context, "Could not create the previous-circle Excel report.", android.widget.Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                } else {
+                                                                    val lines = buildList {
+                                                                        add("PREVIOUS ACTIVATION CIRCLE")
+                                                                        add("Period: $circleStart – $circleEnd")
+                                                                        add("")
+                                                                        add("DEVICE CODE | ACTIVATION")
+                                                                        values.forEach { add("${it.deviceCode} | ${it.activationCircle}") }
+                                                                    }.joinToString("\n")
+                                                                    ReportExportPack.sharePartnerDevicePerformanceCardAsync(context, code, lines) { ok ->
+                                                                        if (!ok) android.widget.Toast.makeText(context, "Could not create the previous-circle device card.", android.widget.Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                }
+                                                            }
+                                                        } catch (error: Exception) {
+                                                            android.widget.Toast.makeText(context, "Previous-circle report failed: ${error.message ?: "unknown error"}", android.widget.Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                enabled = !running
+                                            ) { Text("Share previous activation circle") }
+                                        }
+                                    }
+
                                     flag?.let {
                                         Text(it.reason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
