@@ -45,15 +45,10 @@ class PartnerActivationCircleHistoryStore(context: Context) {
         if (start.plusMonths(1).withDayOfMonth(25) != end) return false
         if (!companyStore.hasCompleteReportCoverage(start, end)) return false
 
-        val scoped = companyStore.latestDeviceScopeRows()
-            .filter { it.tradeCode.isNotBlank() && it.deviceId.isNotBlank() }
-            .groupBy { it.tradeCode.trim().uppercase(Locale.US) }
-        val allCodes = scoped.values.flatten().map { canonicalDeviceCode(it.deviceId) }.filter { it.isNotBlank() }.distinct()
-        if (allCodes.isEmpty()) return false
-        // Keep SQLite bind-variable use bounded for partners with very large device fleets.
-        val daily = allCodes.chunked(400).flatMap { batch ->
-            companyStore.dailyCoverageForDevices(batch, start, end).entries
-        }.associate { it.key to it.value }
+        // Attribute each day's activation to the Trade Code on the report row that supplied it.
+        // This preserves the actual partner/device mapping for the circle even if today's roster changed.
+        val totalsByPartner = companyStore.partnerDeviceActivationTotals(start, end)
+        if (totalsByPartner.isEmpty()) return false
         val now = System.currentTimeMillis()
         val db = helper.writableDatabase
         db.beginTransaction()
@@ -67,10 +62,8 @@ class PartnerActivationCircleHistoryStore(context: Context) {
             )
             // Re-capture replaces the whole circle so corrected HQ imports cannot leave stale device rows.
             db.delete("partner_activation_circle_device", "circle_start=? AND circle_end=?", arrayOf(start.toString(), end.toString()))
-            scoped.forEach { (tradeCode, rows) ->
-                rows.map { canonicalDeviceCode(it.deviceId) }.filter { it.isNotBlank() }.distinct().forEach { device ->
-                    val total = daily[device].orEmpty().filterKeys { !it.isBefore(start) && !it.isAfter(end) }
-                        .values.sumOf { it.coerceAtLeast(0) }
+            totalsByPartner.forEach { (tradeCode, devices) ->
+                devices.forEach { (device, total) ->
                     // A device with no recorded figures is deliberately absent, not a zero row.
                     if (total > 0) {
                         db.execSQL(
