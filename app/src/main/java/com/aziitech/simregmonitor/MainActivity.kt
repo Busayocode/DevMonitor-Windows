@@ -8767,9 +8767,9 @@ class MainActivity : ComponentActivity() {
                                                                     add("Partner Promo Target: ${report.promoTarget?.toString() ?: "Not set"}")
                                                                     add("Partner achievement: ${report.promoActive?.toString() ?: "Unavailable"} / ${report.promoTarget?.toString() ?: "—"} (${report.promoAchievementPercent?.let { "%.1f%%".format(Locale.US, it) } ?: "—"})")
                                                                     add("")
-                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO TARGET CONTRIBUTION")
+                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVE | TARGET CONTRIBUTION")
                                                                     report.devices.forEach { row ->
-                                                                        add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
+                                                                        add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoActiveContribution?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
                                                                     }
                                                                 }.joinToString("\n")
                                                                 ReportExportPack.sharePartnerDevicePerformanceCardAsync(
@@ -8800,7 +8800,7 @@ class MainActivity : ComponentActivity() {
                                                             if (rows.isEmpty()) {
                                                                 android.widget.Toast.makeText(context, "The previous activation circle is not archived yet. Load complete HQ coverage for that circle and refresh My Partners.", android.widget.Toast.LENGTH_LONG).show()
                                                             } else {
-                                                                val values = rows.map { PartnerDevicePerformanceReport.DeviceValue(it.deviceCode, it.activation, null, null) }
+                                                                val values = rows.map { PartnerDevicePerformanceReport.DeviceValue(it.deviceCode, it.activation, null, null, null) }
                                                                 if (values.size >= 10) {
                                                                     ReportExportPack.sharePartnerDevicePerformanceExcelAsync(
                                                                         context, code, values, "$circleStart – $circleEnd", "Not included in historical activation report", null, null, true
