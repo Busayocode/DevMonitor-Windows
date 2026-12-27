@@ -310,3 +310,13 @@ The Android company activation store normally reads only the current and immedia
 
 ### Implementation progress (2026-12-27)
 Android Full and Gateway Edition now have an initial durable SQLite store for completed 26th–25th per-device activation-circle values. It keys rows by Trade Code, canonical device code and exact circle dates; stores only positive recorded values; supports listing circles and loading a selected circle; and replaces a circle's snapshot transactionally when recaptured after corrected source imports. Both Android My Partners workspace refresh paths currently attempt to capture the immediately previous circle only when complete HQ date coverage is present. This is an initial historical data foundation, not a completed user-facing feature. PC historical persistence, current per-device activation/ORSC/Promo contribution calculations, card/Excel format selection, historical selection/share UI, automated capture outside the My Partners refresh path, tests and release builds remain outstanding.
+
+## Partner device-performance report scope correction — 2026-12-27
+
+- Retain **only the immediately previous completed activation circle** (26th–25th). Do not build a multi-month archive or a historical circle picker.
+- Current partner device report remains live-data based: current activation circle (26th–25th), current ORSC contribution (21st–20th), and each device's contribution to the partner-level Promo Target achievement.
+- Previous-circle report is activation-only and uses the actual saved per-device values for the immediately preceding completed 26th–25th circle.
+- When a newly completed circle has full HQ report coverage, replace the retained previous-circle snapshot and prune all older circle rows. Never prune the last valid snapshot when coverage for the replacement circle is incomplete.
+- Capture must be attempted after every successful HQ report import (local and online) and when My Partners is opened/refreshed. It must remain idempotent and must not alter payment, MOM, activation, ORSC, Promo Target, SMS, or HQ snapshot calculations.
+- Both reports remain on-demand. Only devices with positive recorded values are included; sort by the report's primary performance value descending. 1–9 devices: partner-facing share card. 10+ devices: Excel export. Partner-facing exports expose only device code and report figures, not staff/hierarchy/internal fields.
+- Full Android, Gateway Edition and PC must follow the same scope, dates, threshold and privacy rules. Validate 26th/25th and 21st/20th boundaries, source coverage gaps, rollover replacement, partner isolation, and 1/9/10-device thresholds before release.
