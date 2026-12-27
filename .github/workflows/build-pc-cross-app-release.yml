@@ -1,11 +1,12 @@
 # Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
-name: DevMonitor PC v4.7.0.365 Release Build
+name: DevMonitor PC v4.7.0.366 Release Build
 
 on:
   push:
     branches:
       - devmonitor-cross-app-communication-hardening-v368
       - feature/device-partner-code-rules-all-apps
+      - experiment/sms-3030-independent-reconciliation
     paths:
       - 'pc/dmpc/**'
       - '.github/workflows/build-pc-cross-app-release.yml'
