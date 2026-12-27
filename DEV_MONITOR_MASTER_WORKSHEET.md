@@ -135,3 +135,16 @@ Choose the format based on the number of devices **with recorded figures in that
 - Record actual build and runtime evidence per platform; source inspection alone is not release verification.
 
 **Status:** Approved specification recorded. Implementation and platform verification are pending until code changes and tests are completed.
+
+
+### Historical source-retention finding (2026-12-27)
+
+Source inspection confirms the Android company activation store's normal active-month lookup is limited to the current and immediately previous calendar month. That is not a durable archive for a completed 26th–25th circle: once the calendar month advances, the first days of that circle can fall outside the active lookup window. Therefore Report B cannot promise retrieval at any later time by simply recalculating from the live monthly store.
+
+Implement a **separate historical activation-circle snapshot path for Report B only**. It must not be a dependency of Report A:
+- Snapshot the completed 26th–25th circle's per-device activation totals once the full circle is closed and the source report coverage is complete.
+- Retry capture on subsequent app/data refreshes if the circle has closed but complete source coverage was not yet available.
+- Use an idempotent key of partner Trade Code + canonical device code + circle start + circle end; a retry must update/complete the same period record, never duplicate it.
+- Store only devices with actual recorded figures. Missing coverage is not zero and must not be turned into a report row.
+- Retain snapshots across calendar-month changes so a staff member can request the last completed circle later.
+- Current Report A continues to read current live calculations and is not sourced from this history table.
