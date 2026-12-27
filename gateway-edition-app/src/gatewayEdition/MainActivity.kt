@@ -304,6 +304,7 @@ class MainActivity : ComponentActivity() {
     private val store by lazy { StateStore(this) }
     private val database: DatabaseStore get() = store.database
     private val companyActivations by lazy { CompanyActivationStore(this) }
+    private val partnerActivationCircleHistory by lazy { PartnerActivationCircleHistoryStore(this) }
     private val companySkeleton by lazy { CompanySkeletonStore(this) }
     private var myDevicesDatabase = MyDevicesStore(this)
     private val billingManager by lazy { DevMonitorBillingManager(this) }
@@ -840,6 +841,8 @@ class MainActivity : ComponentActivity() {
                 // My Partners searches the loaded HQ directory, not the active profile's
                 // filtered My Devices working set (which can legitimately omit partners).
                 partnerDirectoryRows = withContext(Dispatchers.IO) { companyActivations.latestDeviceScopeRows() }
+                // Capture a closed activation circle only when HQ coverage is complete; Report A remains live-data based.
+                withContext(Dispatchers.IO) { partnerActivationCircleHistory.capturePreviousCompletedCircle(companyActivations) }
                 partnerReportSearchQuery = ""
             }
         }
