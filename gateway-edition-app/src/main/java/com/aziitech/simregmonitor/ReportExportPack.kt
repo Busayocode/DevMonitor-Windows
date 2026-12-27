@@ -627,4 +627,43 @@ object ReportExportPack {
     }
 }
 
+/** Shares a partner-facing Excel-compatible workbook for large device fleets. */
+fun sharePartnerDevicePerformanceExcelAsync(
+    context: Context,
+    tradeCode: String,
+    rows: List<PartnerDevicePerformanceReport.DeviceValue>,
+    activationPeriod: String,
+    orscPeriod: String,
+    promoTarget: Int?,
+    promoAchievementPercent: Double?,
+    onFinished: (Boolean) -> Unit = {}
+) {
+    val appContext = context.applicationContext
+    Thread({
+        val prepared = runCatching {
+            fun cell(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val body = rows.joinToString("") { row ->
+                """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td><td>${row.orscSimSales?.toString() ?: ""}</td><td>${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: ""}</td></tr>"""
+            }
+            val summary = """<p>Trade Code: ${cell(tradeCode)}</p><p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
+            val html = """<html><head><meta charset="utf-8"></head><body><h2>DevMonitor Partner Device Performance</h2>$summary<table border="1"><thead><tr><th>Device Code</th><th>Activation Circle</th><th>ORSC SIM Sales</th><th>Contribution to Promo Target (%)</th></tr></thead><tbody>$body</tbody></table></body></html>"""
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val file = File(appContext.cacheDir, "DevMonitor_Partner_Device_Performance_${tradeCode.replace(Regex("[^A-Za-z0-9_-]"), "_")}_$stamp.xls")
+            FileOutputStream(file).use { it.write(html.toByteArray(Charsets.UTF_8)) }
+            FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+        }.getOrNull()
+        Handler(Looper.getMainLooper()).post {
+            if (prepared == null) { onFinished(false); return@post }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.ms-excel"
+                putExtra(Intent.EXTRA_STREAM, prepared)
+                putExtra(Intent.EXTRA_TEXT, "DevMonitor partner device performance — $tradeCode")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching { context.startActivity(Intent.createChooser(intent, "Share Partner Excel Report")) }.isSuccess
+            onFinished(launched)
+        }
+    }, "DevMonitor-Partner-Excel").apply { isDaemon = true; start() }
+}
+
 enum class SnapshotFormat { IMAGE, PDF }
