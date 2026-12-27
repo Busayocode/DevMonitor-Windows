@@ -7,7 +7,7 @@ import java.time.LocalDate
 import java.util.Locale
 
 /**
- * Durable archive for the on-demand historical activation-circle partner report only.
+ * One-circle snapshot for the on-demand previous-month activation report only; older circles are pruned.
  * The live/current partner report must continue to read current stores directly.
  */
 class PartnerActivationCircleHistoryStore(context: Context) {
@@ -58,6 +58,13 @@ class PartnerActivationCircleHistoryStore(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            // This feature intentionally retains only the immediately previous completed circle.
+            // Remove older snapshots only after the new circle has complete source coverage.
+            db.delete(
+                "partner_activation_circle_device",
+                "circle_start<>? OR circle_end<>?",
+                arrayOf(start.toString(), end.toString())
+            )
             // Re-capture replaces the whole circle so corrected HQ imports cannot leave stale device rows.
             db.delete("partner_activation_circle_device", "circle_start=? AND circle_end=?", arrayOf(start.toString(), end.toString()))
             scoped.forEach { (tradeCode, rows) ->
