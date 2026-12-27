@@ -546,6 +546,14 @@ class MainActivity : ComponentActivity() {
                         simRegImportMessage = "Writing the accepted monthly snapshot…"
                     }
                     val imported = companyActivations.importReport(parsed)
+                    // Preserve the previous completed activation circle immediately after accepted HQ data arrives.
+                    // Capture is a separate read-only snapshot operation; it does not refresh or recalculate live metrics.
+                    val previousCircleCaptured = runCatching {
+                        partnerActivationCircleHistory.capturePreviousCompletedCircle(companyActivations)
+                    }.getOrDefault(false)
+                    if (previousCircleCaptured) {
+                        DevMonitorLogger.import("previous completed 26th-25th partner activation circle snapshot refreshed")
+                    }
                     val summary = reportImportSummary(parsed, imported)
                     withContext(Dispatchers.Main.immediate) {
                         lastReportImportSummary = summary
@@ -663,6 +671,14 @@ class MainActivity : ComponentActivity() {
                         simRegImportMessage = "Writing the accepted monthly snapshot…"
                     }
                     val imported = companyActivations.importReport(parsed)
+                    // Preserve the previous completed activation circle immediately after accepted HQ data arrives.
+                    // Capture is a separate read-only snapshot operation; it does not refresh or recalculate live metrics.
+                    val previousCircleCaptured = runCatching {
+                        partnerActivationCircleHistory.capturePreviousCompletedCircle(companyActivations)
+                    }.getOrDefault(false)
+                    if (previousCircleCaptured) {
+                        DevMonitorLogger.import("previous completed 26th-25th partner activation circle snapshot refreshed")
+                    }
                     val summary = reportImportSummary(parsed, imported)
                     withContext(Dispatchers.Main.immediate) {
                         lastReportImportSummary = summary
