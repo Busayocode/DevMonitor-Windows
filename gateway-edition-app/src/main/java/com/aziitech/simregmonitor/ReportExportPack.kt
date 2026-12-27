@@ -16,6 +16,8 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Lightweight, user-triggered reporting helpers. Does not calculate or alter payment rules. */
 data class PaymentCardSharePayload(
@@ -672,25 +674,73 @@ fun sharePartnerDevicePerformanceExcelAsync(
     val appContext = context.applicationContext
     Thread({
         val prepared = runCatching {
-            fun cell(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            val body = rows.joinToString("") { row ->
-                if (activationOnly) """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td></tr>"""
-                else """<tr><td>${cell(row.deviceCode)}</td><td>${row.activationCircle?.toString() ?: ""}</td><td>${row.orscSimSales?.toString() ?: ""}</td><td>${row.promoActiveContribution?.toString() ?: ""}</td><td>${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: ""}</td></tr>"""
+            data class ExcelCell(val value: String, val numeric: Boolean = false)
+            val sheetRows = mutableListOf<List<ExcelCell>>()
+            fun row(vararg values: ExcelCell) { sheetRows += values.toList() }
+            fun textCell(value: String) = ExcelCell(value)
+            fun numberCell(value: Int) = ExcelCell(value.toString(), true)
+            row(textCell(if (activationOnly) "Previous Partner Activation Circle" else "DevMonitor Partner Device Performance"))
+            row(textCell("Activation circle"), textCell(activationPeriod))
+            if (!activationOnly) {
+                row(textCell("ORSC period"), textCell(orscPeriod))
+                row(textCell("Partner Promo Target"), textCell(promoTarget?.toString() ?: "Not set"))
+                row(textCell("Partner achievement"), textCell(promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"))
             }
-            val summary = if (activationOnly) """<p>Activation circle: ${cell(activationPeriod)}</p>"""
-                else """<p>Activation circle: ${cell(activationPeriod)}</p><p>ORSC period: ${cell(orscPeriod)}</p><p>Partner Promo Target: ${promoTarget?.toString() ?: "Not set"}; achievement: ${promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"}</p>"""
-            val headings = if (activationOnly) "<th>Device Code</th><th>Activation</th>"
-                else "<th>Device Code</th><th>Activation Circle</th><th>ORSC SIM Sales</th><th>Promo Active Contribution</th><th>Contribution to Promo Target (%)</th>"
-            val html = """<html><head><meta charset="utf-8"></head><body><h2>${if (activationOnly) "Previous Partner Activation Circle" else "DevMonitor Partner Device Performance"}</h2>$summary<table border="1"><thead><tr>$headings</tr></thead><tbody>$body</tbody></table></body></html>"""
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val file = File(appContext.cacheDir, "DevMonitor_Partner_Device_Performance_$stamp.xls")
-            FileOutputStream(file).use { it.write(html.toByteArray(Charsets.UTF_8)) }
+            if (activationOnly) row(textCell("Device Code"), textCell("Activation"))
+            else row(textCell("Device Code"), textCell("Activation Circle"), textCell("ORSC SIM Sales"), textCell("Promo Active Contribution"), textCell("Contribution to Promo Target (%)"))
+            rows.forEach { item ->
+                if (activationOnly) {
+                    row(textCell(item.deviceCode), item.activationCircle?.let(::numberCell) ?: textCell(""))
+                } else {
+                    row(
+                        textCell(item.deviceCode),
+                        item.activationCircle?.let(::numberCell) ?: textCell(""),
+                        item.orscSimSales?.let(::numberCell) ?: textCell(""),
+                        item.promoActiveContribution?.let(::numberCell) ?: textCell(""),
+                        item.promoTargetContributionPercent?.let { textCell("%.2f%%".format(Locale.US, it)) } ?: textCell("")
+                    )
+                }
+            }
+            fun escapeXml(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+            fun columnName(number: Int): String {
+                var n = number
+                val result = StringBuilder()
+                while (n > 0) { val rem = (n - 1) % 26; result.insert(0, ('A'.code + rem).toChar()); n = (n - 1) / 26 }
+                return result.toString()
+            }
+            val sheetXml = buildString {
+                append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+                sheetRows.forEachIndexed { rowIndex, values ->
+                    append("<row r=\"").append(rowIndex + 1).append("\">")
+                    values.forEachIndexed { colIndex, cell ->
+                        val ref = columnName(colIndex + 1) + (rowIndex + 1)
+                        if (cell.numeric) append("<c r=\"").append(ref).append("\"><v>").append(cell.value).append("</v></c>")
+                        else append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">").append(escapeXml(cell.value)).append("</t></is></c>")
+                    }
+                    append("</row>")
+                }
+                append("</sheetData></worksheet>")
+            }
+            val file = File(appContext.cacheDir, "DevMonitor_Partner_Device_Performance_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.xlsx")
+            ZipOutputStream(FileOutputStream(file)).use { zip ->
+                fun entry(name: String, content: String) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(content.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""")
+                entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+                entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Device Performance" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+                entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""")
+                entry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""")
+                entry("xl/worksheets/sheet1.xml", sheetXml)
+            }
             FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
-        }.getOrNull()
+
         Handler(Looper.getMainLooper()).post {
             if (prepared == null) { onFinished(false); return@post }
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/vnd.ms-excel"
+                type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 putExtra(Intent.EXTRA_STREAM, prepared)
                 putExtra(Intent.EXTRA_TEXT, "DevMonitor partner device performance report")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
