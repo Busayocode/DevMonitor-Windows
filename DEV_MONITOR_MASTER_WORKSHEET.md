@@ -148,3 +148,7 @@ Implement a **separate historical activation-circle snapshot path for Report B o
 - Store only devices with actual recorded figures. Missing coverage is not zero and must not be turned into a report row.
 - Retain snapshots across calendar-month changes so a staff member can request the last completed circle later.
 - Current Report A continues to read current live calculations and is not sourced from this history table.
+
+
+### Implementation progress (2026-12-27)
+Initial Android Full and Gateway Edition historical storage is now implemented in `PartnerActivationCircleHistoryStore.kt` for each app. It stores completed 26th–25th per-device activation values by Trade Code + canonical device code + exact circle dates; omits devices without positive recorded figures; supports available-circle listing and selected-circle retrieval; and transactionally replaces the circle if recaptured after corrected HQ data. Opening/refreshing My Partners attempts to capture the immediately previous circle, but only when complete HQ report coverage is available. This is a foundational backend step, not a finished feature. Remaining work: current per-device activation/ORSC/Promo contribution report; card vs Excel output selection; historical report selection/share UI; automatic capture on relevant data import/startup paths (not only My Partners refresh); PC historical persistence and reports; tests; version bumps and verified builds.
