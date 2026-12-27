@@ -162,3 +162,12 @@ Initial Android Full and Gateway Edition historical storage is now implemented i
 - Capture must be attempted after every successful HQ report import (local and online) and when My Partners is opened/refreshed. It must remain idempotent and must not alter payment, MOM, activation, ORSC, Promo Target, SMS, or HQ snapshot calculations.
 - Both reports remain on-demand. Only devices with positive recorded values are included; sort by the report's primary performance value descending. 1–9 devices: partner-facing share card. 10+ devices: Excel export. Partner-facing exports expose only device code and report figures, not staff/hierarchy/internal fields.
 - Full Android, Gateway Edition and PC must follow the same scope, dates, threshold and privacy rules. Validate 26th/25th and 21st/20th boundaries, source coverage gaps, rollover replacement, partner isolation, and 1/9/10-device thresholds before release.
+
+## Partner device-report implementation update — 2026-12-27
+
+- Android Full and Gateway Edition now have a read-only per-device report aggregator. It keeps Loaded Report activation-circle performance separate from Device Monitor Promo Active contribution, and calculates ORSC per device from the 21st–20th window.
+- Android partner exports use a dedicated device-only PNG card for 1–9 positive-value devices and a generated XLSX workbook for 10+ devices. Historical XLSX/card is activation-only.
+- Previous-circle Android capture now attributes each daily figure to the Trade Code on the report row that supplied that figure. It waits for complete 26th–25th HQ coverage, then replaces the previous-circle snapshot and prunes older circles. Capture is attempted after local/online HQ imports and when My Partners opens.
+- PC now has the same current per-device fields, one-circle SQLite archive, 1–9 PNG / 10+ XLSX export threshold, and import/open capture hooks. Partner-facing exports contain device codes and performance figures only.
+- PC release build v4.7.0.367 completed successfully on 2026-12-27. Android Full v387 and Gateway Edition v381 test/build workflows are running; do not mark Android complete until their unit tests, APK builds and signature checks finish.
+- Remaining release checks: confirm Android workflows pass, validate Android XLSX opens as a workbook, and test partner isolation, 1/9/10-device thresholds, missing/zero values, date boundaries and rollover snapshot replacement. No changes to payment, MOM, activation, ORSC, Promo Target or SMS calculation rules are intended.
