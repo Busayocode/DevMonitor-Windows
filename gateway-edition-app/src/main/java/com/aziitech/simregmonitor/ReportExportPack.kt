@@ -627,8 +627,6 @@ object ReportExportPack {
         doc.close()
         return file
     }
-}
-
 
 /** Shares a device-only partner performance card; no partner name, staff, or hierarchy metadata is included. */
 fun sharePartnerDevicePerformanceCardAsync(
@@ -738,7 +736,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
                 entry("xl/worksheets/sheet1.xml", sheetXml)
             }
             FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
-
+        }.getOrNull()
         Handler(Looper.getMainLooper()).post {
             if (prepared == null) { onFinished(false); return@post }
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -799,4 +797,5 @@ private fun createPartnerDevicePerformanceImage(
     return file
 }
 
+}
 enum class SnapshotFormat { IMAGE, PDF }
