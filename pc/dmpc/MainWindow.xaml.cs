@@ -1079,7 +1079,7 @@ public partial class MainWindow : Window
                     PartnerDeviceReportExporter.SaveExcel(dlg.FileName,report);
                 }else{
                     var lines=new List<string>{
-                        "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO TARGET CONTRIBUTION"
+                        "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVE | TARGET CONTRIBUTION"
                     };
                     lines.Add($"Partner Promo Target: {report.PromoTarget?.ToString("N0") ?? "Not set"}");
                     lines.Add($"Partner achievement: {report.PromoActive?.ToString("N0") ?? "Unavailable"} / {report.PromoTarget?.ToString("N0") ?? "—"} ({(report.PromoAchievementPercent.HasValue ? report.PromoAchievementPercent.Value.ToString("0.0") + "%" : "—")})");
@@ -1087,6 +1087,7 @@ public partial class MainWindow : Window
                         row.DeviceCode,
                         row.ActivationCircle?.ToString("N0") ?? "—",
                         row.OrscSimSales?.ToString("N0") ?? "—",
+                        row.PromoActiveContribution?.ToString("N0") ?? "—",
                         row.PromoTargetContributionPercent.HasValue ? row.PromoTargetContributionPercent.Value.ToString("0.0") + "%" : "—")));
                     var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"Partner-Device-Performance-{DateTime.Today:yyyyMMdd}.png"};
                     if(dlg.ShowDialog(this)!=true)return;
