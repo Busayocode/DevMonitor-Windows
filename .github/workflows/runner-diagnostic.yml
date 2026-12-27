@@ -1,0 +1,28 @@
+name: GitHub Actions Runner Diagnostic
+
+on:
+  push:
+    branches:
+      - experiment/sms-3030-independent-reconciliation
+    paths:
+      - .github/workflows/runner-diagnostic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-diagnostic:
+    name: Hosted Ubuntu runner allocation test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner assignment
+        run: |
+          echo "Runner diagnostic started"
+          echo "OS: $RUNNER_OS"
+          echo "Architecture: $(uname -m)"
+          echo "Runner name: $RUNNER_NAME"
+          echo "GitHub ref: $GITHUB_REF"
+          echo "GitHub SHA: $GITHUB_SHA"
+          echo "Runner diagnostic completed"
