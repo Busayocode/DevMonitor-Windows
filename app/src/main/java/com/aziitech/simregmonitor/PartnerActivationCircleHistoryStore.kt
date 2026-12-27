@@ -50,7 +50,10 @@ class PartnerActivationCircleHistoryStore(context: Context) {
             .groupBy { it.tradeCode.trim().uppercase(Locale.US) }
         val allCodes = scoped.values.flatten().map { canonicalDeviceCode(it.deviceId) }.filter { it.isNotBlank() }.distinct()
         if (allCodes.isEmpty()) return false
-        val daily = companyStore.dailyCoverageForDevices(allCodes, start, end)
+        // Keep SQLite bind-variable use bounded for partners with very large device fleets.
+        val daily = allCodes.chunked(400).flatMap { batch ->
+            companyStore.dailyCoverageForDevices(batch, start, end).entries
+        }.associate { it.key to it.value }
         val now = System.currentTimeMillis()
         val db = helper.writableDatabase
         db.beginTransaction()
