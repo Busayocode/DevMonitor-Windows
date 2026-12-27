@@ -275,3 +275,30 @@
 - PaymentRules, MOM databases/snapshots, HQ/report authority, targets, two-month retention, and encrypted sync protocol were not modified.
 - Validation: source metadata and documentation update only; ZIP integrity checked at packaging. Windows .NET/WPF build, installer, and paired-device runtime verification remain pending.
 - See `VERSION_4.7.0.340_ANDROID_V340_PARITY_RECONCILIATION.md` and `ANDROID_WINDOWS_PARITY_MATRIX.md`.
+
+
+## Partner device-performance sharing — two separate on-demand reports (2026-12-27)
+
+This PC feature must mirror the project master worksheet. It is not a single combined history report.
+
+### A. Current partner device performance
+- For every device with recorded figures, show device code, current 26th–25th activation performance, current 21st–20th ORSC SIM-sales contribution, and contribution to the partner's current Promo Target achievement.
+- Show the partner-level Promo Target/achievement context; the existing partner target remains the denominator, not a newly invented per-device target.
+- Select the share format from the count of devices with figures: 1–9 gets the expanded polished partner card; 10+ gets an Excel workbook.
+- Excel contains only device code and relevant performance values/period columns. No staff, hierarchy, status, registration or internal operational fields.
+
+### B. Historical activation-circle performance
+- Staff can request a selected completed 26th–25th activation circle and share each device's activation result for that exact circle.
+- This report is activation-only; do not include current ORSC or Promo Target values.
+- Check whether the retained HQ daily rows fully cover the selected circle before calculating. Do not assume two retained months are sufficient for every date range and do not silently substitute current figures.
+- Add persistent per-device circle snapshots only if the existing retained source cannot reliably satisfy the requested historical period; if added, save final values idempotently at rollover and retain previous circles.
+
+### Shared rules
+- Include only devices with recorded figures; omit missing/zero-figure devices rather than representing missing data as zero.
+- Sort descending by the report's main performance value and show exact circle dates.
+- Both reports are on-demand and distinct.
+- Preserve 26th–25th activation/payment calculations and the separate 21st–20th ORSC window.
+- Do not change payment/MOM/HQ snapshot logic.
+- Add tests for source coverage, period boundaries, 1/9/10-device format thresholds, large workbooks and partner data isolation.
+
+**Status:** Specification recorded; PC implementation and build/runtime verification pending.
