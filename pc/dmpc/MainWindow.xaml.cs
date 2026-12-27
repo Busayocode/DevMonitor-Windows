@@ -1066,8 +1066,55 @@ public partial class MainWindow : Window
         var save=B("Add partner to My Partners",(_,_)=>{if(string.IsNullOrWhiteSpace(name.Text)||string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select a loaded-report partner or enter both the partner name and Trade Code.");return;}using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="INSERT INTO partner_entries(profile,partner_name,trade_code,notes,updated_at) VALUES($p,$n,$c,$d,$t)";cmd.Parameters.AddWithValue("$p",profile);cmd.Parameters.AddWithValue("$n",name.Text.Trim());cmd.Parameters.AddWithValue("$c",code.Text.Trim());cmd.Parameters.AddWithValue("$d",notes.Text.Trim());cmd.Parameters.AddWithValue("$t",DateTime.Now.ToString("O"));cmd.ExecuteNonQuery();_db.AddNotification("My Partners entry saved",name.Text.Trim(),"partner");Load();});
          var saveTarget=B("Save Promo Target",(_,_)=>{if(string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select or enter a partner Trade Code before setting a Promo Target.");return;}if(!int.TryParse(promoTarget.Text,out var value)||value<=0){MessageBox.Show(this,"Enter a Promo Target greater than zero.");return;}try{PartnerPromoOrsc.SetTarget(path,profile,code.Text,value);Load();ShowPreview(name.Text,code.Text,"","","","");}catch(Exception ex){MessageBox.Show(this,ex.Message,"Promo Target",MessageBoxButton.OK,MessageBoxImage.Warning);}});
         var share=B("Share result as PNG",(_,_)=>{try{preview.Measure(new Size(900,double.PositiveInfinity));preview.Arrange(new Rect(0,0,Math.Max(520,preview.DesiredSize.Width),preview.DesiredSize.Height));preview.UpdateLayout();var width=Math.Max(520,(int)Math.Ceiling(preview.ActualWidth));var height=Math.Max(220,(int)Math.Ceiling(preview.ActualHeight));var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bmp.Render(preview);var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"MyPartner-{DevMonitorDb.Canonical(code.Text)}.png"};if(dlg.ShowDialog(this)!=true)return;using var fs=File.Create(dlg.FileName);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));enc.Save(fs);StatusText.Text="Partner result image saved";}catch(Exception ex){MessageBox.Show(this,$"Could not create the partner result image: {ex.Message}","My Partners",MessageBoxButton.OK,MessageBoxImage.Warning);}});
+
+        var shareCurrentDevices=B("Share current device performance",(_,_)=>{
+            try{
+                if(string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select a partner Trade Code first.");return;}
+                var target=PartnerPromoOrsc.GetTarget(path,profile,code.Text);
+                var report=PartnerDeviceReportCalculator.Calculate(_db,code.Text,DateTime.Today,target);
+                if(report.Devices.Count==0){MessageBox.Show(this,"No positive device performance figures are available for this partner.");return;}
+                if(report.Devices.Count>=10){
+                    var dlg=new SaveFileDialog{Filter="Excel workbook|*.xlsx",FileName=$"Partner-Device-Performance-{DateTime.Today:yyyyMMdd}.xlsx"};
+                    if(dlg.ShowDialog(this)!=true)return;
+                    PartnerDeviceReportExporter.SaveExcel(dlg.FileName,report);
+                }else{
+                    var lines=new List<string>{
+                        "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO TARGET CONTRIBUTION"
+                    };
+                    lines.AddRange(report.Devices.Select(row=>$"{row.DeviceCode} | {row.ActivationCircle?.ToString("N0")??"—"} | {row.OrscSimSales?.ToString("N0")??"—"} | {row.PromoTargetContributionPercent?.ToString("0.0",CultureInfo.InvariantCulture)+"%"??"—"}"));
+                    var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"Partner-Device-Performance-{DateTime.Today:yyyyMMdd}.png"};
+                    if(dlg.ShowDialog(this)!=true)return;
+                    PartnerDeviceReportExporter.SaveCardPng(dlg.FileName,"CURRENT DEVICE PERFORMANCE",$"{report.ActivationStart:dd MMM yyyy} – {report.ActivationThrough:dd MMM yyyy}","",lines);
+                }
+                StatusText.Text="Current partner device report exported";
+            }catch(Exception ex){MessageBox.Show(this,$"Could not export the current device report: {ex.Message}","My Partners",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        });
+        var sharePreviousCircle=B("Share previous activation circle",(_,_)=>{
+            try{
+                if(string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select a partner Trade Code first.");return;}
+                var currentStart=PaymentRules.PaymentCycleForDate(DateTime.Today).Start;
+                var circleEnd=currentStart.AddDays(-1);
+                var priorMonth=circleEnd.AddMonths(-1);
+                var circleStart=new DateTime(priorMonth.Year,priorMonth.Month,26);
+                var values=PartnerDeviceCircleArchive.Load(code.Text,circleStart,circleEnd);
+                if(values.Count==0){MessageBox.Show(this,"The previous activation circle is not archived yet. Store complete HQ report coverage for the circle and refresh My Partners.");return;}
+                if(values.Count>=10){
+                    var dlg=new SaveFileDialog{Filter="Excel workbook|*.xlsx",FileName=$"Previous-Activation-Circle-{circleStart:yyyyMMdd}-{circleEnd:yyyyMMdd}.xlsx"};
+                    if(dlg.ShowDialog(this)!=true)return;
+                    PartnerDeviceReportExporter.SaveHistoricalExcel(dlg.FileName,"",circleStart,circleEnd,values);
+                }else{
+                    var lines=new List<string>{"DEVICE CODE | ACTIVATION"};
+                    lines.AddRange(values.Select(row=>$"{row.DeviceCode} | {row.Activation:N0}"));
+                    var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"Previous-Activation-Circle-{circleStart:yyyyMMdd}-{circleEnd:yyyyMMdd}.png"};
+                    if(dlg.ShowDialog(this)!=true)return;
+                    PartnerDeviceReportExporter.SaveCardPng(dlg.FileName,"PREVIOUS ACTIVATION CIRCLE",$"{circleStart:dd MMM yyyy} – {circleEnd:dd MMM yyyy}","",lines);
+                }
+                StatusText.Text="Previous activation circle report exported";
+            }catch(Exception ex){MessageBox.Show(this,$"Could not export the previous activation report: {ex.Message}","My Partners",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        });
+
         root.Children.Add(Card(Stack(H("My Partners",22),P("Staff-only partner-code workspace. Search the loaded HQ report by partner name or Trade Code, select a match to populate the official details, save it to your separate partner list, and export an individual partner result as a shareable PNG. This workspace does not change SMS Checker, device setup, payment calculations or HQ snapshots."),H("Find a partner in loaded reports",17),new WrapPanel{Children={search,B("Search partner codes",(_,_)=>matches.ItemsSource=FindMatches()),B("Clear",(_,_)=>{search.Clear();matches.ItemsSource=FindMatches();})}},matches,H("Add partner code",17),P("Examples: partner name ‘Amina Stores’ or Trade Code ‘TRD-2048’. Select a matching loaded-report row to fill the name and official Trade Code."),new WrapPanel{Children={new StackPanel{Children={new TextBlock{Text="Partner full name"},name}},new StackPanel{Children={new TextBlock{Text="Trade Code"},code}},new StackPanel{Children={new TextBlock{Text="Notes (optional)"},notes}},new StackPanel{Children={new TextBlock{Text="Promo Target"},promoTarget}}}},new WrapPanel{Children={save,saveTarget,B("Refresh",(_,_)=>Load())}}),Brushes.MediumPurple));
-        root.Children.Add(Card(Stack(H("My Partners Result",18),preview,new WrapPanel{Children={share}}),Brushes.DarkCyan));
+        root.Children.Add(Card(Stack(H("My Partners Result",18),preview,new WrapPanel{Children={share,shareCurrentDevices,sharePreviousCircle}}),Brushes.DarkCyan));
         root.Children.Add(Card(Stack(H("Saved My Partners",18),saved),Brushes.SteelBlue));
         root.Children.Add(Card(Stack(H("My Partners result history",18),P("Only actual partner-check results received from supported phone-side workflows may be recorded here. This PC screen does not send SMS or manufacture check outcomes."),history),Brushes.DarkCyan));
         Load();return new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=root};
