@@ -9,6 +9,7 @@ object PartnerDevicePerformanceReport {
         val deviceCode: String,
         val activationCircle: Int?,
         val orscSimSales: Int?,
+        val promoActiveContribution: Int?,
         val promoTargetContributionPercent: Double?
     )
 
@@ -45,24 +46,28 @@ object PartnerDevicePerformanceReport {
             .distinct()
             .mapNotNull { device ->
                 val activation = runCatching {
+                    PaymentEngine.LoadedReports.calculate(device, asOf, companyStore).activations
+                }.getOrNull()?.takeIf { it > 0 }
+                val promoActive = runCatching {
                     PaymentEngine.DeviceMonitor.calculate(device, asOf, deviceStore, companyStore).activations
                 }.getOrNull()?.takeIf { it > 0 }
                 val orsc = runCatching {
                     companyStore.dailyCoverageForDevice(device, orscStart, orscThrough)
                         .values.sumOf { it.coerceAtLeast(0) }
                 }.getOrNull()?.takeIf { it > 0 }
-                if (activation == null && orsc == null) null
+                if (activation == null && orsc == null && promoActive == null) null
                 else DeviceValue(
                     deviceCode = device,
                     activationCircle = activation,
                     orscSimSales = orsc,
-                    promoTargetContributionPercent = if (activation != null && promoTarget != null && promoTarget > 0)
-                        activation * 100.0 / promoTarget else null
+                    promoActiveContribution = promoActive,
+                    promoTargetContributionPercent = if (promoActive != null && promoTarget != null && promoTarget > 0)
+                        promoActive * 100.0 / promoTarget else null
                 )
             }
             .sortedWith(compareByDescending<DeviceValue> { it.activationCircle ?: 0 }.thenBy { it.deviceCode })
             .toList()
-        val active = devices.mapNotNull { it.activationCircle }.takeIf { it.isNotEmpty() }?.sum()
+        val active = devices.mapNotNull { it.promoActiveContribution }.takeIf { it.isNotEmpty() }?.sum()
         return PartnerValue(
             tradeCode = code,
             activationStart = activationStart,
