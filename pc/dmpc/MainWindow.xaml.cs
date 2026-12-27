@@ -1081,7 +1081,13 @@ public partial class MainWindow : Window
                     var lines=new List<string>{
                         "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO TARGET CONTRIBUTION"
                     };
-                    lines.AddRange(report.Devices.Select(row=>$"{row.DeviceCode} | {row.ActivationCircle?.ToString("N0")??"—"} | {row.OrscSimSales?.ToString("N0")??"—"} | {row.PromoTargetContributionPercent?.ToString("0.0",CultureInfo.InvariantCulture)+"%"??"—"}"));
+                    lines.Add($"Partner Promo Target: {report.PromoTarget?.ToString("N0") ?? "Not set"}");
+                    lines.Add($"Partner achievement: {report.PromoActive?.ToString("N0") ?? "Unavailable"} / {report.PromoTarget?.ToString("N0") ?? "—"} ({(report.PromoAchievementPercent.HasValue ? report.PromoAchievementPercent.Value.ToString("0.0") + "%" : "—")})");
+                    lines.AddRange(report.Devices.Select(row => string.Join(" | ",
+                        row.DeviceCode,
+                        row.ActivationCircle?.ToString("N0") ?? "—",
+                        row.OrscSimSales?.ToString("N0") ?? "—",
+                        row.PromoTargetContributionPercent.HasValue ? row.PromoTargetContributionPercent.Value.ToString("0.0") + "%" : "—")));
                     var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"Partner-Device-Performance-{DateTime.Today:yyyyMMdd}.png"};
                     if(dlg.ShowDialog(this)!=true)return;
                     PartnerDeviceReportExporter.SaveCardPng(dlg.FileName,"CURRENT DEVICE PERFORMANCE",$"{report.ActivationStart:dd MMM yyyy} – {report.ActivationThrough:dd MMM yyyy}","",lines);
