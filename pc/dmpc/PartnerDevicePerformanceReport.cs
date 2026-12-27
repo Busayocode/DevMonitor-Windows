@@ -207,8 +207,9 @@ public static class PartnerDeviceReportExporter
         sheet.Cell(2, 1).Value = "Activation Circle"; sheet.Cell(2, 2).Value = $"{report.ActivationStart:yyyy-MM-dd} to {report.ActivationThrough:yyyy-MM-dd}";
         sheet.Cell(3, 1).Value = "ORSC Period"; sheet.Cell(3, 2).Value = $"{report.OrscStart:yyyy-MM-dd} to {report.OrscThrough:yyyy-MM-dd}";
         sheet.Cell(4, 1).Value = "Promo Target"; sheet.Cell(4, 2).Value = report.PromoTarget;
-        sheet.Cell(5, 1).Value = "Partner Achievement"; sheet.Cell(5, 2).Value = report.PromoAchievementPercent;
-        var header = 7;
+        sheet.Cell(5, 1).Value = "Promo Active achieved"; sheet.Cell(5, 2).Value = report.PromoActive;
+        sheet.Cell(6, 1).Value = "Partner Achievement"; sheet.Cell(6, 2).Value = report.PromoAchievementPercent;
+        var header = 8;
         sheet.Cell(header, 1).Value = "Device Code";
         sheet.Cell(header, 2).Value = "Activation Circle";
         sheet.Cell(header, 3).Value = "ORSC SIM Sales";

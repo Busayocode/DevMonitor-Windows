@@ -7970,7 +7970,7 @@ class MainActivity : ComponentActivity() {
                                                                     context, code, report.devices,
                                                                     "${report.activationStart} – ${report.activationEnd}",
                                                                     "${report.orscStart} – ${report.orscEnd}",
-                                                                    report.promoTarget, report.promoAchievementPercent
+                                                                    report.promoTarget, report.promoAchievementPercent, report.promoActive
                                                                 ) { ok ->
                                                                     if (!ok) android.widget.Toast.makeText(context, "Could not create the partner Excel report.", android.widget.Toast.LENGTH_LONG).show()
                                                                 }
@@ -8018,7 +8018,7 @@ class MainActivity : ComponentActivity() {
                                                                 val values = rows.map { PartnerDevicePerformanceReport.DeviceValue(it.deviceCode, it.activation, null, null, null) }
                                                                 if (values.size >= 10) {
                                                                     ReportExportPack.sharePartnerDevicePerformanceExcelAsync(
-                                                                        context, code, values, "$circleStart – $circleEnd", "Not included in historical activation report", null, null, true
+                                                                        context, code, values, "$circleStart – $circleEnd", "Not included in historical activation report", null, null, null, true
                                                                     ) { ok ->
                                                                         if (!ok) android.widget.Toast.makeText(context, "Could not create the previous-circle Excel report.", android.widget.Toast.LENGTH_LONG).show()
                                                                     }
