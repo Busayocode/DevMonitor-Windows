@@ -576,6 +576,8 @@ public partial class MainWindow : Window
         if(old.HasValue && _reportEnd<old.Value){MessageBox.Show(this,$"Older report rejected. Stored coverage ends {old:yyyy-MM-dd}.","DevMonitor");return;}
         var source=_db.GetSetting("last_report_file")??"Imported report";
         _db.ReplaceMonthSnapshot(month,_reportStart,_reportEnd,source,_lastReport);
+        // Preserve the immediately previous completed 26th–25th circle as soon as complete HQ coverage is stored.
+        PartnerDeviceCircleArchive.CapturePreviousCompleted(_db, DateTime.Today);
         _db.AddNotification("Report imported",$"{month:MMMM yyyy} snapshot stored through {_reportEnd:dd MMM yyyy}.","success");
         AppTelemetry.Track("report_snapshot_stored", "local_excel");
         MessageBox.Show(this,"Monthly snapshot stored. Downstream calculations were not automatically refreshed.","DevMonitor",MessageBoxButton.OK,MessageBoxImage.Information);
@@ -1054,7 +1056,7 @@ public partial class MainWindow : Window
                 .ToList();
             return rows;
         }
-        void Load(){matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);
+        void Load(){PartnerDeviceCircleArchive.CapturePreviousCompleted(_db, DateTime.Today);matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);
             dt.Columns.Add("Active",typeof(string));dt.Columns.Add("PromoTarget",typeof(string));dt.Columns.Add("Achievement",typeof(string));dt.Columns.Add("ORSC SIM Sales",typeof(string));dt.Columns.Add("ORSC Period",typeof(string));dt.Columns.Add("ORSC Status",typeof(string));
             foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Active"]=perf.Active?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
             saved.ItemsSource=dt.DefaultView;using var h=conn.CreateCommand();h.CommandText="SELECT partner_name AS Partner,trade_code AS TradeCode,result AS Result,created_at AS Date FROM partner_history WHERE profile=$p ORDER BY id DESC LIMIT 100";h.Parameters.AddWithValue("$p",profile);var hd=new System.Data.DataTable();using var hr=h.ExecuteReader();hd.Load(hr);history.ItemsSource=hd.DefaultView;}
