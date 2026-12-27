@@ -199,12 +199,11 @@ public static class PartnerDeviceReportExporter
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Device Performance");
         sheet.Cell(1, 1).Value = "DevMonitor Partner Device Performance";
-        sheet.Cell(2, 1).Value = "Trade Code"; sheet.Cell(2, 2).Value = report.TradeCode;
-        sheet.Cell(3, 1).Value = "Activation Circle"; sheet.Cell(3, 2).Value = $"{report.ActivationStart:yyyy-MM-dd} to {report.ActivationThrough:yyyy-MM-dd}";
-        sheet.Cell(4, 1).Value = "ORSC Period"; sheet.Cell(4, 2).Value = $"{report.OrscStart:yyyy-MM-dd} to {report.OrscThrough:yyyy-MM-dd}";
-        sheet.Cell(5, 1).Value = "Promo Target"; sheet.Cell(5, 2).Value = report.PromoTarget;
-        sheet.Cell(6, 1).Value = "Partner Achievement"; sheet.Cell(6, 2).Value = report.PromoAchievementPercent;
-        var header = 8;
+        sheet.Cell(2, 1).Value = "Activation Circle"; sheet.Cell(2, 2).Value = $"{report.ActivationStart:yyyy-MM-dd} to {report.ActivationThrough:yyyy-MM-dd}";
+        sheet.Cell(3, 1).Value = "ORSC Period"; sheet.Cell(3, 2).Value = $"{report.OrscStart:yyyy-MM-dd} to {report.OrscThrough:yyyy-MM-dd}";
+        sheet.Cell(4, 1).Value = "Promo Target"; sheet.Cell(4, 2).Value = report.PromoTarget;
+        sheet.Cell(5, 1).Value = "Partner Achievement"; sheet.Cell(5, 2).Value = report.PromoAchievementPercent;
+        var header = 7;
         sheet.Cell(header, 1).Value = "Device Code";
         sheet.Cell(header, 2).Value = "Activation Circle";
         sheet.Cell(header, 3).Value = "ORSC SIM Sales";
@@ -227,11 +226,10 @@ public static class PartnerDeviceReportExporter
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Activation Circle");
         sheet.Cell(1, 1).Value = "Previous Partner Activation Circle";
-        sheet.Cell(2, 1).Value = "Trade Code"; sheet.Cell(2, 2).Value = tradeCode;
-        sheet.Cell(3, 1).Value = "Period"; sheet.Cell(3, 2).Value = $"{start:yyyy-MM-dd} to {end:yyyy-MM-dd}";
-        sheet.Cell(5, 1).Value = "Device Code"; sheet.Cell(5, 2).Value = "Activation";
-        for (var i = 0; i < values.Count; i++) { sheet.Cell(i + 6, 1).Value = values[i].DeviceCode; sheet.Cell(i + 6, 2).Value = values[i].Activation; }
-        sheet.Columns().AdjustToContents(); sheet.SheetView.FreezeRows(5); workbook.SaveAs(path);
+        sheet.Cell(2, 1).Value = "Period"; sheet.Cell(2, 2).Value = $"{start:yyyy-MM-dd} to {end:yyyy-MM-dd}";
+        sheet.Cell(4, 1).Value = "Device Code"; sheet.Cell(4, 2).Value = "Activation";
+        for (var i = 0; i < values.Count; i++) { sheet.Cell(i + 5, 1).Value = values[i].DeviceCode; sheet.Cell(i + 5, 2).Value = values[i].Activation; }
+        sheet.Columns().AdjustToContents(); sheet.SheetView.FreezeRows(4); workbook.SaveAs(path);
     }
 
     public static void SaveCardPng(string path, string title, string period, string tradeCode, IEnumerable<string> lines)
@@ -239,7 +237,8 @@ public static class PartnerDeviceReportExporter
         var stack = new StackPanel { Margin = new Thickness(34), Background = Brushes.White };
         stack.Children.Add(new TextBlock { Text = "DEVMonitor", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0, 132, 61)), Margin = new Thickness(0, 0, 0, 10) });
         stack.Children.Add(new TextBlock { Text = title, FontSize = 28, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(18, 35, 58)), TextWrapping = TextWrapping.Wrap });
-        stack.Children.Add(new TextBlock { Text = $"Trade Code: {tradeCode}", FontSize = 14, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 8, 0, 2) });
+        if (!string.IsNullOrWhiteSpace(tradeCode))
+            stack.Children.Add(new TextBlock { Text = $"Trade Code: {tradeCode}", FontSize = 14, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 8, 0, 2) });
         stack.Children.Add(new TextBlock { Text = period, FontSize = 14, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 0, 0, 18) });
         foreach (var line in lines)
             stack.Children.Add(new TextBlock { Text = line, FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(35, 50, 68)), Margin = new Thickness(0, 4, 0, 4), TextWrapping = TextWrapping.Wrap });
