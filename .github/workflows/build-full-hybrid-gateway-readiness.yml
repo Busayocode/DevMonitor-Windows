@@ -199,3 +199,5 @@ jobs:
 # Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
 
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
+
+# v392 durable retry queue for unresolved 3030 responses across device, pause, and partner polling.
