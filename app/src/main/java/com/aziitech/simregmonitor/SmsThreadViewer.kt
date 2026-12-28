@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import java.time.Instant
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -103,6 +105,11 @@ fun SmsThreadViewer(
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var refreshCount by remember { mutableIntStateOf(0) }
+    var selectedDeviceCode by remember { mutableStateOf("") }
+    var comparisonBusy by remember { mutableStateOf(false) }
+    var comparisonResults by remember { mutableStateOf<List<SmsHistoricalCandidateScore>>(emptyList()) }
+    var comparisonNote by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val timeFormat = remember { SimpleDateFormat("MMM d, yyyy • h:mm:ss a", Locale.getDefault()) }
 
     LaunchedEffect(refreshCount) {
@@ -147,6 +154,72 @@ fun SmsThreadViewer(
         }
         if (loading && messages.isEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Historical performance comparison", fontWeight = FontWeight.Bold)
+                Text("Enter the device code to compare every received 3030 result against that device's earlier daily history.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = selectedDeviceCode,
+                    onValueChange = { selectedDeviceCode = it.uppercase(Locale.US) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Device code (e.g. GLO-GD-273M)") }
+                )
+                Button(
+                    onClick = {
+                        val code = canonicalDeviceCode(selectedDeviceCode)
+                        if (code.isBlank() || messages.none { it.direction == SmsThreadMessage.Direction.INCOMING }) {
+                            comparisonNote = "Enter a device code and load at least one received 3030 response."
+                        } else {
+                            scope.launch {
+                                comparisonBusy = true
+                                comparisonNote = ""
+                                comparisonResults = withContext(Dispatchers.IO) {
+                                    val store = DatabaseStore(context.applicationContext)
+                                    val history = store.observationsForCode(code, 60)
+                                    messages.filter { it.direction == SmsThreadMessage.Direction.INCOMING }
+                                        .map { SmsHistoricalComparison.evaluate(it, code, history) }
+                                        .sortedWith(compareByDescending<SmsHistoricalCandidateScore> { it.score ?: -1 }.thenByDescending { it.messageId })
+                                }
+                                comparisonNote = if (comparisonResults.none { it.score != null }) {
+                                    "No comparable historical baseline was found. This is not an assignment."
+                                } else {
+                                    "Ranked by historical similarity only. No SMS response has been assigned or changed."
+                                }
+                                comparisonBusy = false
+                            }
+                        }
+                    },
+                    enabled = !comparisonBusy && !loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (comparisonBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("Compare received responses with history")
+                }
+                if (comparisonNote.isNotBlank()) Text(comparisonNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                comparisonResults.forEachIndexed { index, candidate ->
+                    Divider()
+                    Text(
+                        "Candidate ${index + 1} • ${timeFormat.format(Date(candidate.result.receivedAt.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrDefault(0L) }))}",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        candidate.score?.let { "Historical similarity: $it/100 • ${candidate.historyDays} earlier daily records • ${candidate.comparedMetrics} fields" }
+                            ?: "Not scored • ${candidate.historyDays} earlier daily records",
+                        color = if (candidate.score != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Today ${candidate.result.today ?: "—"}  |  MTD ${candidate.result.mtd ?: "—"}  |  Active ${candidate.result.active ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Bar 48 ${candidate.result.bar48 ?: "—"}  |  Bar 96 ${candidate.result.bar96 ?: "—"}  |  Duplicates ${candidate.result.duplicates ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(candidate.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         if (!loading && messages.isEmpty() && error.isBlank()) {
             Text("No sent or received 3030 messages were found in the last 30 days.")
