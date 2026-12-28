@@ -1742,6 +1742,7 @@ class MainActivity : ComponentActivity() {
         var showFiles by remember { mutableStateOf(false) }
         var showSimMenu by remember { mutableStateOf(false) }
         var showLogViewer by remember { mutableStateOf(false) }
+        var showBusayosPerspective by remember { mutableStateOf(false) }
         var logVersion by remember { mutableIntStateOf(0) }
         var showSmsDisclosure by remember { mutableStateOf(false) }
         // Avoid repeatedly reopening the inbox-permission disclosure if the user
@@ -4423,6 +4424,21 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        if (showBusayosPerspective) {
+            Dialog(onDismissRequest = { showBusayosPerspective = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f),
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    SmsThreadViewer(
+                        onClose = { showBusayosPerspective = false },
+                        onRequestPermission = { requestSmsPermissions() }
+                    )
+                }
+            }
+        }
+
         if (showLogViewer) {
             LaunchedEffect(Unit) {
                 SmsInbox.refreshRecovery(this@MainActivity)
@@ -6769,6 +6785,15 @@ class MainActivity : ComponentActivity() {
                                 onClick = {
                                     drawerScope.launch { drawerState.close() }
                                     showAbout = true
+                                }
+                            )
+                            NavigationDrawerItem(
+                                label = { Text("Busayo's Perspective", fontWeight = FontWeight.SemiBold) },
+                                selected = false,
+                                icon = { Text("↔") },
+                                onClick = {
+                                    drawerScope.launch { drawerState.close() }
+                                    showBusayosPerspective = true
                                 }
                             )
                             NavigationDrawerItem(
