@@ -6,6 +6,7 @@ source = Path("app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt").re
 gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
 manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
 inbox = Path("app/src/main/java/com/aziitech/simregmonitor/SmsReceiver.kt").read_text(encoding="utf-8")
+thread = Path("app/src/main/java/com/aziitech/simregmonitor/SmsThreadViewer.kt").read_text(encoding="utf-8")
 
 required = [
     'private const val DEFAULT_SMS_DESTINATION = "3030"',
@@ -64,4 +65,19 @@ for token in diagnostics:
 if "fun systemInbox(context: Context, since: Long): List<ReceivedSms>?" not in inbox:
     raise SystemExit("Inbox query must distinguish provider failure (null) from a successful empty result.")
 
-print("Full Android is 3030-only, declares the required SMS permissions, targets API 23 with desugaring, and exposes inbox recovery outcomes/errors.")
+thread_requirements = [
+    "Telephony.Sms.CONTENT_URI",
+    "Telephony.Sms.MESSAGE_TYPE_INBOX",
+    "Telephony.Sms.MESSAGE_TYPE_SENT",
+    "SmsResponseCorrelationEngine.isServiceSender(address)",
+    "Busayo's Perspective",
+    "Read-only view of Android's SMS database",
+]
+for token in thread_requirements:
+    if token not in thread:
+        raise SystemExit(f"Missing Busayo's Perspective thread-view invariant: {token}")
+
+if "Busayo's Perspective" not in source:
+    raise SystemExit("Busayo's Perspective is not connected to the Full app navigation.")
+
+print("Full Android is 3030-only, exposes inbox recovery diagnostics, and includes the read-only sent/received 3030 thread inspector.")
