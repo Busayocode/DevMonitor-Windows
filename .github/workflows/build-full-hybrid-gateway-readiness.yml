@@ -203,3 +203,5 @@ jobs:
 # v392 durable retry queue for unresolved 3030 responses across device, pause, and partner polling.
 
 # v392 build: verify durable unresolved-response queue and package version 392.
+
+# v392 pause guard: a pending reply must not perpetually extend the four-minute hold.
