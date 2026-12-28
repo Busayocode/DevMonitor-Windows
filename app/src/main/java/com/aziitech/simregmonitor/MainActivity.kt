@@ -3414,6 +3414,7 @@ class MainActivity : ComponentActivity() {
                                     val request = decision.request ?: continue
                                     val parsed = SmsParser.parse(request.code, sms.body, formatTime(sms.receivedAt))
                                     if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                        checkerStore.markSmsQueryAttemptResolved(request.requestId, sms.receivedAt)
                                         val previous = records[request.code]
                                         if (previous == null || previous.status !in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND)) {
                                             val previousMtd = activeSmsHistoryStore.recordsForCode(request.code)
@@ -3620,6 +3621,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     if (originalRequest.requestId == queryAttemptId || originalRequest.code == code) {
                                         if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                            checkerStore.markSmsQueryAttemptResolved(originalRequest.requestId, sms.receivedAt)
                                             consumedSmsResponseIds.add(sms.id)
                                             matched = parsed
                                             break
@@ -3629,6 +3631,7 @@ class MainActivity : ComponentActivity() {
                                         responseDeadline = maxOf(responseDeadline, until)
                                         message = "Questionable 3030 response for $code — new sends paused for four minutes; still listening for the original reply."
                                     } else if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
+                                        checkerStore.markSmsQueryAttemptResolved(originalRequest.requestId, sms.receivedAt)
                                         val previous = records[originalRequest.code]
                                         if (previous == null || previous.status !in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND)) {
                                             val previousMtd = activeSmsHistoryStore.recordsForCode(originalRequest.code)
@@ -5447,6 +5450,7 @@ class MainActivity : ComponentActivity() {
                                 if ((request.requestId == queryAttemptId || request.code == cleanTradeCode) &&
                                     (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND)
                                 ) {
+                                    partnerCheckerStore.markSmsQueryAttemptResolved(request.requestId, sms.receivedAt)
                                     consumedResponseIds.add(sms.id)
                                     matched = parsed
                                     break
