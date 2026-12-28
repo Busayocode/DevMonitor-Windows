@@ -15,6 +15,7 @@ on:
       - fix-full-foreground-service-promotion-v376
       - feature/device-partner-code-rules-all-apps
       - experiment/sms-3030-independent-reconciliation
+      - experiment/busayos-perspective
     paths:
       - 'app/**'
       - 'hybrid-core/**'
@@ -199,3 +200,5 @@ jobs:
 # Packaging trigger: rebuild this deliverable from the synchronized latest feature-branch source.
 
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
+
+# Busayo's Perspective: inspect both SENT and INBOX rows for the 3030 SMS conversation.
