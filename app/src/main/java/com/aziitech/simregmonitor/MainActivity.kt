@@ -2634,6 +2634,7 @@ class MainActivity : ComponentActivity() {
                 val todayStart = dayStartMillis()
                 val recoveryStart = todayStart - SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS
                 val messages = SmsInbox.systemInbox(this@MainActivity, recoveryStart)
+                    .orEmpty()
                     .filter { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
                     .filter { sms ->
                         val responseCode = SmsParser.extractCode(sms.body).orEmpty()
