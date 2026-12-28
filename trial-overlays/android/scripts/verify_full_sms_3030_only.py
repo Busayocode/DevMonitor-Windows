@@ -53,15 +53,15 @@ if "android.permission.GET_ACCOUNTS" in manifest:
 diagnostics = [
     'private const val TAG = "DevMonitorSmsInbox"',
     'Inbox recovery query failed: ContentResolver returned a null cursor',
-    'Inbox recovery query failed: ${error.javaClass.simpleName}: ${error.message}',
+    'Inbox recovery query failed: $detail',
     'Inbox recovery query succeeded: rows=${out.size}, serviceSenderRows=$serviceCount',
-    'Inbox recovery: serviceMessages=${systemMessages.size}, imported=$imported, duplicates=$duplicates',
+    'Inbox recovery: rows=${queried.size}, serviceMessages=${serviceMessages.size}, imported=$imported, duplicates=$duplicates',
     'Inbox recovery skipped: READ_SMS permission is not granted',
 ]
 for token in diagnostics:
     if token not in inbox:
         raise SystemExit(f"Missing SMS inbox recovery diagnostic: {token}")
-if "runCatching" in inbox:
-    raise SystemExit("Silent runCatching remains in SMS inbox recovery; failures must be logged.")
+if "private fun systemInbox(context: Context, since: Long): List<ReceivedSms>?" not in inbox:
+    raise SystemExit("Inbox query must distinguish provider failure (null) from a successful empty result.")
 
 print("Full Android is 3030-only, declares the required SMS permissions, targets API 23 with desugaring, and exposes inbox recovery outcomes/errors.")
