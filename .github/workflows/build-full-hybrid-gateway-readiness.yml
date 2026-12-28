@@ -180,8 +180,8 @@ jobs:
       - name: Publish signed Full DevMonitor APK as a GitHub Release asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: full-devmonitor-v${{ env.FULL_VERSION_CODE }}
-          name: DevMonitor Full v${{ env.FULL_VERSION_CODE }}
+          tag_name: full-devmonitor-v${{ env.FULL_VERSION_CODE }}-former-reconciliation
+          name: DevMonitor Full v${{ env.FULL_VERSION_CODE }} — Former Reconciliation Fallback
           body: |
             Full DevMonitor v${{ env.FULL_VERSION_CODE }} — SMS service is restricted to 3030. Non-3030 destinations are rejected at the send boundary.
 
@@ -205,3 +205,5 @@ jobs:
 # v392 build: verify durable unresolved-response queue and package version 392.
 
 # v392 pause guard: a pending reply must not perpetually extend the four-minute hold.
+
+# Fallback rebuild: preserve former independent-reconciliation branch APK under a branch-unique release tag.
