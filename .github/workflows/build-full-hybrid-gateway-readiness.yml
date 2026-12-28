@@ -202,3 +202,5 @@ jobs:
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
 
 # Busayo's Perspective: inspect both SENT and INBOX rows for the 3030 SMS conversation.
+
+# Busayo's Perspective v392: read-only 3030 thread plus manual historical-performance candidate comparison.
