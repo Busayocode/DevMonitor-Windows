@@ -3368,9 +3368,10 @@ class MainActivity : ComponentActivity() {
                 val pendingSmsResponseIds = mutableSetOf<Long>().apply {
                     addAll(reconciliationPrefs.getStringSet("pending_sms_response_ids", emptySet()).orEmpty().mapNotNull(String::toLongOrNull))
                 }
-                fun persistPendingSmsResponse(id: Long, pending: Boolean) {
-                    if (pending) pendingSmsResponseIds.add(id) else pendingSmsResponseIds.remove(id)
+                fun persistPendingSmsResponse(id: Long, pending: Boolean): Boolean {
+                    val changed = if (pending) pendingSmsResponseIds.add(id) else pendingSmsResponseIds.remove(id)
                     reconciliationPrefs.edit().putStringSet("pending_sms_response_ids", pendingSmsResponseIds.map(Long::toString).toSet()).apply()
+                    return changed
                 }
                 // Persist the local-inbox cursor so late replies arriving between operations
                 // or across an app restart are still available for reconciliation.
@@ -5404,9 +5405,10 @@ class MainActivity : ComponentActivity() {
                 val partnerPendingSmsResponseIds = mutableSetOf<Long>().apply {
                     addAll(reconciliationPrefs.getStringSet("partner_pending_sms_response_ids", emptySet()).orEmpty().mapNotNull(String::toLongOrNull))
                 }
-                fun persistPartnerPendingSmsResponse(id: Long, pending: Boolean) {
-                    if (pending) partnerPendingSmsResponseIds.add(id) else partnerPendingSmsResponseIds.remove(id)
+                fun persistPartnerPendingSmsResponse(id: Long, pending: Boolean): Boolean {
+                    val changed = if (pending) partnerPendingSmsResponseIds.add(id) else partnerPendingSmsResponseIds.remove(id)
                     reconciliationPrefs.edit().putStringSet("partner_pending_sms_response_ids", partnerPendingSmsResponseIds.map(Long::toString).toSet()).apply()
+                    return changed
                 }
                 val latestPartnerInboxId = SmsInbox.latestId(this@MainActivity)
                 var lastId = reconciliationPrefs.getLong("partner_last_processed_sms_id", latestPartnerInboxId)
