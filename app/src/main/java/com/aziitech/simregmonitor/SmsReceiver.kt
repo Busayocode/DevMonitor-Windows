@@ -11,6 +11,12 @@ import androidx.core.content.ContextCompat
 object SmsInbox {
     data class ReceivedSms(val sender: String, val body: String, val receivedAt: Long, val id: Long)
 
+    private const val SYSTEM_INBOX_SYNC_INTERVAL_MS = 2_000L
+    private const val SYSTEM_INBOX_LOOKBACK_MS = 10 * 60 * 1000L
+    private const val DUPLICATE_TIME_TOLERANCE_MS = 15_000L
+    private val syncLock = Any()
+    @Volatile private var lastSystemInboxSyncAt = 0L
+
     // Every inbox lookup can happen repeatedly while a query is waiting for a 3030 reply.
     // Always close the temporary SQLiteOpenHelper so polling does not accumulate open DB handles.
     private inline fun <T> withStore(context: Context, block: (StateStore) -> T): T {
@@ -23,12 +29,55 @@ object SmsInbox {
     }
 
     fun add(context: Context, sender: String, body: String, receivedAt: Long): ReceivedSms =
-        withStore(context) { store ->
-            val id = store.addSms(sender, body, receivedAt)
-            ReceivedSms(sender, body, receivedAt, id)
+        synchronized(syncLock) {
+            withStore(context) { store ->
+                val id = store.addSms(sender, body, receivedAt)
+                ReceivedSms(sender, body, receivedAt, id)
+            }
         }
 
-    fun after(context: Context, id: Long): List<ReceivedSms> = withStore(context) { it.smsAfter(id) }
+    /**
+     * Keep the live listener's local cursor/table as its single source of events,
+     * but backfill it from Android's real inbox while a request is being monitored.
+     * This closes the gap where the SMS reaches Messages but the SMS_RECEIVED
+     * broadcast was not captured by DevMonitor.
+     */
+    fun after(context: Context, id: Long): List<ReceivedSms> {
+        syncSystemInboxIntoCaptureTable(context)
+        return withStore(context) { it.smsAfter(id) }
+    }
+
+    private fun syncSystemInboxIntoCaptureTable(context: Context) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return
+
+        synchronized(syncLock) {
+            val now = System.currentTimeMillis()
+            if (now - lastSystemInboxSyncAt < SYSTEM_INBOX_SYNC_INTERVAL_MS) return
+            lastSystemInboxSyncAt = now
+
+            val systemMessages = systemInbox(
+                context,
+                (now - SYSTEM_INBOX_LOOKBACK_MS).coerceAtLeast(0L)
+            ).filter { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
+                .sortedBy { it.receivedAt }
+            if (systemMessages.isEmpty()) return
+
+            withStore(context) { store ->
+                val knownMessages = store.allSms().toMutableList()
+                for (message in systemMessages) {
+                    val duplicate = knownMessages.any { known ->
+                        known.sender.filter(Char::isDigit) == message.sender.filter(Char::isDigit) &&
+                            known.body.trim() == message.body.trim() &&
+                            kotlin.math.abs(known.receivedAt - message.receivedAt) <= DUPLICATE_TIME_TOLERANCE_MS
+                    }
+                    if (!duplicate) {
+                        val localId = store.addSms(message.sender, message.body, message.receivedAt)
+                        knownMessages.add(ReceivedSms(message.sender, message.body, message.receivedAt, localId))
+                    }
+                }
+            }
+        }
+    }
     fun all(context: Context): List<ReceivedSms> = withStore(context) { it.allSms() }
     fun latestId(context: Context): Long = withStore(context) { it.latestSmsId() }
 
