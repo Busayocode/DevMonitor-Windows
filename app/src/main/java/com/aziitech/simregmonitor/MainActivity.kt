@@ -2302,11 +2302,13 @@ class MainActivity : ComponentActivity() {
             }
             val needed = listOf(
                 Manifest.permission.SEND_SMS,
-                Manifest.permission.RECEIVE_SMS
+                Manifest.permission.RECEIVE_SMS,
+                Manifest.permission.READ_SMS
             ).filterNot(::hasPermission)
             if (needed.isNotEmpty()) {
-                // Request SMS access only in the context of the user-initiated
-                // batch automation feature, after a clear disclosure.
+                // Live inbox recovery requires READ_SMS in addition to the
+                // existing send/receive permissions. Request all three only
+                // in the context of the user-initiated batch operation.
                 showSmsDisclosure = true
             }
         }
