@@ -66,10 +66,7 @@ object SmsInbox {
             context.applicationContext, Manifest.permission.READ_SMS
         ) == PackageManager.PERMISSION_GRANTED
         val current = diagnostics
-        return current.copy(
-            permissionGranted = granted,
-            localRows = runCatching { withStore(context) { it.smsCount() } }.getOrDefault(-1)
-        )
+        return current.copy(permissionGranted = granted)
     }
 
     private fun syncSystemInboxIntoCaptureTable(context: Context) {
