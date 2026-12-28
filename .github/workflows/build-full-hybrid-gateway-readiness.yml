@@ -1,6 +1,7 @@
 name: DevMonitor Full APK — Hybrid Gateway Readiness Fix
 # Full APK release; all release identity is derived from app/build.gradle.kts.
 # v376 foreground service promotion fix
+# v391 shared inbox recovery API and nullable provider result correction
 
 on:
   push:
