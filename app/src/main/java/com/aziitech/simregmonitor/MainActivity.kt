@@ -3456,16 +3456,18 @@ class MainActivity : ComponentActivity() {
                                         consumedSmsResponseIds.add(sms.id)
                                         persistPendingSmsResponse(sms.id, false)
                                     } else {
-                                        persistPendingSmsResponse(sms.id, true)
-                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                        if (persistPendingSmsResponse(sms.id, true)) {
+                                            val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                            reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                        }
                                     }
                                 }
                                 SmsCorrelationStatus.AMBIGUOUS,
                                 SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
-                                    persistPendingSmsResponse(sms.id, true)
-                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                    if (persistPendingSmsResponse(sms.id, true)) {
+                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                    }
                                 }
                                 SmsCorrelationStatus.DUPLICATE,
                                 SmsCorrelationStatus.WRONG_SENDER -> persistPendingSmsResponse(sms.id, false)
@@ -3641,10 +3643,11 @@ class MainActivity : ComponentActivity() {
                                             matched = parsed
                                             break
                                         }
-                                        persistPendingSmsResponse(sms.id, true)
-                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
-                                        responseDeadline = maxOf(responseDeadline, until)
+                                        if (persistPendingSmsResponse(sms.id, true)) {
+                                            val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                            reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                            responseDeadline = maxOf(responseDeadline, until)
+                                        }
                                         message = "Questionable 3030 response for $code — new sends paused for four minutes; still listening for the original reply."
                                     } else if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
                                         val previous = records[originalRequest.code]
@@ -3680,20 +3683,22 @@ class MainActivity : ComponentActivity() {
                                         consumedSmsResponseIds.add(sms.id)
                                         persistPendingSmsResponse(sms.id, false)
                                     } else {
-                                        persistPendingSmsResponse(sms.id, true)
-                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
-                                        responseDeadline = maxOf(responseDeadline, until)
+                                        if (persistPendingSmsResponse(sms.id, true)) {
+                                            val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                            reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                            responseDeadline = maxOf(responseDeadline, until)
+                                        }
                                         message = "Questionable late 3030 response for ${originalRequest.code} — preserved as unresolved; new sends paused for four minutes."
                                     }
                                 }
 
                                 SmsCorrelationStatus.AMBIGUOUS,
                                 SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
-                                    persistPendingSmsResponse(sms.id, true)
-                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
-                                    responseDeadline = maxOf(responseDeadline, until)
+                                    if (persistPendingSmsResponse(sms.id, true)) {
+                                        val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                        reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                        responseDeadline = maxOf(responseDeadline, until)
+                                    }
                                     message = "Questionable 3030 response — no forced device assignment was made. New sends paused for four minutes while in-flight replies are reconciled."
                                 }
                                 SmsCorrelationStatus.NO_CANDIDATE -> {
@@ -5473,18 +5478,20 @@ class MainActivity : ComponentActivity() {
                                     matched = parsed
                                     break
                                 }
-                                persistPartnerPendingSmsResponse(sms.id, true)
-                                val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                reconciliationPrefs.edit().putLong("pause_until", until).apply()
-                                responseDeadline = maxOf(responseDeadline, until)
+                                if (persistPartnerPendingSmsResponse(sms.id, true)) {
+                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                    responseDeadline = maxOf(responseDeadline, until)
+                                }
                                 message = "Questionable 3030 partner-summary response — new sends paused for four minutes while the original reply is reconciled."
                             }
                             SmsCorrelationStatus.AMBIGUOUS,
                             SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
-                                persistPartnerPendingSmsResponse(sms.id, true)
-                                val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
-                                reconciliationPrefs.edit().putLong("pause_until", until).apply()
-                                responseDeadline = maxOf(responseDeadline, until)
+                                if (persistPartnerPendingSmsResponse(sms.id, true)) {
+                                    val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                                    reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                                    responseDeadline = maxOf(responseDeadline, until)
+                                }
                                 message = "Questionable 3030 partner-summary response — no forced assignment was made; new sends paused for four minutes."
                             }
                             SmsCorrelationStatus.NO_CANDIDATE -> {
