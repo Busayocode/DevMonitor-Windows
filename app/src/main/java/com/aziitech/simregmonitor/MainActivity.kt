@@ -4424,17 +4424,46 @@ class MainActivity : ComponentActivity() {
 
         if (showLogViewer) {
             LaunchedEffect(Unit) {
+                SmsInbox.refreshRecovery(this@MainActivity)
                 while (showLogViewer) {
                     delay(500L)
                     logVersion++
                 }
             }
+            val recovery = remember(logVersion) { SmsInbox.recoveryDiagnostics(this@MainActivity) }
             val visibleLogs = remember(logVersion) { DevMonitorLogger.snapshot() }
             AlertDialog(
                 onDismissRequest = { showLogViewer = false },
                 title = { Text("DevMonitor Log") },
                 text = {
                     Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            "SMS INBOX RECOVERY DIAGNOSTICS",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "READ_SMS: ${if (recovery.permissionGranted) "ALLOWED" else "NOT ALLOWED"}  •  Inbox query: ${recovery.queryStatus}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Inbox rows: ${recovery.totalRows}  •  3030 rows: ${recovery.serviceRows}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        )
+                        Text(
+                            "Imported: ${recovery.imported}  •  Duplicates: ${recovery.duplicates}  •  Local SMS rows: ${recovery.localRows}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        )
+                        if (recovery.lastError.isNotBlank()) {
+                            Text("Inbox error: ${recovery.lastError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(
+                            if (recovery.checkedAt > 0L) "Last checked: ${formatTime(recovery.checkedAt)}" else "Inbox has not been checked yet.",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        HorizontalDivider()
                         Text(
                             "Recent import, database, screen and error events. Up to 400 entries are kept for this session.",
                             style = MaterialTheme.typography.bodySmall
