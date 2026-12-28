@@ -1744,6 +1744,9 @@ class MainActivity : ComponentActivity() {
         var showLogViewer by remember { mutableStateOf(false) }
         var logVersion by remember { mutableIntStateOf(0) }
         var showSmsDisclosure by remember { mutableStateOf(false) }
+        // Avoid repeatedly reopening the inbox-permission disclosure if the user
+        // declines READ_SMS; broadcast-based SMS capture can still operate.
+        var smsRecoveryPermissionPrompted by remember { mutableStateOf(false) }
         // A user can start a DevMonitor run before Android has granted SMS access.
         // Keep that exact run request alive while the disclosure/permission UI is shown,
         // then resume it automatically once SEND_SMS + RECEIVE_SMS are granted.
@@ -2309,6 +2312,7 @@ class MainActivity : ComponentActivity() {
                 // Live inbox recovery requires READ_SMS in addition to the
                 // existing send/receive permissions. Request all three only
                 // in the context of the user-initiated batch operation.
+                smsRecoveryPermissionPrompted = true
                 showSmsDisclosure = true
             }
         }
@@ -2788,9 +2792,10 @@ class MainActivity : ComponentActivity() {
             // The live listener now recovers replies from Android's actual inbox.
             // Ask for READ_SMS before starting when send/receive access was already
             // granted through an earlier app version.
-            if (!smsRecoveryPermissionOk) {
+            if (!smsRecoveryPermissionOk && !smsRecoveryPermissionPrompted) {
                 pendingSmsRunCodes = requestedCodes
                 pendingSmsRunRetryOnly = retryOnly
+                smsRecoveryPermissionPrompted = true
                 showSmsDisclosure = true
                 message = "Inbox recovery permission is needed to check both captured SMS and the phone's Messages inbox."
                 return
