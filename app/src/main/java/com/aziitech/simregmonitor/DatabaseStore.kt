@@ -64,6 +64,7 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
         db.execSQL("CREATE TABLE IF NOT EXISTS sms_query_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT,operation_id TEXT NOT NULL,code TEXT NOT NULL,destination TEXT NOT NULL,sent_at INTEGER NOT NULL,attempt INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_query_code ON sms_query_attempts(code,sent_at)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_sms_query_operation ON sms_query_attempts(operation_id)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS resolved_sms_query_attempts(request_id INTEGER PRIMARY KEY,resolved_at INTEGER NOT NULL)")
     }
     private fun createAnalytics(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS daily_observations(code TEXT NOT NULL,obs_date TEXT NOT NULL,ownership TEXT NOT NULL,today INTEGER,mtd INTEGER,active INTEGER,bar48 INTEGER,bar96 INTEGER,duplicates INTEGER,monthly_target INTEGER,received_at TEXT,PRIMARY KEY(code,obs_date))")
@@ -90,6 +91,7 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
         if (oldVersion < 12) createOperationalTaskTable(db)
         if (oldVersion < 13) createOperationalNoteTable(db)
         if (oldVersion < 14) createSyncTombstoneTable(db)
+        if (oldVersion < 16) db.execSQL("CREATE TABLE IF NOT EXISTS resolved_sms_query_attempts(request_id INTEGER PRIMARY KEY,resolved_at INTEGER NOT NULL)")
     }
 
     private fun createSyncTombstoneTable(db: SQLiteDatabase) {
@@ -223,6 +225,7 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
     fun clearSms()=writableDatabase.delete("sms_inbox",null,null)
     fun recordSmsQuery(operationId:String,code:String,destination:String,sentAt:Long,attempt:Int):Long = writableDatabase.insert("sms_query_attempts",null,ContentValues().apply{put("operation_id",operationId);put("code",canonicalDeviceCode(code));put("destination",destination);put("sent_at",sentAt);put("attempt",attempt)})
     data class SmsQueryAttempt(val id:Long,val operationId:String,val code:String,val destination:String,val sentAt:Long,val attempt:Int)
+    fun markSmsQueryAttemptResolved(requestId:Long,resolvedAt:Long=System.currentTimeMillis()) { writableDatabase.execSQL("INSERT OR REPLACE INTO resolved_sms_query_attempts(request_id,resolved_at) VALUES(?,?)",arrayOf(requestId,resolvedAt)) }
     fun smsQueryAttemptsForCodes(codes:List<String>, since:Long=0L):List<SmsQueryAttempt>{
         // Keep comfortably below SQLite's 999-variable limit on older Android releases.
         // One additional bind parameter is used for the since timestamp.
@@ -233,7 +236,7 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
             val placeholders = chunk.joinToString(","){"?"}
             val args = (chunk + since.toString()).toTypedArray()
             readableDatabase.rawQuery(
-                "SELECT id,operation_id,code,destination,sent_at,attempt FROM sms_query_attempts WHERE code IN ($placeholders) AND sent_at>=? ORDER BY sent_at",
+                "SELECT q.id,q.operation_id,q.code,q.destination,q.sent_at,q.attempt FROM sms_query_attempts q WHERE q.code IN ($placeholders) AND q.sent_at>=? AND NOT EXISTS (SELECT 1 FROM resolved_sms_query_attempts r WHERE r.request_id=q.id) ORDER BY q.sent_at",
                 args
             ).use { c ->
                 while(c.moveToNext()) out.add(SmsQueryAttempt(c.getLong(0),c.getString(1),c.getString(2),c.getString(3),c.getLong(4),c.getInt(5)))
@@ -463,7 +466,7 @@ class DatabaseStore(private val context: Context, private val actualDatabaseName
     private fun recordToJson(r:QueryRecord)=JSONObject().put("code",r.code).put("type",r.type.name).put("attempt",r.attempt).put("repetitionsSent",r.repetitionsSent).put("responseCount",r.responseCount).put("status",r.status.name).put("error",r.error).put("firstAttemptStatus",r.firstAttemptStatus?.name).put("completedAt",r.completedAt).put("qualityWarning",r.qualityWarning).put("result",r.result?.let{resultToJson(it)})
     private fun jsonToRecord(o:JSONObject)=QueryRecord(o.optString("code"),runCatching{QueryType.valueOf(o.optString("type"))}.getOrDefault(QueryType.UNKNOWN),o.optInt("attempt",1),o.optInt("repetitionsSent",0),o.optInt("responseCount",0),runCatching{AttemptStatus.valueOf(o.optString("status"))}.getOrDefault(AttemptStatus.QUEUED),o.optJSONObject("result")?.let{jsonToResult(it)},o.optString("error").takeIf{it.isNotBlank()&&it!="null"},o.optString("firstAttemptStatus").takeIf{it.isNotBlank()}?.let{runCatching{AttemptStatus.valueOf(it)}.getOrNull()},o.optLong("completedAt",System.currentTimeMillis()),o.optString("qualityWarning").takeIf{it.isNotBlank()&&it!="null"})
     private fun optInt(o:JSONObject,key:String):Int?=if(o.isNull(key))null else o.optInt(key)
-    companion object{private const val DB_NAME="simreg_monitor.db";private const val DB_VERSION=15;const val SETTING_RETENTION_MONTHS="retention_months"}
+    companion object{private const val DB_NAME="simreg_monitor.db";private const val DB_VERSION=16;const val SETTING_RETENTION_MONTHS="retention_months"}
 }
 data class DatabaseCode(val code:String,val type:String,val archived:Boolean,val updatedAt:Long)
 
