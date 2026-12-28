@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Telephony
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,6 +17,7 @@ object SmsInbox {
     private const val SYSTEM_INBOX_SYNC_INTERVAL_MS = 2_000L
     private const val SYSTEM_INBOX_LOOKBACK_MS = 10 * 60 * 1000L
     private const val DUPLICATE_TIME_TOLERANCE_MS = 15_000L
+    private const val TAG = "DevMonitorSmsInbox"
     private val syncLock = Any()
     @Volatile private var lastSystemInboxSyncAt = 0L
 
@@ -56,7 +58,10 @@ object SmsInbox {
      * query is still in flight.
      */
     private fun syncSystemInboxIntoCaptureTable(context: Context) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Inbox recovery skipped: READ_SMS permission is not granted")
+            return
+        }
 
         synchronized(syncLock) {
             val now = System.currentTimeMillis()
@@ -68,8 +73,13 @@ object SmsInbox {
                 (now - SYSTEM_INBOX_LOOKBACK_MS).coerceAtLeast(0L)
             ).filter { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
                 .sortedBy { it.receivedAt }
-            if (systemMessages.isEmpty()) return
+            if (systemMessages.isEmpty()) {
+                Log.i(TAG, "Inbox recovery query succeeded: no 3030 service messages in the last ${SYSTEM_INBOX_LOOKBACK_MS / 1000}s")
+                return
+            }
 
+            var imported = 0
+            var duplicates = 0
             withStore(context) { store ->
                 val knownMessages = store.allSms().toMutableList()
                 for (message in systemMessages) {
@@ -81,9 +91,13 @@ object SmsInbox {
                     if (!duplicate) {
                         val localId = store.addSms(message.sender, message.body, message.receivedAt)
                         knownMessages.add(ReceivedSms(message.sender, message.body, message.receivedAt, localId))
+                        imported++
+                    } else {
+                        duplicates++
                     }
                 }
             }
+            Log.i(TAG, "Inbox recovery: serviceMessages=${systemMessages.size}, imported=$imported, duplicates=$duplicates")
         }
     }
     fun all(context: Context): List<ReceivedSms> = withStore(context) { it.allSms() }
@@ -94,20 +108,37 @@ object SmsInbox {
     fun systemInbox(context: Context, since: Long = 0L): List<ReceivedSms> {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return emptyList()
         val out = mutableListOf<ReceivedSms>()
-        runCatching {
-            context.contentResolver.query(
+        try {
+            val cursor = context.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
                 arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
                 "${Telephony.Sms.DATE} >= ?",
                 arrayOf(since.toString()),
                 "${Telephony.Sms.DATE} ASC"
-            )?.use { c ->
+            )
+            if (cursor == null) {
+                Log.e(TAG, "Inbox recovery query failed: ContentResolver returned a null cursor")
+                return emptyList()
+            }
+            cursor.use { c ->
                 val idCol = c.getColumnIndexOrThrow(Telephony.Sms._ID)
                 val addressCol = c.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
                 val bodyCol = c.getColumnIndexOrThrow(Telephony.Sms.BODY)
                 val dateCol = c.getColumnIndexOrThrow(Telephony.Sms.DATE)
-                while (c.moveToNext()) out.add(ReceivedSms(c.getString(addressCol) ?: "", c.getString(bodyCol) ?: "", c.getLong(dateCol), c.getLong(idCol)))
+                while (c.moveToNext()) {
+                    out.add(ReceivedSms(
+                        c.getString(addressCol) ?: "",
+                        c.getString(bodyCol) ?: "",
+                        c.getLong(dateCol),
+                        c.getLong(idCol)
+                    ))
+                }
             }
+            val serviceCount = out.count { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
+            Log.i(TAG, "Inbox recovery query succeeded: rows=${out.size}, serviceSenderRows=$serviceCount, since=$since")
+        } catch (error: Exception) {
+            Log.e(TAG, "Inbox recovery query failed: ${error.javaClass.simpleName}: ${error.message}", error)
+            return emptyList()
         }
         return out
     }
