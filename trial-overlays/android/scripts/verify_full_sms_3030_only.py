@@ -80,4 +80,11 @@ for token in thread_requirements:
 if "Busayo's Perspective" not in source:
     raise SystemExit("Busayo's Perspective is not connected to the Full app navigation.")
 
-print("Full Android is 3030-only, exposes inbox recovery diagnostics, and includes the read-only sent/received 3030 thread inspector.")
+comparison = Path("app/src/main/java/com/aziitech/simregmonitor/SmsHistoricalComparison.kt").read_text(encoding="utf-8")
+for token in ["SmsParser.parse", "median(prior.map", "MTD is shown but not scored", "must never auto-assign"]:
+    if token not in comparison:
+        raise SystemExit(f"Missing historical comparison safeguard: {token}")
+if "Historical performance comparison" not in thread or "Compare received responses with history" not in thread:
+    raise SystemExit("Busayo's Perspective historical comparison UI is missing.")
+
+print("Full Android is 3030-only, exposes inbox recovery diagnostics, and includes the read-only sent/received 3030 thread inspector and manual historical comparison.")
