@@ -201,3 +201,5 @@ jobs:
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
 
 # v392 durable retry queue for unresolved 3030 responses across device, pause, and partner polling.
+
+# v392 build: verify durable unresolved-response queue and package version 392.
