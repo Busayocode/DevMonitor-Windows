@@ -3364,6 +3364,14 @@ class MainActivity : ComponentActivity() {
                     initialPausedUntil = reconciliationPrefs.getLong("pause_until", 0L)
                 )
                 val consumedSmsResponseIds = mutableSetOf<Long>()
+                // Keep unresolved replies addressable after the high-watermark advances.
+                val pendingSmsResponseIds = mutableSetOf<Long>().apply {
+                    addAll(reconciliationPrefs.getStringSet("pending_sms_response_ids", emptySet()).orEmpty().mapNotNull(String::toLongOrNull))
+                }
+                fun persistPendingSmsResponse(id: Long, pending: Boolean) {
+                    if (pending) pendingSmsResponseIds.add(id) else pendingSmsResponseIds.remove(id)
+                    reconciliationPrefs.edit().putStringSet("pending_sms_response_ids", pendingSmsResponseIds.map(Long::toString).toSet()).apply()
+                }
                 // Persist the local-inbox cursor so late replies arriving between operations
                 // or across an app restart are still available for reconciliation.
                 val latestInboxId = SmsInbox.latestId(this@MainActivity)
@@ -3387,7 +3395,8 @@ class MainActivity : ComponentActivity() {
                         )
                         // Continue reconciling already-sent requests during the pause.
                         // This loop never sends, retries, advances, or queues another code.
-                        for (sms in SmsInbox.after(this@MainActivity, lastProcessedSmsId).sortedBy { it.receivedAt }) {
+                        val pendingRows = SmsInbox.all(this@MainActivity).filter { it.id in pendingSmsResponseIds }
+                        for (sms in (pendingRows + SmsInbox.after(this@MainActivity, lastProcessedSmsId)).distinctBy { it.id }.sortedBy { it.receivedAt }) {
                             lastProcessedSmsId = maxOf(lastProcessedSmsId, sms.id)
                             reconciliationPrefs.edit().putLong("last_processed_sms_id", lastProcessedSmsId).apply()
                             val candidates = checkerStore.smsQueryAttemptsForCodes(
@@ -3444,19 +3453,22 @@ class MainActivity : ComponentActivity() {
                                             feedback.success()
                                         }
                                         consumedSmsResponseIds.add(sms.id)
+                                        persistPendingSmsResponse(sms.id, false)
                                     } else {
+                                        persistPendingSmsResponse(sms.id, true)
                                         val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                                         reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                     }
                                 }
                                 SmsCorrelationStatus.AMBIGUOUS,
                                 SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
+                                    persistPendingSmsResponse(sms.id, true)
                                     val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                                     reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                 }
                                 SmsCorrelationStatus.DUPLICATE,
-                                SmsCorrelationStatus.WRONG_SENDER,
-                                SmsCorrelationStatus.NO_CANDIDATE -> Unit
+                                SmsCorrelationStatus.WRONG_SENDER -> persistPendingSmsResponse(sms.id, false)
+                                SmsCorrelationStatus.NO_CANDIDATE -> persistPendingSmsResponse(sms.id, true)
                             }
                         }
                         delay(750L)
@@ -3579,13 +3591,14 @@ class MainActivity : ComponentActivity() {
                         }
 
                         logSmsCheckerCrashStage("sms_inbox_poll")
-                        for (sms in SmsInbox.after(this@MainActivity, lastId).sortedBy { it.receivedAt }) {
+                        val pendingRows = SmsInbox.all(this@MainActivity).filter { it.id in pendingSmsResponseIds }
+                        for (sms in (pendingRows + SmsInbox.after(this@MainActivity, lastId)).distinctBy { it.id }.sortedBy { it.receivedAt }) {
                             lastId = maxOf(lastId, sms.id)
                             lastProcessedSmsId = lastId
                             reconciliationPrefs.edit().putLong("last_processed_sms_id", lastId).apply()
 
                             val signature = "${sms.receivedAt}|${sms.sender}|${sms.body.trim()}"
-                            if (!seen.add(signature)) continue
+                            if (!seen.add(signature) && sms.id !in pendingSmsResponseIds) continue
 
                             val requestCandidates = checkerStore.smsQueryAttemptsForCodes(
                                 codes,
@@ -3608,7 +3621,10 @@ class MainActivity : ComponentActivity() {
 
                             when (decision.status) {
                                 SmsCorrelationStatus.DUPLICATE,
-                                SmsCorrelationStatus.WRONG_SENDER -> continue
+                                SmsCorrelationStatus.WRONG_SENDER -> {
+                                    persistPendingSmsResponse(sms.id, false)
+                                    continue
+                                }
 
                                 SmsCorrelationStatus.MATCHED -> {
                                     val originalRequest = decision.request ?: continue
@@ -3620,9 +3636,11 @@ class MainActivity : ComponentActivity() {
                                     if (originalRequest.requestId == queryAttemptId || originalRequest.code == code) {
                                         if (parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND) {
                                             consumedSmsResponseIds.add(sms.id)
+                                            persistPendingSmsResponse(sms.id, false)
                                             matched = parsed
                                             break
                                         }
+                                        persistPendingSmsResponse(sms.id, true)
                                         val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                                         reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                         responseDeadline = maxOf(responseDeadline, until)
@@ -3659,7 +3677,9 @@ class MainActivity : ComponentActivity() {
                                             feedback.success()
                                         }
                                         consumedSmsResponseIds.add(sms.id)
+                                        persistPendingSmsResponse(sms.id, false)
                                     } else {
+                                        persistPendingSmsResponse(sms.id, true)
                                         val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                                         reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                         responseDeadline = maxOf(responseDeadline, until)
@@ -3669,12 +3689,16 @@ class MainActivity : ComponentActivity() {
 
                                 SmsCorrelationStatus.AMBIGUOUS,
                                 SmsCorrelationStatus.EXPLICIT_CODE_NOT_REQUESTED -> {
+                                    persistPendingSmsResponse(sms.id, true)
                                     val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                                     reconciliationPrefs.edit().putLong("pause_until", until).apply()
                                     responseDeadline = maxOf(responseDeadline, until)
                                     message = "Questionable 3030 response — no forced device assignment was made. New sends paused for four minutes while in-flight replies are reconciled."
                                 }
-                                SmsCorrelationStatus.NO_CANDIDATE -> continue
+                                SmsCorrelationStatus.NO_CANDIDATE -> {
+                                    persistPendingSmsResponse(sms.id, true)
+                                    continue
+                                }
                             }
                         }
 
