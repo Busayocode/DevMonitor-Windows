@@ -5,6 +5,7 @@ from pathlib import Path
 source = Path("app/src/main/java/com/aziitech/simregmonitor/MainActivity.kt").read_text(encoding="utf-8")
 gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
 manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+inbox = Path("app/src/main/java/com/aziitech/simregmonitor/SmsReceiver.kt").read_text(encoding="utf-8")
 
 required = [
     'private const val DEFAULT_SMS_DESTINATION = "3030"',
@@ -49,4 +50,18 @@ for permission in [
 if "android.permission.GET_ACCOUNTS" in manifest:
     raise SystemExit("Unused GET_ACCOUNTS permission must not be requested.")
 
-print("Full Android is 3030-only, declares the required SMS permissions, and targets API 23 with desugaring.")
+diagnostics = [
+    'private const val TAG = "DevMonitorSmsInbox"',
+    'Inbox recovery query failed: ContentResolver returned a null cursor',
+    'Inbox recovery query failed: \${error.javaClass.simpleName}: \${error.message}',
+    'Inbox recovery query succeeded: rows=\${out.size}, serviceSenderRows=$serviceCount',
+    'Inbox recovery: serviceMessages=\${systemMessages.size}, imported=$imported, duplicates=$duplicates',
+    'Inbox recovery skipped: READ_SMS permission is not granted',
+]
+for token in diagnostics:
+    if token not in inbox:
+        raise SystemExit(f"Missing SMS inbox recovery diagnostic: {token}")
+if "runCatching" in inbox:
+    raise SystemExit("Silent runCatching remains in SMS inbox recovery; failures must be logged.")
+
+print("Full Android is 3030-only, declares the required SMS permissions, targets API 23 with desugaring, and exposes inbox recovery outcomes/errors.")
