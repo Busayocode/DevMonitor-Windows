@@ -61,7 +61,7 @@ diagnostics = [
 for token in diagnostics:
     if token not in inbox:
         raise SystemExit(f"Missing SMS inbox recovery diagnostic: {token}")
-if "private fun systemInbox(context: Context, since: Long): List<ReceivedSms>?" not in inbox:
+if "fun systemInbox(context: Context, since: Long): List<ReceivedSms>?" not in inbox:
     raise SystemExit("Inbox query must distinguish provider failure (null) from a successful empty result.")
 
 print("Full Android is 3030-only, declares the required SMS permissions, targets API 23 with desugaring, and exposes inbox recovery outcomes/errors.")
