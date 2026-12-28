@@ -53,9 +53,9 @@ if "android.permission.GET_ACCOUNTS" in manifest:
 diagnostics = [
     'private const val TAG = "DevMonitorSmsInbox"',
     'Inbox recovery query failed: ContentResolver returned a null cursor',
-    'Inbox recovery query failed: \${error.javaClass.simpleName}: \${error.message}',
-    'Inbox recovery query succeeded: rows=\${out.size}, serviceSenderRows=$serviceCount',
-    'Inbox recovery: serviceMessages=\${systemMessages.size}, imported=$imported, duplicates=$duplicates',
+    'Inbox recovery query failed: ${error.javaClass.simpleName}: ${error.message}',
+    'Inbox recovery query succeeded: rows=${out.size}, serviceSenderRows=$serviceCount',
+    'Inbox recovery: serviceMessages=${systemMessages.size}, imported=$imported, duplicates=$duplicates',
     'Inbox recovery skipped: READ_SMS permission is not granted',
 ]
 for token in diagnostics:
