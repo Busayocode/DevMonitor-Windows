@@ -125,7 +125,7 @@ object SmsInbox {
     }
 
     /** null means the provider query failed; an empty list means it succeeded with zero rows. */
-    private fun systemInbox(context: Context, since: Long): List<ReceivedSms>? {
+    fun systemInbox(context: Context, since: Long): List<ReceivedSms>? {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
             diagnostics = diagnostics.copy(permissionGranted = false, queryStatus = "BLOCKED", lastError = "READ_SMS not granted", checkedAt = System.currentTimeMillis())
             return null
