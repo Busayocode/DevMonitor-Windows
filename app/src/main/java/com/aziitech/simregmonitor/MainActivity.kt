@@ -2785,6 +2785,17 @@ class MainActivity : ComponentActivity() {
             val requestedCodes = list.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (requestedCodes.isEmpty()) return
 
+            // The live listener now recovers replies from Android's actual inbox.
+            // Ask for READ_SMS before starting when send/receive access was already
+            // granted through an earlier app version.
+            if (!smsRecoveryPermissionOk) {
+                pendingSmsRunCodes = requestedCodes
+                pendingSmsRunRetryOnly = retryOnly
+                showSmsDisclosure = true
+                message = "Inbox recovery permission is needed to check both captured SMS and the phone's Messages inbox."
+                return
+            }
+
             logSmsCheckerCrashStage("begin_run_requested")
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
             val runTab = selectedTab
