@@ -29,8 +29,8 @@ android { namespace = "com.aziitech.simregmonitor"; compileSdk = 36
         applicationId = "com.aziitech.simregmonitor"
         minSdk = 23
         targetSdk = 36
-        versionCode = 391
-        versionName = "5.0.0-FULL-SMS-3030-ONLY-INBOX-RECOVERY-FIX-V391"
+        versionCode = 392
+        versionName = "5.0.0-FULL-SMS-3030-ONLY-BUSAYOS-PERSPECTIVE-V392"
         buildConfigField("String", "ADMOB_APP_ID", "\"${project.findProperty("ADMOB_APP_ID") ?: "ca-app-pub-4714577695045180~3822025586"}\"")
         buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", "\"${project.findProperty("ADMOB_BANNER_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/2678615670"}\"")
         buildConfigField("String", "ADMOB_INTERSTITIAL_AD_UNIT_ID", "\"${project.findProperty("ADMOB_INTERSTITIAL_AD_UNIT_ID") ?: "ca-app-pub-4714577695045180/7739370665"}\"")
