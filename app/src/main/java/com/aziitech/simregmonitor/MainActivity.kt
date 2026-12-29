@@ -3519,8 +3519,6 @@ class MainActivity : ComponentActivity() {
                     logSmsCheckerCrashStage("sms_inbox_cursor_ready")
                     val operationId = hybridOperationId
                     val queryPreparedAt = System.currentTimeMillis()
-                    if (firstLocalRequestAt == 0L) firstLocalRequestAt = queryPreparedAt
-                    lastLocalRequestAt = queryPreparedAt
                     logSmsCheckerCrashStage("persist_sms_query")
                     val queryAttemptId = checkerStore.recordSmsQuery(operationId, code, destination, queryPreparedAt, attempt)
 
@@ -3556,6 +3554,9 @@ class MainActivity : ComponentActivity() {
                         message = "Send failed: $code"
                         continue
                     }
+
+                    if (firstLocalRequestAt == 0L) firstLocalRequestAt = queryPreparedAt
+                    lastLocalRequestAt = queryPreparedAt
 
                     updateRecord(
                         code,
