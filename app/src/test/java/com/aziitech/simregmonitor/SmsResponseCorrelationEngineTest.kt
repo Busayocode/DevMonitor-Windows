@@ -101,6 +101,51 @@ class SmsResponseCorrelationEngineTest {
         assertEquals(SmsCorrelationStatus.NO_CANDIDATE, decision.status)
     }
 
+
+    @Test fun orderedSessionUsesSequenceToResolveReplyWithTwoCandidates() {
+        val requests = listOf(request(1, "GLO-GD-1111", 1_000), request(2, "GLO-GD-2222", 2_000))
+        val responses = listOf(
+            response(101, "MTD SIMReg Count: 20", 2_500),
+            response(102, "Device Code: GLO-GD-2222\\nMTD SIMReg Count: 21", 3_000)
+        )
+        val result = SmsResponseCorrelationEngine.reconcileOrderedSession(requests, responses)
+        assertEquals(listOf(1L, 2L), result.matches.map { it.first.requestId })
+        assertTrue(result.ambiguousResponseIds.isEmpty())
+    }
+
+    @Test fun orderedSessionLeavesMultiplePossibleAssignmentsAmbiguous() {
+        val requests = listOf(request(1, "GLO-GD-1111", 1_000), request(2, "GLO-GD-2222", 1_100))
+        val result = SmsResponseCorrelationEngine.reconcileOrderedSession(
+            requests, listOf(response(201, "MTD SIMReg Count: 20", 2_000))
+        )
+        assertTrue(result.matches.isEmpty())
+        assertEquals(setOf(201L), result.ambiguousResponseIds)
+    }
+
+    @Test fun orderedSessionDoesNotShiftReplyAcrossUnresolvedGap() {
+        val requests = listOf(
+            request(1, "GLO-GD-1111", 1_000),
+            request(2, "GLO-GD-2222", 10_000),
+            request(3, "GLO-GD-3333", 20_000)
+        )
+        val responses = listOf(
+            response(301, "Device Code: GLO-GD-1111\\nMTD SIMReg Count: 20", 2_000),
+            response(302, "MTD SIMReg Count: 22", 21_000)
+        )
+        val result = SmsResponseCorrelationEngine.reconcileOrderedSession(requests, responses)
+        assertEquals(listOf(1L), result.matches.map { it.first.requestId })
+        assertEquals(setOf(302L), result.ambiguousResponseIds)
+    }
+
+    @Test fun orderedSessionRejectsResponseBeforeSessionRequest() {
+        val result = SmsResponseCorrelationEngine.reconcileOrderedSession(
+            listOf(request(1, "GLO-GD-1111", 5_000)),
+            listOf(response(401, "MTD SIMReg Count: 20", 4_999))
+        )
+        assertTrue(result.matches.isEmpty())
+        assertEquals(setOf(401L), result.unmatchedResponseIds)
+    }
+
     @Test fun questionablePauseBlocksOnlyNewSendsForFourMinutes() {
         val policy = SmsQuestionablePausePolicy()
         val start = 10_000L
