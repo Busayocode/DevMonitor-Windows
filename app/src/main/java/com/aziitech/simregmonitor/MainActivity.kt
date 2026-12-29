@@ -3542,6 +3542,10 @@ class MainActivity : ComponentActivity() {
                     val deliveryWarning = sendOutcome.second
 
                     if (sent == 0) {
+                        // This attempt never reached the network. Exclude it from the
+                        // end-of-session sequential inbox recovery so it cannot occupy
+                        // a position in the outgoing request sequence or shift replies.
+                        checkerStore.markSmsQueryAttemptResolved(queryAttemptId)
                         updateRecord(
                             code,
                             QueryRecord(
@@ -3735,6 +3739,7 @@ class MainActivity : ComponentActivity() {
                     checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
                 }
                 // Final bounded inbox pass for 3030 replies missed by live capture.
+                var finalSmsRecoverySummary = ""
                 if (smsRecoveryPermissionOk && firstLocalRequestAt > 0L && lastLocalRequestAt > 0L) {
                     runCatching {
                         val sessionUpperBound = minOf(System.currentTimeMillis(), lastLocalRequestAt + SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS)
@@ -3780,9 +3785,19 @@ class MainActivity : ComponentActivity() {
                             val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                             reconciliationPrefs.edit().putLong("pause_until", until).apply()
                         }
-                        if (sessionRecovered > 0 || ordered.ambiguousResponseIds.isNotEmpty()) {
-                            message = "Final 3030 inbox pass: recovered " + sessionRecovered + " missed result(s); " + ordered.ambiguousResponseIds.size + " ambiguous response(s) left unresolved."
-                        }
+                        finalSmsRecoverySummary =
+                            "Final 3030 sequential recovery: checked " + sessionRequests.size +
+                            " unanswered sent request(s) against " + sessionResponses.size +
+                            " valid 3030 inbox reply/replies; recovered " + sessionRecovered +
+                            "; " + ordered.ambiguousResponseIds.size +
+                            " ambiguous reply/replies left unresolved; " +
+                            ordered.unmatchedResponseIds.size + " reply/replies had no eligible request."
+                    }.onFailure { failure ->
+                        finalSmsRecoverySummary = "Final 3030 sequential recovery could not complete: " + failure.message.orEmpty()
+                    }
+                } else if (firstLocalRequestAt > 0L && lastLocalRequestAt > 0L) {
+                    finalSmsRecoverySummary = "Final 3030 sequential recovery skipped: SMS inbox permission was unavailable."
+                }
                         checkerStore.pruneSmsQueryAttempts()
                     }.onFailure { failure ->
                         DevMonitorLogger.error("SMS_RECOVERY", "Final session inbox reconciliation failed: " + failure.message, failure)
@@ -3800,7 +3815,9 @@ class MainActivity : ComponentActivity() {
                 waitingCode = null
                 repeatCount = 1
                 persist()
-                message = if (retryOnly) "Retry pass complete" else "Monitoring and queued Rechecks complete. Review the Dashboard for flags."
+                message = finalSmsRecoverySummary.ifBlank {
+                    if (retryOnly) "Retry pass complete" else "Monitoring and queued Rechecks complete. Review the Dashboard for flags."
+                }
                 val runHadProblems = requestedCodes.any { code ->
                     records[code]?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)
                 }
