@@ -106,7 +106,7 @@ class SmsResponseCorrelationEngineTest {
         val requests = listOf(request(1, "GLO-GD-1111", 1_000), request(2, "GLO-GD-2222", 2_000))
         val responses = listOf(
             response(101, "MTD SIMReg Count: 20", 2_500),
-            response(102, "Device Code: GLO-GD-2222\\nMTD SIMReg Count: 21", 3_000)
+            response(102, "Device Code: GLO-GD-2222\nMTD SIMReg Count: 21", 3_000)
         )
         val result = SmsResponseCorrelationEngine.reconcileOrderedSession(requests, responses)
         assertEquals(listOf(1L, 2L), result.matches.map { it.first.requestId })
@@ -129,7 +129,7 @@ class SmsResponseCorrelationEngineTest {
             request(3, "GLO-GD-3333", 20_000)
         )
         val responses = listOf(
-            response(301, "Device Code: GLO-GD-1111\\nMTD SIMReg Count: 20", 2_000),
+            response(301, "Device Code: GLO-GD-1111\nMTD SIMReg Count: 20", 2_000),
             response(302, "MTD SIMReg Count: 22", 21_000)
         )
         val result = SmsResponseCorrelationEngine.reconcileOrderedSession(requests, responses)
