@@ -153,7 +153,7 @@ object SmsResponseCorrelationEngine {
             val dp = Array(ss.size + 1) { IntArray(rs.size + 1) }
             for (i in 1..ss.size) for (j in 1..rs.size) {
                 var best = maxOf(dp[i - 1][j], dp[i][j - 1])
-                if (i - 1 != skipI && j - 1 != skipJ && j - 1 in edges[i - 1])
+                if (!(i - 1 == skipI && j - 1 == skipJ) && j - 1 in edges[i - 1])
                     best = maxOf(best, dp[i - 1][j - 1] + 1)
                 dp[i][j] = best
             }
