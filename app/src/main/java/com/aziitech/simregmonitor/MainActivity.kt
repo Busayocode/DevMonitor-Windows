@@ -2804,6 +2804,7 @@ class MainActivity : ComponentActivity() {
                 return
             }
 
+            finalRecoveryReviewDetails = ""
             logSmsCheckerCrashStage("begin_run_requested")
             val operationOwner = if (selectedTab == 6) "Partner Menu" else "SMS Checker"
             val runTab = selectedTab
