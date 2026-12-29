@@ -1759,6 +1759,7 @@ class MainActivity : ComponentActivity() {
         var oneOffCodes by checkerSession.oneOffCodes
         var showRecoverySummary by remember { mutableStateOf(false) }
         var recoveryMessage by remember { mutableStateOf("") }
+        var finalRecoveryReviewDetails by remember { mutableStateOf("") }
         var showAgents by remember { mutableStateOf(false) }
         var showOnlineReports by remember { mutableStateOf(false) }
         var showMyDevicesProfile by remember { mutableStateOf(false) }
@@ -3793,6 +3794,24 @@ class MainActivity : ComponentActivity() {
                             "; " + ordered.ambiguousResponseIds.size +
                             " ambiguous reply/replies left unresolved; " +
                             ordered.unmatchedResponseIds.size + " reply/replies had no eligible request."
+                        val reviewResponses = sessionResponses.filter {
+                            it.responseId in ordered.ambiguousResponseIds || it.responseId in ordered.unmatchedResponseIds
+                        }
+                        finalRecoveryReviewDetails = reviewResponses.joinToString("\n\n") { response ->
+                            val explicitCode = SmsParser.extractCode(response.body)
+                            val candidates = sessionRequests.filter { request ->
+                                response.receivedAt >= request.sentAt &&
+                                    response.receivedAt - request.sentAt <= SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS &&
+                                    (explicitCode == null || request.code.equals(explicitCode, ignoreCase = true))
+                            }.map { it.code }.distinct()
+                            val candidateText = if (candidates.isEmpty()) {
+                                "No eligible outgoing request was found in this session."
+                            } else {
+                                "Possible outgoing requests: " + candidates.joinToString(", ")
+                            }
+                            "3030 reply received " + formatTime(response.receivedAt) + "\n" +
+                                candidateText + "\nReply: " + response.body.trim()
+                        }
                     }.onFailure { failure ->
                         DevMonitorLogger.error("SMS_RECOVERY", "Final session inbox reconciliation failed: " + failure.message, failure)
                         finalSmsRecoverySummary = "Final 3030 sequential recovery could not complete: " + failure.message.orEmpty()
@@ -3814,6 +3833,10 @@ class MainActivity : ComponentActivity() {
                 persist()
                 message = finalSmsRecoverySummary.ifBlank {
                     if (retryOnly) "Retry pass complete" else "Monitoring and queued Rechecks complete. Review the Dashboard for flags."
+                }
+                if (finalRecoveryReviewDetails.isNotBlank()) {
+                    recoveryMessage = "DevMonitor found 3030 replies that it could not safely assign automatically. Compare each reply with the possible outgoing requests below. No ambiguous reply has been assigned.\n\n" + finalRecoveryReviewDetails
+                    showRecoverySummary = true
                 }
                 val runHadProblems = requestedCodes.any { code ->
                     records[code]?.status in setOf(AttemptStatus.TIMEOUT, AttemptStatus.SEND_FAILED, AttemptStatus.UNRECOGNIZED)
