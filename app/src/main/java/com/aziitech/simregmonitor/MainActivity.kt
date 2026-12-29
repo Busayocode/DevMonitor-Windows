@@ -3785,6 +3785,7 @@ class MainActivity : ComponentActivity() {
                             val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
                             reconciliationPrefs.edit().putLong("pause_until", until).apply()
                         }
+                        checkerStore.pruneSmsQueryAttempts()
                         finalSmsRecoverySummary =
                             "Final 3030 sequential recovery: checked " + sessionRequests.size +
                             " unanswered sent request(s) against " + sessionResponses.size +
@@ -3793,15 +3794,11 @@ class MainActivity : ComponentActivity() {
                             " ambiguous reply/replies left unresolved; " +
                             ordered.unmatchedResponseIds.size + " reply/replies had no eligible request."
                     }.onFailure { failure ->
+                        DevMonitorLogger.error("SMS_RECOVERY", "Final session inbox reconciliation failed: " + failure.message, failure)
                         finalSmsRecoverySummary = "Final 3030 sequential recovery could not complete: " + failure.message.orEmpty()
                     }
                 } else if (firstLocalRequestAt > 0L && lastLocalRequestAt > 0L) {
                     finalSmsRecoverySummary = "Final 3030 sequential recovery skipped: SMS inbox permission was unavailable."
-                }
-                        checkerStore.pruneSmsQueryAttempts()
-                    }.onFailure { failure ->
-                        DevMonitorLogger.error("SMS_RECOVERY", "Final session inbox reconciliation failed: " + failure.message, failure)
-                    }
                 }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
