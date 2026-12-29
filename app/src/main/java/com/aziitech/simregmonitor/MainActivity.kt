@@ -2957,6 +2957,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val hybridOperationId = remoteBatch?.batchId ?: UUID.randomUUID().toString()
+                // Exact local-session bounds for the final 3030 inbox reconciliation pass.
+                var firstLocalRequestAt = 0L
+                var lastLocalRequestAt = 0L
                 val requestTimeoutMs = if (runTab == 6) PARTNER_TIMEOUT_MS else DEFAULT_TIMEOUT_MS
                 val timeoutMinutes = requestTimeoutMs / 60_000L
                 val initialCodes = localRequestedCodes
@@ -3516,6 +3519,8 @@ class MainActivity : ComponentActivity() {
                     logSmsCheckerCrashStage("sms_inbox_cursor_ready")
                     val operationId = hybridOperationId
                     val queryPreparedAt = System.currentTimeMillis()
+                    if (firstLocalRequestAt == 0L) firstLocalRequestAt = queryPreparedAt
+                    lastLocalRequestAt = queryPreparedAt
                     logSmsCheckerCrashStage("persist_sms_query")
                     val queryAttemptId = checkerStore.recordSmsQuery(operationId, code, destination, queryPreparedAt, attempt)
 
@@ -3727,6 +3732,60 @@ class MainActivity : ComponentActivity() {
                 if ((remoteBatch != null || dynamicRemotePollJob != null) && !remoteNeedsReview && !remoteFreshnessMiss) {
                     hybridActiveBatchId = null
                     checkerStore.setSetting("gateway_hybrid_active_batch_id", "")
+                }
+                // Final bounded inbox pass for 3030 replies missed by live capture.
+                if (smsRecoveryPermissionOk && firstLocalRequestAt > 0L && lastLocalRequestAt > 0L) {
+                    runCatching {
+                        val sessionUpperBound = minOf(System.currentTimeMillis(), lastLocalRequestAt + SmsResponseCorrelationEngine.DEFAULT_RESPONSE_WINDOW_MS)
+                        val sessionAttempts = checkerStore.smsQueryAttemptsForCodes(localRequestedCodes, firstLocalRequestAt)
+                            .filter { it.operationId == hybridOperationId && it.sentAt in firstLocalRequestAt..lastLocalRequestAt &&
+                                it.destination.filter(Char::isDigit) == SmsResponseCorrelationEngine.SERVICE_NUMBER }
+                        val sessionRequests = sessionAttempts.map { request ->
+                            SmsCorrelationRequest(request.id, request.operationId, request.code, request.destination, request.sentAt, request.attempt)
+                        }
+                        val sessionResponses = SmsInbox.systemInbox(this@MainActivity, firstLocalRequestAt).orEmpty()
+                            .asSequence().filter { it.receivedAt in firstLocalRequestAt..sessionUpperBound }
+                            .filter { it.id !in consumedSmsResponseIds }
+                            .filter { SmsResponseCorrelationEngine.isServiceSender(it.sender) }
+                            .filter { sms ->
+                                val parsed = SmsParser.parse(SmsParser.extractCode(sms.body).orEmpty(), sms.body, formatTime(sms.receivedAt))
+                                parsed.status == AttemptStatus.SUCCESS || parsed.status == AttemptStatus.NOT_FOUND
+                            }
+                            .map { SmsCorrelationResponse(it.id, it.sender, it.body, it.receivedAt) }.toList()
+                        val ordered = SmsResponseCorrelationEngine.reconcileOrderedSession(sessionRequests, sessionResponses)
+                        var sessionRecovered = 0
+                        for ((request, response) in ordered.matches) {
+                            val parsed = SmsParser.parse(request.code, response.body, formatTime(response.receivedAt))
+                            if (parsed.status != AttemptStatus.SUCCESS && parsed.status != AttemptStatus.NOT_FOUND) continue
+                            val existing = records[request.code]
+                            if (existing != null && existing.status in setOf(AttemptStatus.SUCCESS, AttemptStatus.NOT_FOUND) && existing.completedAt >= response.receivedAt) {
+                                checkerStore.markSmsQueryAttemptResolved(request.requestId, response.receivedAt)
+                                continue
+                            }
+                            updateRecord(request.code, QueryRecord(
+                                code = request.code, type = QueryType.from(request.code), attempt = request.attempt,
+                                repetitionsSent = existing?.repetitionsSent ?: 0, responseCount = 1, status = parsed.status,
+                                result = parsed, error = "Recovered from the 3030 inbox after the session at " + formatTime(response.receivedAt),
+                                firstAttemptStatus = existing?.firstAttemptStatus, completedAt = response.receivedAt
+                            ))
+                            checkerStore.markSmsQueryAttemptResolved(request.requestId, response.receivedAt)
+                            consumedSmsResponseIds.add(response.responseId)
+                            if (checkerSession === deviceCheckerSession && records[request.code]?.activeQualityWarning(dailyAlertDate) == null) {
+                                deviceCheckerStore.recordObservation(parsed)
+                            }
+                            sessionRecovered++
+                        }
+                        if (ordered.ambiguousResponseIds.isNotEmpty()) {
+                            val until = questionablePausePolicy.pauseNewSends(System.currentTimeMillis())
+                            reconciliationPrefs.edit().putLong("pause_until", until).apply()
+                        }
+                        if (sessionRecovered > 0 || ordered.ambiguousResponseIds.isNotEmpty()) {
+                            message = "Final 3030 inbox pass: recovered " + sessionRecovered + " missed result(s); " + ordered.ambiguousResponseIds.size + " ambiguous response(s) left unresolved."
+                        }
+                        checkerStore.pruneSmsQueryAttempts()
+                    }.onFailure { failure ->
+                        DevMonitorLogger.error("SMS_RECOVERY", "Final session inbox reconciliation failed: " + failure.message, failure)
+                    }
                 }
                 checkerStore.addHistory(records)
                 OperationForegroundService.stop(this@MainActivity)
