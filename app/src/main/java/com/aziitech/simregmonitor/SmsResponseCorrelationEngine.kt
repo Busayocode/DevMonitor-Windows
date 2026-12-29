@@ -123,6 +123,55 @@ object SmsResponseCorrelationEngine {
         digits(value) in setOf(SERVICE_NUMBER, "2343030")
 
     private fun digits(value: String): String = value.filter(Char::isDigit)
+
+    data class OrderedSessionResult(
+        val matches: List<Pair<SmsCorrelationRequest, SmsCorrelationResponse>>,
+        val ambiguousResponseIds: Set<Long>,
+        val unmatchedResponseIds: Set<Long>
+    )
+
+    /** Return only pairs present in every maximum-cardinality monotonic matching. */
+    fun reconcileOrderedSession(
+        requests: List<SmsCorrelationRequest>,
+        responses: List<SmsCorrelationResponse>,
+        responseWindowMs: Long = DEFAULT_RESPONSE_WINDOW_MS
+    ): OrderedSessionResult {
+        val rs = requests.sortedWith(compareBy<SmsCorrelationRequest> { it.sentAt }.thenBy { it.requestId })
+        val ss = responses.sortedWith(compareBy<SmsCorrelationResponse> { it.receivedAt }.thenBy { it.responseId })
+        val edges = Array(ss.size) { i ->
+            val response = ss[i]
+            val explicit = SmsParser.extractCode(response.body)
+            if (!isServiceSender(response.sender)) emptySet<Int>() else rs.indices.filterTo(mutableSetOf()) { j ->
+                val request = rs[j]
+                digits(request.destination) == SERVICE_NUMBER &&
+                    response.receivedAt >= request.sentAt &&
+                    response.receivedAt - request.sentAt <= responseWindowMs &&
+                    (explicit == null || request.code.trim().equals(explicit.trim(), ignoreCase = true))
+            }
+        }
+        fun optimum(skipI: Int = -1, skipJ: Int = -1): Int {
+            val dp = Array(ss.size + 1) { IntArray(rs.size + 1) }
+            for (i in 1..ss.size) for (j in 1..rs.size) {
+                var best = maxOf(dp[i - 1][j], dp[i][j - 1])
+                if (i - 1 != skipI && j - 1 != skipJ && j - 1 in edges[i - 1])
+                    best = maxOf(best, dp[i - 1][j - 1] + 1)
+                dp[i][j] = best
+            }
+            return dp[ss.size][rs.size]
+        }
+        val maxPairs = optimum()
+        val forced = mutableListOf<Pair<Int, Int>>()
+        for (i in ss.indices) for (j in edges[i]) {
+            if (optimum(i, j) < maxPairs) forced += i to j
+        }
+        val matched = forced.map { it.first }.toSet()
+        return OrderedSessionResult(
+            forced.map { (i, j) -> rs[j] to ss[i] },
+            ss.indices.filter { it !in matched && edges[it].isNotEmpty() }.map { ss[it].responseId }.toSet(),
+            ss.indices.filter { it !in matched && edges[it].isEmpty() }.map { ss[it].responseId }.toSet()
+        )
+    }
+
 }
 
 /**
