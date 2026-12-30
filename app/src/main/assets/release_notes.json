@@ -1,9 +1,10 @@
 {
-  "versionCode": 314,
-  "versionName": "4.7.0-TARGET-BROADCAST-DIAGNOSTICS",
+  "versionCode": 396,
+  "versionName": "5.0.0-FULL-SMS-3030-ONLY-BUSAYOS-PERSPECTIVE-V396",
   "highlights": [
-    "Added a visible Firestore server-read diagnostic for the broadcast ticker, including document and field status.",
-    "Added a manual Retry broadcast check control in Settings to distinguish network, permission, document, and display-state issues.",
-    "Preserved payment calculations, MOM records, HQ activation snapshots and targets; no business logic changes were intended."
+    "Corrected activation value to MTD SIM sales minus Bar 48.",
+    "Conversion loss now counts Bar 48 only; Bar 96 remains a separate status.",
+    "Applied the corrected activation formula across SMS Checker conversion, Month-on-Month, payment progression, partner Promo Target reporting, dashboards and shareable exports.",
+    "Updated the Windows PC edition to use the same activation and conversion rules."
   ]
 }
