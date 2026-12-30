@@ -99,11 +99,11 @@ object PaymentEngine {
             val reportImportedAt = companyStore?.latestReportImportedAtCovering(asOf)
 
             if (requiresCurrentMonthBaseline(asOf)) {
-                // The payment cycle begins on the 26th, but SMS Active is cumulative
+                // The payment cycle begins on the 26th, but SMS MTD-derived activation value is cumulative
                 // from the 1st of the calendar month. Therefore the only correct
                 // current-cycle calculation is:
                 //
-                //     latest Active after the 25th - activation value at the 25th
+                //     latest activation value after the 25th - activation value at the 25th
                 //
                 // The baseline may come from the latest Device Monitor activation value known
                 // by the 25th, or from a Loaded Report that covers the calendar month
@@ -149,13 +149,13 @@ object PaymentEngine {
                         cycleStart, cycleEnd, asOf, null, LocalDate.parse(latestSms.date), false,
                         sources.distinct().joinToString(" + ").ifBlank { "Device Monitor activation value" },
                         null, null,
-                        "Payment progression is unavailable: historical Active through $boundary is missing. Record the 25th (or load a report covering it), then refresh."
+                        "Payment progression is unavailable: historical activation value through $boundary is missing. Record the 25th (or load a report covering it), then refresh."
                     )
                 }
 
-                val currentActive = if (smsIsNewerThanReport) activationValue(latestSms.mtd, latestSms.bar48) else null
-                if (currentActive != null) {
-                    val progression = (currentActive - baseline).coerceAtLeast(0)
+                val currentActivationValue = if (smsIsNewerThanReport) activationValue(latestSms.mtd, latestSms.bar48) else null
+                if (currentActivationValue != null) {
+                    val progression = (currentActivationValue - baseline).coerceAtLeast(0)
                     total += progression
                     availableThrough = LocalDate.parse(latestSms.date)
                     sources += "Device Monitor activation value ${latestSms.date} − baseline ${baselineDate ?: boundary}"
@@ -203,7 +203,7 @@ object PaymentEngine {
 
             // Before the 26th, the payment cycle's current-month contribution is the
             // calendar-month cumulative activation value value. This is still Device Monitor's
-            // calculator; Loaded Reports are only a fallback when no SMS Active exists.
+            // calculator; Loaded Reports are only a fallback when no SMS activation-value observation exists.
             if (latestSms != null) {
                 total += activationValue(latestSms.mtd, latestSms.bar48)!!.coerceAtLeast(0)
                 availableThrough = LocalDate.parse(latestSms.date)
