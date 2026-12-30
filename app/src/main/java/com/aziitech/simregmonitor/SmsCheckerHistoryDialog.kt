@@ -244,7 +244,7 @@ fun SmsCheckerHistoryScreen(
                     Text("Latest MTD values: $latestMtd")
                     Text("Latest activation values (MTD − Bar 48): $latestActivation")
                     Text("Conversion loss (Bar 48 only): $latestBar48Loss")
-                    Text("Daily columns contain each day's saved Today value. MTD and Active are latest snapshots, not added across days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Daily columns contain each day's saved Today value. MTD, activation value and Bar 48 loss are latest snapshots, not added across days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = { TextButton(onClick = { showSummary = false }) { Text("Done") } }
