@@ -272,7 +272,7 @@ object ReportExportPack {
         val mtdValue = parsed["MTD"]?.toIntOrNull()
         val bar48Value = parsed["B48"]?.toIntOrNull()
         val activationValue = if (mtdValue != null && bar48Value != null) (mtdValue - bar48Value).coerceAtLeast(0).toString() else "-"
-        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD SALES" to (parsed["MTD"] ?: "-"), "ACTIVATION" to activationValue, "CONVERSION LOSS" to (parsed["B48"] ?: "-"), "BAR 96" to (parsed["B96"] ?: "-"))
+        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD SALES" to (parsed["MTD"] ?: "-"), "ACTIVATION" to activationValue, "CONVERSION LOSS (BAR 48)" to (parsed["B48"] ?: "-"))
         metricItems.forEachIndexed { index, item ->
             val col = index % 2; val row = index / 2
             val left = 98f + col * 445f; val top = metricsStart + 78f + row * 98f
