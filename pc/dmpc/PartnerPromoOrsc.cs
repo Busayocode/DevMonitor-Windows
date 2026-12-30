@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace DevMonitor.Windows;
 
 public sealed record PartnerPerformanceSnapshot(
-    int? Active,
+    int? ActivationValue,
     int? PromoTarget,
     double? PromoAchievement,
     int? OrscSimSales,
@@ -120,7 +120,7 @@ public static class PartnerPromoOrsc
         {
             var snapshots = db.DeviceSnapshots(mapped.Select(row => row.DeviceId), today)
                 .Where(snapshot => string.IsNullOrWhiteSpace(snapshot.Flag)).ToList();
-            if (snapshots.Count > 0) active = snapshots.Sum(snapshot => snapshot.Active);
+            if (snapshots.Count > 0) active = snapshots.Sum(snapshot => snapshot.ActivationValue);
         }
 
         int? orscSales = null;
