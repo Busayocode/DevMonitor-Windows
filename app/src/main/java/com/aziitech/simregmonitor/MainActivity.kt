@@ -1345,7 +1345,7 @@ class MainActivity : ComponentActivity() {
                 val liveDate = PaymentRules.currentAwareDate()
                 val gateResult = withContext(Dispatchers.IO) {
                     // The payment calculator can legitimately return a pre-26th estimate
-                    // from current-month Active alone. Card visibility has a stricter
+                    // from current-month activation value alone. Card visibility has a stricter
                     // evidence rule: real device-specific prior-month history AND current
                     // month evidence. The Company Directory skeleton is never queried here.
                     val progression = PaymentEngine.DeviceMonitor.calculate(
@@ -1358,7 +1358,7 @@ class MainActivity : ComponentActivity() {
                     val previousStart = previousMonth.atDay(1)
                     val previousEnd = previousMonth.atEndOfMonth()
                     val priorSmsHistory = database.observationsBetween(canonical, previousStart, previousEnd)
-                        .any { it.active != null }
+                        .any { it.mtd != null && it.bar48 != null }
                     val priorReportHistory = companyActivations
                         .dailyCoverageForDevice(canonical, previousStart, previousEnd).isNotEmpty()
                     val hasPriorMonthHistory = priorSmsHistory || priorReportHistory
@@ -1366,7 +1366,7 @@ class MainActivity : ComponentActivity() {
                     val currentMonth = java.time.YearMonth.from(liveDate)
                     val currentStart = currentMonth.atDay(1)
                     val currentSmsEvidence = database.observationsBetween(canonical, currentStart, liveDate)
-                        .any { it.active != null }
+                        .any { it.mtd != null && it.bar48 != null }
                     val currentReportEvidence = companyActivations
                         .dailyCoverageForDevice(canonical, currentStart, liveDate).isNotEmpty()
                     val hasCurrentMonthEvidence = currentSmsEvidence || currentReportEvidence
@@ -1377,9 +1377,9 @@ class MainActivity : ComponentActivity() {
                         hasCurrentMonthEvidence && hasRequiredBaseline
                     val reason = when {
                         progression.activations == null -> progression.warning
-                        !hasPriorMonthHistory -> "Payment progression is unavailable: no genuine device-specific Active history was found for ${previousMonth}. Company Directory entries do not count as activation history. Record a valid Device Monitor Active observation or load a qualifying company report, then refresh."
-                        !hasCurrentMonthEvidence -> "Payment progression is unavailable: no current-month Active evidence was found for this device. Record a Device Monitor Active observation or load a qualifying company report, then refresh."
-                        !hasRequiredBaseline -> "Payment progression is unavailable: a valid cumulative Active baseline through the 25th is required. Record that history or load a qualifying company report, then refresh."
+                        !hasPriorMonthHistory -> "Payment progression is unavailable: no genuine device-specific activation-value history was found for ${previousMonth}. Company Directory entries do not count as activation history. Record a valid Device Monitor activation-value observation or load a qualifying company report, then refresh."
+                        !hasCurrentMonthEvidence -> "Payment progression is unavailable: no current-month activation-value evidence was found for this device. Record a Device Monitor Active observation or load a qualifying company report, then refresh."
+                        !hasRequiredBaseline -> "Payment progression is unavailable: a valid cumulative activation-value baseline through the 25th is required. Record that history or load a qualifying company report, then refresh."
                         else -> null
                     }
                     Triple(progression, allowed, reason)
@@ -1405,7 +1405,7 @@ class MainActivity : ComponentActivity() {
                     deviceMonitorPaymentCode = null
                     paymentGateMessageCode = canonical
                     paymentGateMessage = gateReason
-                        ?: "There isn't enough valid historical Active data to calculate this payment progression. Record cumulative Active history or load a qualifying company report, then refresh."
+                        ?: "There isn't enough valid historical activation-value data to calculate this payment progression. Record cumulative activation-value history or load a qualifying company report, then refresh."
                 }
             }
         }
