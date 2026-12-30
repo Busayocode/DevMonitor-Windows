@@ -43,7 +43,7 @@ object SmsHistoricalComparison {
         }
         val metrics = listOf(
             "Today's SIMReg" to (result.today to median(prior.map { it.today })),
-            "Active" to (result.active to median(prior.map { it.active })),
+            "Activation Value" to (simActivationValue(result.mtd, result.bar48) to median(prior.map { simActivationValue(it.mtd, it.bar48) })),
             "Bar 48" to (result.bar48 to median(prior.map { it.bar48 })),
             "Bar 96" to (result.bar96 to median(prior.map { it.bar96 })),
             "Duplicates" to (result.duplicates to median(prior.map { it.duplicates }))
@@ -63,7 +63,7 @@ object SmsHistoricalComparison {
         val explanation = if (score == null) {
             "Historical records exist, but none of the comparable fields are populated in both the reply and history."
         } else {
-            "Similarity uses the historical median for Today's SIMReg, Active, Bar 48, Bar 96 and Duplicates. Closest fields: $closest. MTD is shown but not scored because it accumulates and resets monthly."
+            "Similarity uses the historical median for Today's SIMReg, Activation Value (MTD − Bar 48), Bar 48, Bar 96 and Duplicates. Closest fields: $closest. MTD is shown but not scored because it accumulates and resets monthly."
         }
         return SmsHistoricalCandidateScore(message.id, code, prior.size, score, usable.size, explanation, result)
     }
