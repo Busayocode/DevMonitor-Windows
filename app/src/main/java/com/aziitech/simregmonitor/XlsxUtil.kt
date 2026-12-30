@@ -46,14 +46,15 @@ object XlsxUtil {
         val allRows=reportCodes.map{code->
             val r=canonicalRecords[code]
             val x=r?.result
-            val current = x?.active
+            val current = simActivationValue(x?.mtd, x?.bar48)
+            val conversionLoss = x?.bar48
             val progression = if (deviceMonitorStore != null && companyStore != null) {
                 PaymentEngine.DeviceMonitor.calculate(code, PaymentRules.currentAwareDate(), deviceMonitorStore, companyStore)
             } else null
             val historical = progression?.baselineActive
             val combined = progression?.activations
             val estimate = progression?.estimate
-            code to listOf(code,x?.today?.toString().orEmpty(),x?.mtd?.toString().orEmpty(),current?.toString().orEmpty(),historical?.toString().orEmpty(),combined?.toString().orEmpty(),estimate?.estimatedSubtotal?.toString().orEmpty(),x?.bar48?.toString().orEmpty(),x?.bar96?.toString().orEmpty())
+            code to listOf(code,x?.today?.toString().orEmpty(),x?.mtd?.toString().orEmpty(),current?.toString().orEmpty(),conversionLoss?.toString().orEmpty(),x?.active?.toString().orEmpty(),historical?.toString().orEmpty(),combined?.toString().orEmpty(),estimate?.estimatedSubtotal?.toString().orEmpty(),x?.bar96?.toString().orEmpty())
         }
         val flaggedCodes = dashboard.flags.map { canonicalDeviceCode(it.code) }.toSet()
         val rows = when(mode) {
@@ -72,12 +73,12 @@ object XlsxUtil {
     private fun salesSheet(rows:List<List<String>>):String{
         val b=StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>")
         fun row(n:Int,v:List<String>,style:Int=0){b.append("<row r=\"$n\">");v.forEach{b.append(cell(it,style))};b.append("</row>")}
-        row(1,listOf("Device / Partner Code","Today","MTD","Active (SMS)","Historical 21st–Month-End","Device Monitor Total","Estimated Earnings","Bar 48","Bar 96"),1)
+        row(1,listOf("Device / Partner Code","Today","MTD (Sales)","Activation Value","Conversion Loss (Bar 48)","Active Status","Historical 21st–Month-End","Device Monitor Total","Estimated Earnings","Bar 96"),1)
         rows.forEachIndexed{i,r->row(i+2,r)}
         val n=rows.size+2
         b.append("<row r=\"$n\">")
         b.append(cell("TOTAL",2))
-        b.append(formulaCell("SUM(B2:B${n-1})",2));b.append(formulaCell("SUM(C2:C${n-1})",2));b.append(formulaCell("SUM(D2:D${n-1})",2));b.append(formulaCell("SUM(E2:E${n-1})",2));b.append(formulaCell("SUM(F2:F${n-1})",2));b.append("</row>")
+        b.append(formulaCell("SUM(B2:B${n-1})",2));b.append(formulaCell("SUM(C2:C${n-1})",2));b.append(formulaCell("SUM(D2:D${n-1})",2));b.append(formulaCell("SUM(E2:E${n-1})",2));b.append(cell("",2));b.append(cell("",2));b.append(cell("",2));b.append(cell("",2));b.append(cell("",2));b.append("</row>")
         return b.append("</sheetData></worksheet>").toString()
     }
     private fun flagsSheet(d:DashboardSummary):String{
@@ -87,7 +88,7 @@ object XlsxUtil {
         d.flags.forEachIndexed{i,f->r(i+2,listOf(f.code,f.ownership.name,f.severity,f.reason,f.date))}
         return b.append("</sheetData></worksheet>").toString()
     }
-    private fun summarySheet(d:DashboardSummary)=sheetStyled(listOf(listOf("Date","Month","Devices","Today Total","MTD Total","Active Total","Bar48 Total","Bar96 Total","Company Today","Company MTD","Partner Today","Partner MTD"),listOf(d.date,d.month,d.deviceCount.toString(),d.todayTotal.toString(),d.mtdTotal.toString(),d.activeTotal.toString(),d.bar48Total.toString(),d.bar96Total.toString(),d.companyToday.toString(),d.companyMtd.toString(),d.partnerToday.toString(),d.partnerMtd.toString())))
+    private fun summarySheet(d:DashboardSummary)=sheetStyled(listOf(listOf("Date","Month","Devices","Today Total","MTD Total","Activation Total","Conversion Loss (Bar48) Total","Bar96 Total","Company Today","Company MTD","Partner Today","Partner MTD"),listOf(d.date,d.month,d.deviceCount.toString(),d.todayTotal.toString(),d.mtdTotal.toString(),d.activeTotal.toString(),d.bar48Total.toString(),d.bar96Total.toString(),d.companyToday.toString(),d.companyMtd.toString(),d.partnerToday.toString(),d.partnerMtd.toString())))
     private fun sheetStyled(rows:List<List<String>>):String{val b=StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");rows.forEachIndexed { i,v -> b.append("<row r=\"${i+1}\">");v.forEach{b.append(cell(it,if(i==0)1 else 0))};b.append("</row>")};return b.append("</sheetData></worksheet>").toString()}
     private fun types()="""<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"""
     private fun rootRels()="""<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"""
