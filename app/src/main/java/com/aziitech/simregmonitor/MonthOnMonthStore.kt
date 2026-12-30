@@ -62,10 +62,10 @@ class MonthOnMonthStore(private val context: Context) {
                 val newest = monitor.observationsForCode(code,90).mapNotNull { obs ->
                     val date=runCatching{LocalDate.parse(obs.date)}.getOrNull() ?: return@mapNotNull null
                     if(YearMonth.from(date)!=currentMonth || date.isAfter(live)) return@mapNotNull null
-                    val active=obs.active ?: return@mapNotNull null
+                    val activation=simActivationValue(obs.mtd, obs.bar48) ?: return@mapNotNull null
                     val received=parseReceivedAt(obs.receivedAt) ?: return@mapNotNull null
                     if(importedAt!=null && received<=importedAt)return@mapNotNull null
-                    Triple(date,active,received)
+                    Triple(date,activation,received)
                 }.maxByOrNull{it.third}
                 if(newest!=null)monitorRows[code]=newest.first to newest.second
             }
@@ -115,10 +115,10 @@ class MonthOnMonthStore(private val context: Context) {
                 val newest = monitor.observationsForCode(code, 90).mapNotNull { obs ->
                     val date = runCatching { LocalDate.parse(obs.date) }.getOrNull() ?: return@mapNotNull null
                     if (YearMonth.from(date) != currentMonth || date.isAfter(live)) return@mapNotNull null
-                    val active = obs.active ?: return@mapNotNull null
+                    val activation = simActivationValue(obs.mtd, obs.bar48) ?: return@mapNotNull null
                     val received = parseReceivedAt(obs.receivedAt) ?: return@mapNotNull null
                     if (importedAt != null && received <= importedAt) return@mapNotNull null
-                    Triple(date, active, received)
+                    Triple(date, activation, received)
                 }.maxByOrNull { it.third }
                 if (newest != null) monitorRows[code] = newest.first to newest.second
             }
@@ -165,9 +165,9 @@ class MonthOnMonthStore(private val context: Context) {
         return try {
             grouped.values.map{group->
                 val first=group.first();val ids=group.map{it.code}.filter{it.isNotBlank()}.distinct().take(50);val sources=listOf("Current Month","Previous Month")
-                val candidate=ids.flatMap{code->monitor.observationsForCode(code,90).mapNotNull{obs->val d=runCatching{LocalDate.parse(obs.date)}.getOrNull()?:return@mapNotNull null;if(d.isAfter(asOf)||YearMonth.from(d)!=YearMonth.from(asOf))return@mapNotNull null;val active=obs.active?:return@mapNotNull null;val received=parseReceivedAt(obs.receivedAt)?:return@mapNotNull null;Triple(d,active,received)}}.maxByOrNull{it.third}
+                val candidate=ids.flatMap{code->monitor.observationsForCode(code,90).mapNotNull{obs->val d=runCatching{LocalDate.parse(obs.date)}.getOrNull()?:return@mapNotNull null;if(d.isAfter(asOf)||YearMonth.from(d)!=YearMonth.from(asOf))return@mapNotNull null;val activation=simActivationValue(obs.mtd,obs.bar48)?:return@mapNotNull null;val received=parseReceivedAt(obs.receivedAt)?:return@mapNotNull null;Triple(d,activation,received)}}.maxByOrNull{it.third}
                 val imported=company.latestReportImportedAtCovering(PaymentRules.currentAwareDate(asOf));val newer=candidate!=null&&(imported==null||candidate.third>imported)
-                val detail=buildString{if(first.detail.isNotBlank())append(first.detail);if(isNotEmpty())append(" • ");append("Month-to-Month: ").append(sources.joinToString(", "));if(candidate!=null){append(" • Device Monitor: ${candidate.first} Active ${candidate.second}");if(newer)append(" (newer)")}}
+                val detail=buildString{if(first.detail.isNotBlank())append(first.detail);if(isNotEmpty())append(" • ");append("Month-to-Month: ").append(sources.joinToString(", "));if(candidate!=null){append(" • Device Monitor: ${candidate.first} Activation ${candidate.second}");if(newer)append(" (newer)")}}
                 SearchHit(first.type,first.label,detail,ids,sources,candidate?.first,candidate?.second,newer)
             }.sortedWith(compareBy<SearchHit>{it.type}.thenBy{it.label.uppercase(Locale.US)}).take(limit)
         } finally { if(owned)monitor.close() }
