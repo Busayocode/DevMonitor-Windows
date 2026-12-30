@@ -62,3 +62,8 @@
 ## Release verification status
 
 This entry documents process changes only. It does not claim that Android or Windows has been built or tested by this commit.
+
+
+## 2026-12-30 — Activation formula correction
+
+Business rule applied: MTD is SIM sales; activation value = MTD − Bar 48; conversion loss = Bar 48. Bar 96 remains a separate status and is excluded from conversion loss. Updated SMS conversion metrics, SMS Checker history presentation, Device Monitor payment progression, dashboard activation totals, and partner Promo Target calculations. Regression tests cover the formula and missing Bar 48 values.
