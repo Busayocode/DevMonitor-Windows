@@ -164,7 +164,6 @@ fun SmsCheckerHistoryScreen(
     val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.result?.mtd ?: 0 }
     val latestActivation = filteredRows.sumOf { row -> latestInScope(row)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.let { simActivationValue(it.mtd, it.bar48) } ?: 0 }
     val latestBar48Loss = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.bar48 ?: 0 }
-    val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.active ?: 0 }
 
     val tableGesture = Modifier.pointerInput(Unit) {
         awaitEachGesture {
