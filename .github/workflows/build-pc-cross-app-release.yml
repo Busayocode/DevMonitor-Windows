@@ -7,6 +7,7 @@ on:
       - devmonitor-cross-app-communication-hardening-v368
       - feature/device-partner-code-rules-all-apps
       - experiment/sms-3030-independent-reconciliation
+      - experiment/busayos-perspective
     paths:
       - 'pc/dmpc/**'
       - '.github/workflows/build-pc-cross-app-release.yml'
