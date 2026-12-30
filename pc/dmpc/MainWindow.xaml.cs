@@ -415,7 +415,7 @@ public partial class MainWindow : Window
         {
             var currentTarget = PartnerPromoOrsc.GetTarget(targetDb, profile, tradeCode);
             var current = PartnerPromoOrsc.Calculate(_db, tradeCode, partnerName, DateTime.Today, currentTarget);
-            details.Text = $"ACTIVE ACHIEVED: {(current.Active.HasValue ? current.Active.Value.ToString("N0") : "Unavailable")}    PROMO TARGET: {(current.PromoTarget.HasValue ? current.PromoTarget.Value.ToString("N0") : "Not set")}    ACHIEVEMENT: {(current.PromoAchievement.HasValue ? current.PromoAchievement.Value.ToString("0.0") + "%" : "—")}\nORSC SIM SALES ({current.OrscStart:dd MMM} – {current.OrscEnd:dd MMM}): {(current.OrscSimSales.HasValue ? current.OrscSimSales.Value.ToString("N0") : "Unavailable")} • {(current.OrscComplete ? "Complete" : "Incomplete")} • Devices: {current.DeviceCount}";
+            details.Text = $"ACTIVATION ACHIEVED: {(current.ActivationValue.HasValue ? current.ActivationValue.Value.ToString("N0") : "Unavailable")}    PROMO TARGET: {(current.PromoTarget.HasValue ? current.PromoTarget.Value.ToString("N0") : "Not set")}    ACHIEVEMENT: {(current.PromoAchievement.HasValue ? current.PromoAchievement.Value.ToString("0.0") + "%" : "—")}\nORSC SIM SALES ({current.OrscStart:dd MMM} – {current.OrscEnd:dd MMM}): {(current.OrscSimSales.HasValue ? current.OrscSimSales.Value.ToString("N0") : "Unavailable")} • {(current.OrscComplete ? "Complete" : "Incomplete")} • Devices: {current.DeviceCount}";
         }
         Refresh();
         var save = B("Save Promo Target", (_, _) =>
@@ -429,7 +429,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "Promo Target", MessageBoxButton.OK, MessageBoxImage.Warning); }
         });
         return Card(Stack(H("PARTNER BUSINESS PERFORMANCE", 18),
-            P("Your locally saved Promo Target is compared with your current Active value. Targets are not synchronized to other installations."),
+            P("Your locally saved Promo Target is compared with your current activation value (MTD − Bar 48). Targets are not synchronized to other installations."),
             details,
             new WrapPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "Set Promo Target", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0) }, targetInput, save } }),
             Brushes.DarkCyan);
@@ -589,12 +589,12 @@ public partial class MainWindow : Window
         var root=new StackPanel();
         var ids=_db.MyDevices();
         var snapshots=_db.DeviceSnapshots(ids,DateTime.Today);
-        var total=snapshots.Sum(x=>x.Active);
+        var total=snapshots.Sum(x=>x.ActivationValue);
         var sundays=0;
         var estimate=PaymentRules.Estimate(total,sundays);
         root.Children.Add(Card(Stack(H("Earning Progress"),P($"Payment cycle: {PaymentRules.PaymentCycleLabel(DateTime.Today)}"),
             new TextBlock{Text=total.ToString("N0"),FontSize=44,FontWeight=FontWeights.Bold},
-            P("Current cycle activations — Active remains the payment/progression input."),
+            P("Current cycle activation value is calculated as MTD − Bar 48; Bar 96 is excluded."),
             new TextBlock{Text=$"Estimated subtotal: ₦{estimate.Subtotal:N0}",FontSize=24,FontWeight=FontWeights.Bold},
             P($"Fixed tier: ₦{estimate.FixedReward:N0} • FRC cumulative: ₦{estimate.RechargeBonus:N0} — Progressively paid weekly • Sunday bonus: ₦{estimate.SundayBonus:N0}"),
             P(estimate.NextThreshold.HasValue?$"{estimate.ActivationsToNext:N0} activations to the next tier ({estimate.NextThreshold:N0}).":"Highest configured tier reached."),
@@ -639,7 +639,7 @@ public partial class MainWindow : Window
         var previousMonth=monthStart.AddMonths(-1);
         var boundary=monthStart.AddDays(24); // payment-cycle baseline cutoff: day 25
         var phoneRows=_db.PhoneResults(device);
-        bool Good(PhoneQueryResult x)=>x.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)&&x.Active.HasValue;
+        bool Good(PhoneQueryResult x)=>x.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)&&x.ActivationValue.HasValue;
 
         var hasPreviousPhoneHistory=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>=previousMonth.Date&&x.ResultAt.Date<monthStart.Date);
         var previousReportStart=_db.StoredCoverageStart(previousMonth);
@@ -649,13 +649,13 @@ public partial class MainWindow : Window
             &&previousReportStart.HasValue&&previousReportEnd.HasValue
             &&previousReportStart.Value.Date<monthStart.Date&&previousReportEnd.Value.Date>=previousMonth.Date;
         if(!hasPreviousPhoneHistory&&!hasPreviousReportHistory)
-            return "no device-specific Active history from the previous calendar month";
+            return "no device-specific activation-value history from the previous calendar month";
 
-        // SMS Checker cards must have a real current-month Active result from the phone.
+        // SMS Checker cards must have a real current-month activation-value result from the phone.
         // HQ rows may establish history, but must not be substituted as SMS Checker figures.
-        var hasCurrentPhoneActive=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>=monthStart.Date&&x.ResultAt.Date<=asOf.Date);
-        if(!hasCurrentPhoneActive)
-            return "no successful current-month Active result from SMS Checker";
+        var hasCurrentPhoneActivation=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>=monthStart.Date&&x.ResultAt.Date<=asOf.Date);
+        if(!hasCurrentPhoneActivation)
+            return "no successful current-month activation-value result from SMS Checker";
 
         if(asOf.Day>=26){
             var hasPhoneBaseline=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>=monthStart.Date&&x.ResultAt.Date<=boundary.Date);
@@ -666,11 +666,11 @@ public partial class MainWindow : Window
                 &&currentReportStart.HasValue&&currentReportStart.Value.Date<=monthStart.Date
                 &&currentReportEnd.HasValue&&currentReportEnd.Value.Date>=boundary.Date;
             if(!hasPhoneBaseline&&!hasReportBaseline)
-                return "missing cumulative Active baseline through the 25th";
+                return "missing cumulative activation-value baseline through the 25th";
 
-            var hasPostBoundaryPhoneActive=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>boundary.Date&&x.ResultAt.Date<=asOf.Date);
-            if(!hasPostBoundaryPhoneActive)
-                return "no successful post-25th Active result yet";
+            var hasPostBoundaryPhoneActivation=phoneRows.Any(x=>Good(x)&&x.ResultAt.Date>boundary.Date&&x.ResultAt.Date<=asOf.Date);
+            if(!hasPostBoundaryPhoneActivation)
+                return "no successful post-25th activation-value result yet";
         }
         return null;
     }
@@ -702,7 +702,7 @@ public partial class MainWindow : Window
                         // If a newer phone/SMS value would override it, do not mix sources: skip this card instead.
                         var snap=rowExists?_db.DeviceSnapshots(new[]{device},coverageEnd).FirstOrDefault():null;
                         if(snap!=null && snap.Source.Equals("HQ",StringComparison.OrdinalIgnoreCase)){
-                            today=snap.Today;mtd=snap.Mtd;active=snap.Active;
+                            today=snap.Today;mtd=snap.Mtd;active=snap.ActivationValue;
                             // Sunday bonuses are counted only from the same selected HQ report,
                             // within the active payment cycle, using the established rule threshold.
                             var sourceRow=_db.LoadMonth(loadedMonth.Value).FirstOrDefault(x=>DevMonitorDb.Canonical(x.DeviceId)==DevMonitorDb.Canonical(device));
@@ -715,7 +715,7 @@ public partial class MainWindow : Window
                     }
                 }else{
                     var q=_db.PhoneResults(device).OrderByDescending(x=>x.ResultAt).FirstOrDefault();
-                    if(q!=null && q.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)){today=q.Today;mtd=q.Mtd;active=q.Active;asOf=q.ResultAt.ToString("dd MMM yyyy HH:mm");period=$"SMS Checker latest result • Activation/Payment Circle {PaymentRules.PaymentCycleLabel(DateTime.Today)}";}
+                    if(q!=null && q.Status.Equals("OK",StringComparison.OrdinalIgnoreCase)){today=q.Today;mtd=q.Mtd;active=q.ActivationValue;asOf=q.ResultAt.ToString("dd MMM yyyy HH:mm");period=$"SMS Checker latest result • Activation/Payment Circle {PaymentRules.PaymentCycleLabel(DateTime.Today)}";}
                 }
                 if(today is null&&mtd is null&&active is null){skipped.Add(device+" (no figures in "+source+")");continue;}
                 cards.Add((agent.Name,device,today,mtd,active,sundayActivations,period,asOf));
@@ -782,11 +782,11 @@ public partial class MainWindow : Window
             var thresholds=new[]{30,50,70,100,150,200,250,300};int reached=active??0;var next=thresholds.FirstOrDefault(t=>reached<t);bool hasNext=next>0;
             dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(239,247,250)),new Pen(new SolidColorBrush(Color.FromRgb(216,231,241)),1),new Rect(58,970,width-116,250),30,30);
             Text("ACTIVATION TIER PROGRESSION",88,995,25,new SolidColorBrush(Color.FromRgb(16,41,68)),true);
-            FitText(active.HasValue?$"Based on {reached:N0} active activations":"Progression unavailable — Active figure missing",88,1030,900,21,18,new SolidColorBrush(Color.FromRgb(55,75,96)));
+            FitText(active.HasValue?$"Based on {reached:N0} activations":"Progression unavailable — activation value missing",88,1030,900,21,18,new SolidColorBrush(Color.FromRgb(55,75,96)));
             double left=110,right=970,trackY=1090;dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(212,222,234)),null,new Rect(left,trackY-6,right-left,12),6,6);
             double fraction= !active.HasValue?0:Math.Clamp((double)reached/thresholds[^1],0,1);if(fraction>0)dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(25,168,91)),null,new Rect(left,trackY-6,(right-left)*fraction,12),6,6);
             for(int i=0;i<thresholds.Length;i++){double x=left+(right-left)*i/(thresholds.Length-1);bool done=active.HasValue&&reached>=thresholds[i];bool isNext=active.HasValue&&thresholds[i]==next;var c=done?Color.FromRgb(25,168,91):isNext?Color.FromRgb(38,116,232):Color.FromRgb(185,198,216);dc.DrawEllipse(new SolidColorBrush(c),null,new Point(x,trackY),isNext?18:14,isNext?18:14);Text(thresholds[i].ToString(),x-18,1120,18,new SolidColorBrush(done||isNext?c:Color.FromRgb(113,128,150)),true);}
-            string encouragement=!active.HasValue?"Load a valid Active figure to show activation progression.":!hasNext?"TOP REACH STEP! Sustain the momentum and keep service quality high.":reached>=250?"EXCELLENT REACH! Keep building toward the 300-activation milestone.":reached>=200?"STRONG PROGRESS! Your next reach step is 250 activations.":reached>=150?"GOOD MOMENTUM! Keep moving toward the 200-activation step.":reached>=100?"YOU'RE BUILDING REACH! Aim for the 150-activation step next.":reached>=70?"NICE PROGRESS! Keep connecting toward 100 activations.":reached>=50?"YOU'RE GAINING GROUND! The 70-activation step is next.":reached>=30?"GOOD START! Grow toward the 50-activation step.":"EVERY CONNECTION COUNTS. Build toward the 30-activation step.";
+            string encouragement=!active.HasValue?"Load a valid activation value to show activation progression.":!hasNext?"TOP REACH STEP! Sustain the momentum and keep service quality high.":reached>=250?"EXCELLENT REACH! Keep building toward the 300-activation milestone.":reached>=200?"STRONG PROGRESS! Your next reach step is 250 activations.":reached>=150?"GOOD MOMENTUM! Keep moving toward the 200-activation step.":reached>=100?"YOU'RE BUILDING REACH! Aim for the 150-activation step next.":reached>=70?"NICE PROGRESS! Keep connecting toward 100 activations.":reached>=50?"YOU'RE GAINING GROUND! The 70-activation step is next.":reached>=30?"GOOD START! Grow toward the 50-activation step.":"EVERY CONNECTION COUNTS. Build toward the 30-activation step.";
             FitText(encouragement,88,1170,900,22,18,new SolidColorBrush(Color.FromRgb(8,127,91)),true);
             // Next-tier projection uses the already-calculated estimate. Keep the current qualified
             // Sunday bonus constant, do not predict unearned Sunday bonuses, and never include FRC.
@@ -808,7 +808,7 @@ public partial class MainWindow : Window
             } else {
                 dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(242,246,250)),new Pen(new SolidColorBrush(Color.FromRgb(216,231,241)),1),new Rect(58,1235,width-116,215),26,26);
                 Text("NEXT-TIER OPPORTUNITY",88,1275,23,new SolidColorBrush(Color.FromRgb(36,81,138)),true);
-                Text("Unavailable until a valid Active figure is available.",88,1320,21,new SolidColorBrush(Color.FromRgb(55,75,96)));
+                Text("Unavailable until a valid activation value is available.",88,1320,21,new SolidColorBrush(Color.FromRgb(55,75,96)));
             }
             Text("SOURCE: "+Clip(source,42),70,1490,19,new SolidColorBrush(Color.FromRgb(20,91,73)),true);Text("PERIOD: "+Clip(period,58),70,1520,18,new SolidColorBrush(Color.FromRgb(49,90,84)));Text("SOURCE FIGURES ONLY • NO CROSS-SOURCE FILL",70,1570,18,new SolidColorBrush(Color.FromRgb(180,55,55)),true);
         }
@@ -824,7 +824,7 @@ public partial class MainWindow : Window
         var snapshots=_db.DeviceSnapshots(ids,DateTime.Today);
         root.Children.Add(Card(Stack(
             H("Device Monitor"),
-            P("Current device activity from the authoritative monthly HQ snapshots. Payment calculations continue to use Active, not MTD."),
+            P("Current device activity from the authoritative monthly HQ snapshots. Activation value is MTD − Bar 48; conversion loss is Bar 48 only."),
             new TextBlock{Text=$"Devices: {snapshots.Count:N0}",FontSize=24,FontWeight=FontWeights.Bold},
             B("Refresh Device Monitor",(_,_)=>Render("Monitor"))
         ),Brushes.SteelBlue));
@@ -1058,9 +1058,9 @@ public partial class MainWindow : Window
         }
         void Load(){PartnerDeviceCircleArchive.CapturePreviousCompleted(_db, DateTime.Today);matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);
             dt.Columns.Add("Active",typeof(string));dt.Columns.Add("PromoTarget",typeof(string));dt.Columns.Add("Achievement",typeof(string));dt.Columns.Add("ORSC SIM Sales",typeof(string));dt.Columns.Add("ORSC Period",typeof(string));dt.Columns.Add("ORSC Status",typeof(string));
-            foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Active"]=perf.Active?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
+            foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Active"]=perf.ActivationValue?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
             saved.ItemsSource=dt.DefaultView;using var h=conn.CreateCommand();h.CommandText="SELECT partner_name AS Partner,trade_code AS TradeCode,result AS Result,created_at AS Date FROM partner_history WHERE profile=$p ORDER BY id DESC LIMIT 100";h.Parameters.AddWithValue("$p",profile);var hd=new System.Data.DataTable();using var hr=h.ExecuteReader();hd.Load(hr);history.ItemsSource=hd.DefaultView;}
-        void ShowPreview(string partner,string trade,string region,string cluster,string territory,string staff){selectedPartner=new {Partner=partner,TradeCode=trade,Region=region,Cluster=cluster,Territory=territory,Staff=staff};previewTitle.Text=partner;var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);previewCode.Text=$"TRADE CODE  {trade}\nRegion: {region}\nCluster: {cluster}\nTerritory: {territory}\nStaff: {staff}\n\nACTIVE: {(perf.Active.HasValue?perf.Active.Value.ToString("N0"):"Unavailable")}  •  PROMO TARGET: {(target.HasValue?target.Value.ToString("N0"):"Not set")}  •  ACHIEVEMENT: {(perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—")}\nORSC SIM SALES ({perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}): {(perf.OrscSimSales.HasValue?perf.OrscSimSales.Value.ToString("N0"):"Unavailable")} • {(perf.OrscComplete?"Complete":"Incomplete")}\n\nPartner details from the loaded HQ report. Windows does not send SMS or invent check outcomes.";}
+        void ShowPreview(string partner,string trade,string region,string cluster,string territory,string staff){selectedPartner=new {Partner=partner,TradeCode=trade,Region=region,Cluster=cluster,Territory=territory,Staff=staff};previewTitle.Text=partner;var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);previewCode.Text=$"TRADE CODE  {trade}\nRegion: {region}\nCluster: {cluster}\nTerritory: {territory}\nStaff: {staff}\n\nACTIVE: {(perf.ActivationValue.HasValue?perf.ActivationValue.Value.ToString("N0"):"Unavailable")}  •  PROMO TARGET: {(target.HasValue?target.Value.ToString("N0"):"Not set")}  •  ACHIEVEMENT: {(perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—")}\nORSC SIM SALES ({perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}): {(perf.OrscSimSales.HasValue?perf.OrscSimSales.Value.ToString("N0"):"Unavailable")} • {(perf.OrscComplete?"Complete":"Incomplete")}\n\nPartner details from the loaded HQ report. Windows does not send SMS or invent check outcomes.";}
         matches.SelectionChanged+=(_,_)=>{if(matches.SelectedItem is not null){var t=matches.SelectedItem.GetType();string V(string k)=>t.GetProperty(k)?.GetValue(matches.SelectedItem)?.ToString()??"";name.Text=V("Partner");code.Text=V("TradeCode");ShowPreview(V("Partner"),V("TradeCode"),V("Region"),V("Cluster"),V("Territory"),V("Staff"));}};
         saved.SelectionChanged+=(_,_)=>{if(saved.SelectedItem is System.Data.DataRowView row){name.Text=row["Partner"]?.ToString()??"";code.Text=row["TradeCode"]?.ToString()??"";promoTarget.Text=PartnerPromoOrsc.GetTarget(path,profile,code.Text)?.ToString()??"";ShowPreview(name.Text,code.Text,"","","","");}};
         var save=B("Add partner to My Partners",(_,_)=>{if(string.IsNullOrWhiteSpace(name.Text)||string.IsNullOrWhiteSpace(code.Text)){MessageBox.Show(this,"Select a loaded-report partner or enter both the partner name and Trade Code.");return;}using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="INSERT INTO partner_entries(profile,partner_name,trade_code,notes,updated_at) VALUES($p,$n,$c,$d,$t)";cmd.Parameters.AddWithValue("$p",profile);cmd.Parameters.AddWithValue("$n",name.Text.Trim());cmd.Parameters.AddWithValue("$c",code.Text.Trim());cmd.Parameters.AddWithValue("$d",notes.Text.Trim());cmd.Parameters.AddWithValue("$t",DateTime.Now.ToString("O"));cmd.ExecuteNonQuery();_db.AddNotification("My Partners entry saved",name.Text.Trim(),"partner");Load();});
@@ -1079,15 +1079,15 @@ public partial class MainWindow : Window
                     PartnerDeviceReportExporter.SaveExcel(dlg.FileName,report);
                 }else{
                     var lines=new List<string>{
-                        "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVE | TARGET CONTRIBUTION"
+                        "DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVATION | TARGET CONTRIBUTION"
                     };
                     lines.Add($"Partner Promo Target: {report.PromoTarget?.ToString("N0") ?? "Not set"}");
-                    lines.Add($"Partner achievement: {report.PromoActive?.ToString("N0") ?? "Unavailable"} / {report.PromoTarget?.ToString("N0") ?? "—"} ({(report.PromoAchievementPercent.HasValue ? report.PromoAchievementPercent.Value.ToString("0.0") + "%" : "—")})");
+                    lines.Add($"Partner achievement: {report.PromoActivation?.ToString("N0") ?? "Unavailable"} / {report.PromoTarget?.ToString("N0") ?? "—"} ({(report.PromoAchievementPercent.HasValue ? report.PromoAchievementPercent.Value.ToString("0.0") + "%" : "—")})");
                     lines.AddRange(report.Devices.Select(row => string.Join(" | ",
                         row.DeviceCode,
                         row.ActivationCircle?.ToString("N0") ?? "—",
                         row.OrscSimSales?.ToString("N0") ?? "—",
-                        row.PromoActiveContribution?.ToString("N0") ?? "—",
+                        row.PromoActivationContribution?.ToString("N0") ?? "—",
                         row.PromoTargetContributionPercent.HasValue ? row.PromoTargetContributionPercent.Value.ToString("0.0") + "%" : "—")));
                     var dlg=new SaveFileDialog{Filter="PNG image|*.png",FileName=$"Partner-Device-Performance-{DateTime.Today:yyyyMMdd}.png"};
                     if(dlg.ShowDialog(this)!=true)return;
@@ -1538,7 +1538,7 @@ public partial class MainWindow : Window
             if(dto==null)throw new System.IO.InvalidDataException("The package could not be read.");
             if(dto.Version!="1")throw new System.IO.InvalidDataException($"Unsupported DevMonitor package version '{dto.Version}'. No data was imported.");
             if(dto.MyDevices.Count>100000||dto.PhoneResults.Count>100000||dto.Tasks.Count>50000||dto.Notes.Count>50000||dto.Notifications.Count>100000||dto.Sms.Count>100000||dto.ExtendedData.Count>100000)throw new System.IO.InvalidDataException("The package exceeds safe import limits. No data was imported.");
-            if(dto.PhoneResults.Any(q=>string.IsNullOrWhiteSpace(q.DeviceId)||q.DeviceId.Length>128||new[]{q.Today,q.Mtd,q.Active,q.Bar48,q.Bar96}.Any(n=>n.HasValue&&n.Value<0)))throw new System.IO.InvalidDataException("The package contains an invalid phone result (missing device code or negative count). No data was imported.");
+            if(dto.PhoneResults.Any(q=>string.IsNullOrWhiteSpace(q.DeviceId)||q.DeviceId.Length>128||new[]{q.Today,q.Mtd,q.ActivationValue,q.Bar48,q.Bar96}.Any(n=>n.HasValue&&n.Value<0)))throw new System.IO.InvalidDataException("The package contains an invalid phone result (missing device code or negative count). No data was imported.");
             ValidateAndroidRecords(dto.ExtendedData);
             var syncedPhoneResults=ParseAndroidQueryResults(dto.ExtendedData);
             if(dto.MyDevices.Count>0)_db.ReplaceMyDevices(dto.MyDevices);
