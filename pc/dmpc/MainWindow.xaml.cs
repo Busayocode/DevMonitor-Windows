@@ -600,7 +600,7 @@ public partial class MainWindow : Window
             P(estimate.NextThreshold.HasValue?$"{estimate.ActivationsToNext:N0} activations to the next tier ({estimate.NextThreshold:N0}).":"Highest configured tier reached."),
             B("Share an agent card via Android",(_,_)=>Render("ShareCards"))
         ),Brushes.MediumSeaGreen));
-        var grid=new DataGrid{AutoGenerateColumns=true,IsReadOnly=true,Height=430,ItemsSource=snapshots.Select(x=>new{Device=x.DeviceId,Today=x.Today,MTD=x.Mtd,Active=x.Active,Status=x.Flag??"OK"}).ToList()};
+        var grid=new DataGrid{AutoGenerateColumns=true,IsReadOnly=true,Height=430,ItemsSource=snapshots.Select(x=>new{Device=x.DeviceId,Today=x.Today,MTD=x.Mtd,Activation=x.ActivationValue,Bar48Loss=x.Bar48,ActiveStatus=x.Active,Status=x.Flag??"OK"}).ToList()};
         root.Children.Add(grid);
         return new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=root};
     }
@@ -772,7 +772,7 @@ public partial class MainWindow : Window
             Text("YOUR PROGRESS. YOUR NEXT MILESTONE.",72,190,24,Brushes.White,true);Text(Clip(agent,28),72,245,36,Brushes.White,true);Text("DEVICE  •  "+Clip(device,34),72,298,22,new SolidColorBrush(Color.FromRgb(235,255,248)),true);
             dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(239,248,244)),null,new Rect(58,410,width-116,230),32,32);
             Text(estimate!=null?"CURRENT PAYMENT ESTIMATE":"ESTIMATE UNAVAILABLE",92,438,23,new SolidColorBrush(Color.FromRgb(8,127,91)),true);
-            Text(estimate!=null?$"₦{estimate.Subtotal:N0}":"Active figure unavailable",88,478,66,new SolidColorBrush(Color.FromRgb(5,92,70)),true);
+            Text(estimate!=null?$"₦{estimate.Subtotal:N0}":"Activation value unavailable",88,478,66,new SolidColorBrush(Color.FromRgb(5,92,70)),true);
             FitText(estimate!=null?$"Fixed ₦{estimate.FixedReward:N0}  •  FRC ₦{estimate.RechargeBonus:N0} (Progressively paid weekly)  •  Sunday ₦{estimate.SundayBonus:N0}":"No estimate is calculated without Active",94,565,900,22,17,new SolidColorBrush(Color.FromRgb(55,76,75)),true);
             Text("Monitoring estimate • official payment remains final",94,602,20,new SolidColorBrush(Color.FromRgb(55,76,75)));
             FitText(source+"  |  "+period,72,680,920,23,18,new SolidColorBrush(Color.FromRgb(36,81,138)),true);
@@ -829,7 +829,7 @@ public partial class MainWindow : Window
             B("Refresh Device Monitor",(_,_)=>Render("Monitor"))
         ),Brushes.SteelBlue));
         root.Children.Add(new DataGrid{ItemsSource=snapshots.Select(x=>new{
-            Device=x.DeviceId,Today=x.Today,MTD=x.Mtd,Active=x.Active,Ownership=x.Ownership,Status=x.Flag??"OK"
+            Device=x.DeviceId,Today=x.Today,MTD=x.Mtd,Activation=x.ActivationValue,Bar48Loss=x.Bar48,ActiveStatus=x.Active,Ownership=x.Ownership,Status=x.Flag??"OK"
         }).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=480});
         return new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=root};
     }
@@ -1057,8 +1057,8 @@ public partial class MainWindow : Window
             return rows;
         }
         void Load(){PartnerDeviceCircleArchive.CapturePreviousCompleted(_db, DateTime.Today);matches.ItemsSource=FindMatches();using var conn=new SqliteConnection($"Data Source={path}");conn.Open();using var cmd=conn.CreateCommand();cmd.CommandText="SELECT id AS ID,partner_name AS Partner,trade_code AS TradeCode,notes AS Notes,updated_at AS Updated FROM partner_entries WHERE profile=$p ORDER BY partner_name";cmd.Parameters.AddWithValue("$p",profile);var dt=new System.Data.DataTable();using var reader=cmd.ExecuteReader();dt.Load(reader);
-            dt.Columns.Add("Active",typeof(string));dt.Columns.Add("PromoTarget",typeof(string));dt.Columns.Add("Achievement",typeof(string));dt.Columns.Add("ORSC SIM Sales",typeof(string));dt.Columns.Add("ORSC Period",typeof(string));dt.Columns.Add("ORSC Status",typeof(string));
-            foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Active"]=perf.ActivationValue?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
+            dt.Columns.Add("Activation",typeof(string));dt.Columns.Add("PromoTarget",typeof(string));dt.Columns.Add("Achievement",typeof(string));dt.Columns.Add("ORSC SIM Sales",typeof(string));dt.Columns.Add("ORSC Period",typeof(string));dt.Columns.Add("ORSC Status",typeof(string));
+            foreach(System.Data.DataRow item in dt.Rows){var trade=item["TradeCode"]?.ToString()??"";var partner=item["Partner"]?.ToString()??"";var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);item["Activation"]=perf.ActivationValue?.ToString("N0")??"Unavailable";item["PromoTarget"]=target?.ToString("N0")??"Not set";item["Achievement"]=perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—";item["ORSC SIM Sales"]=perf.OrscSimSales?.ToString("N0")??"Unavailable";item["ORSC Period"]=$"{perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}";item["ORSC Status"]=perf.OrscComplete?"Complete":"Incomplete";}
             saved.ItemsSource=dt.DefaultView;using var h=conn.CreateCommand();h.CommandText="SELECT partner_name AS Partner,trade_code AS TradeCode,result AS Result,created_at AS Date FROM partner_history WHERE profile=$p ORDER BY id DESC LIMIT 100";h.Parameters.AddWithValue("$p",profile);var hd=new System.Data.DataTable();using var hr=h.ExecuteReader();hd.Load(hr);history.ItemsSource=hd.DefaultView;}
         void ShowPreview(string partner,string trade,string region,string cluster,string territory,string staff){selectedPartner=new {Partner=partner,TradeCode=trade,Region=region,Cluster=cluster,Territory=territory,Staff=staff};previewTitle.Text=partner;var target=PartnerPromoOrsc.GetTarget(path,profile,trade);var perf=PartnerPromoOrsc.Calculate(_db,trade,partner,DateTime.Today,target);previewCode.Text=$"TRADE CODE  {trade}\nRegion: {region}\nCluster: {cluster}\nTerritory: {territory}\nStaff: {staff}\n\nACTIVE: {(perf.ActivationValue.HasValue?perf.ActivationValue.Value.ToString("N0"):"Unavailable")}  •  PROMO TARGET: {(target.HasValue?target.Value.ToString("N0"):"Not set")}  •  ACHIEVEMENT: {(perf.PromoAchievement.HasValue?perf.PromoAchievement.Value.ToString("0.0")+"%":"—")}\nORSC SIM SALES ({perf.OrscStart:dd MMM} – {perf.OrscEnd:dd MMM}): {(perf.OrscSimSales.HasValue?perf.OrscSimSales.Value.ToString("N0"):"Unavailable")} • {(perf.OrscComplete?"Complete":"Incomplete")}\n\nPartner details from the loaded HQ report. Windows does not send SMS or invent check outcomes.";}
         matches.SelectionChanged+=(_,_)=>{if(matches.SelectedItem is not null){var t=matches.SelectedItem.GetType();string V(string k)=>t.GetProperty(k)?.GetValue(matches.SelectedItem)?.ToString()??"";name.Text=V("Partner");code.Text=V("TradeCode");ShowPreview(V("Partner"),V("TradeCode"),V("Region"),V("Cluster"),V("Territory"),V("Staff"));}};
@@ -1191,7 +1191,7 @@ public partial class MainWindow : Window
     private void SaveCsv(string suggested,string header,IEnumerable<string> lines){var dlg=new SaveFileDialog{Filter="CSV files|*.csv",FileName=suggested};if(dlg.ShowDialog()!=true)return;System.IO.File.WriteAllText(dlg.FileName,header+Environment.NewLine+string.Join(Environment.NewLine,lines));StatusText.Text=$"Exported {System.IO.Path.GetFileName(dlg.FileName)}";}
     private static string Csv(string s)=>"\""+s.Replace("\"","\"\"")+"\"";
     private void ExportMyDevices()=>SaveCsv("DevMonitor_MyDevices.csv","Device",_db.MyDevices().Select(Csv));
-    private void ExportMonitor()=>SaveCsv("DevMonitor_DeviceMonitor.csv","Device,Today,MTD,Active,Status",_db.DeviceSnapshots(_db.MyDevices(),DateTime.Today).Select(x=>$"{Csv(x.DeviceId)},{x.Today},{x.Mtd},{x.Active},{Csv(x.Flag??"OK")}"));
+    private void ExportMonitor()=>SaveCsv("DevMonitor_DeviceMonitor.csv","Device,Today,MTD,Activation,Bar48Loss,ActiveStatus,Status",_db.DeviceSnapshots(_db.MyDevices(),DateTime.Today).Select(x=>$"{Csv(x.DeviceId)},{x.Today},{x.Mtd},{x.ActivationValue},{x.Bar48},{x.Active},{Csv(x.Flag??"OK")}"));
     private void ExportMonth(){var m=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);var rows=_db.LoadMonth(m);SaveCsv($"DevMonitor_{m:yyyy_MM}.csv","Device,Date,Value,Partner,Region,Cluster,Staff",rows.SelectMany(r=>r.Daily.Select(d=>$"{Csv(r.DeviceId)},{d.Key:yyyy-MM-dd},{d.Value},{Csv(r.PartnerName)},{Csv(r.Region)},{Csv(r.Cluster)},{Csv(r.StaffName)}")));}
     private void ExportOperations(){SaveCsv("DevMonitor_Operations.csv","Type,Title,Details,DueOrUpdated,Status",_db.Tasks().Select(t=>$"TASK,{Csv(t.Title)},{Csv(t.Details)},{Csv(t.DueDate??t.UpdatedAt.ToString("yyyy-MM-dd"))},{t.Completed}").Concat(_db.Notes().Select(n=>$"NOTE,{Csv(n.Title)},{Csv(n.Body)},{n.UpdatedAt:yyyy-MM-dd},")));}
     private void ExportPartners(){
@@ -1306,7 +1306,7 @@ public partial class MainWindow : Window
         ),Brushes.Orange));
         if(open.Count>0) root.Children.Add(Card(Stack(H("Tasks requiring attention",18),new DataGrid{ItemsSource=open.Take(20).Select(t=>new{Task=t.Title,Priority=t.Priority,Due=t.DueDate??"—",Reference=t.LinkValue??"—"}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=260},B("Open Tasks",(_,_)=>Render("Tasks"))),Brushes.MediumSeaGreen));
         if(unread.Count>0) root.Children.Add(Card(Stack(H("Unread notifications",18),new DataGrid{ItemsSource=unread.Take(20).Select(n=>new{When=n.Timestamp.ToLocalTime().ToString("dd MMM HH:mm"),Title=n.Title,Message=n.Message,Type=n.Kind}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=260},B("Open Inbox",(_,_)=>Render("Inbox"))),Brushes.Orange));
-        if(flagged.Count>0) root.Children.Add(Card(Stack(H("Device exceptions",18),new DataGrid{ItemsSource=flagged.Select(x=>new{Device=x.DeviceId,Status=x.Flag,Active=x.Active,MTD=x.Mtd}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=260},B("Open Device Monitor",(_,_)=>Render("Monitor"))),Brushes.IndianRed));
+        if(flagged.Count>0) root.Children.Add(Card(Stack(H("Device exceptions",18),new DataGrid{ItemsSource=flagged.Select(x=>new{Device=x.DeviceId,Status=x.Flag,Activation=x.ActivationValue,Bar48Loss=x.Bar48,ActiveStatus=x.Active,MTD=x.Mtd}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=260},B("Open Device Monitor",(_,_)=>Render("Monitor"))),Brushes.IndianRed));
         if(open.Count==0&&unread.Count==0&&flagged.Count==0) root.Children.Add(Card(Stack(H("All clear",22),P("There are no outstanding local actions or exceptions.")),Brushes.MediumSeaGreen));
         return new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=root};
     }
@@ -1359,7 +1359,7 @@ public partial class MainWindow : Window
             H($"Stored phone results: {results.Count:N0}",18),
             P(results.Count==0?"No phone query results have been imported yet.":"The latest phone results are retained locally and can be used while offline.")
         ),Brushes.DarkCyan));
-        if(results.Count>0) root.Children.Add(Card(new DataGrid{ItemsSource=results.Take(100).Select(x=>new{Device=x.DeviceId,Status=x.Status,Today=x.Today,MTD=x.Mtd,Active=x.Active,At=x.ResultAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=400},Brushes.DarkCyan));
+        if(results.Count>0) root.Children.Add(Card(new DataGrid{ItemsSource=results.Take(100).Select(x=>new{Device=x.DeviceId,Status=x.Status,Today=x.Today,MTD=x.Mtd,Activation=x.ActivationValue,Bar48Loss=x.Bar48,ActiveStatus=x.Active,At=x.ResultAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=400},Brushes.DarkCyan));
         var counts=_db.AndroidRecordCounts();
         root.Children.Add(Card(Stack(H("Android query & relationship archive",18),P("Imported from Android sync: saved query lists, archived/current query codes, query result records and history, daily observations, SMS attempt/recovery metadata, agents, phone contacts and device-to-agent relationships. These are retained locally for offline review/export; they never overwrite authoritative HQ snapshots or payment records."),
             H($"Archived Android records: {_db.AndroidRecords().Count:N0}",16),
