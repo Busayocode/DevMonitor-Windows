@@ -240,3 +240,14 @@ This changelog is being established on 2026-12-11. Earlier work remains availabl
 - The Android 10 emulator boot attempts timed out; these tests are explicitly non-blocking and are not counted as passed.
 - Commits: [7d0d7a3](https://github.com/Bubusoft/DevMonitor-Windows/commit/7d0d7a3891e9ce585c2ff0a809b4a41234f44378), [811d341](https://github.com/Bubusoft/DevMonitor-Windows/commit/811d3411fc9d632023cb40f9303a88b483bb84a6), [3bca579](https://github.com/Bubusoft/DevMonitor-Windows/commit/3bca5790bc7274fc662765709b21cc56634e6c97), [6d75123](https://github.com/Bubusoft/DevMonitor-Windows/commit/6d751233a46cbc137d77b383c98f535173e47af7).
 - **Build status:** corrected Full v380 and Gateway Edition v372 workflow runs are being checked independently; APK publication remains pending until package/version/signature checks and release assets are verified.
+
+
+## 2026-12-30 — Corrected activation and conversion calculations
+
+- Activation value is now calculated as **MTD − Bar 48**.
+- Conversion loss is **Bar 48 only**; Bar 96 is no longer added to conversion loss.
+- SMS Checker current-month conversion summary and device rows use the corrected activation value and Bar 48 loss.
+- SMS Checker history summary/table distinguishes activation value, Bar 48 loss, and raw Active status.
+- Device Monitor payment progression uses MTD − Bar 48 for its SMS-derived current-month values and baseline.
+- Dashboard activation totals and partner Promo Target achievement use the corrected activation value.
+- Added regression coverage for the corrected formula and missing Bar 48 data.
