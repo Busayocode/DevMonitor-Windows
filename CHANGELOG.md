@@ -251,3 +251,10 @@ This changelog is being established on 2026-12-11. Earlier work remains availabl
 - Device Monitor payment progression uses MTD − Bar 48 for its SMS-derived current-month values and baseline.
 - Dashboard activation totals and partner Promo Target achievement use the corrected activation value.
 - Added regression coverage for the corrected formula and missing Bar 48 data.
+
+
+### MOM menu follow-through
+
+- The MOM conversion panel now displays current-month and previous-month SMS snapshots for the same saved device profile.
+- Both months use MTD − Bar 48 as activation value, Bar 48 alone as conversion loss, and activation ÷ MTD as conversion rate.
+- The comparison remains limited to the current and previous calendar months; it uses each device's latest monthly SMS snapshot rather than adding daily cumulative MTD snapshots.
