@@ -5848,7 +5848,9 @@ class MainActivity : ComponentActivity() {
                         }
                         Text("Today: ${result.today ?: "-"}")
                         Text("MTD: ${result.mtd ?: "-"}")
-                        Text("Active: ${result.active ?: "-"}")
+                        Text("Active status: ${result.active ?: "-"}")
+                        Text("Activation value: ${simActivationValue(result.mtd, result.bar48) ?: "-"}")
+                        Text("Conversion loss (Bar 48): ${result.bar48 ?: "-"}")
                         Text("Bar 48: ${result.bar48 ?: "-"}")
                         Text("Bar 96: ${result.bar96 ?: "-"}")
                         result.duplicates?.let { Text("Duplicates: $it") }
