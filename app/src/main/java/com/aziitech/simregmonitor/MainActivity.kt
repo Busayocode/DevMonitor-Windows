@@ -256,35 +256,65 @@ private fun signingCertificateFingerprints(context: Context): Pair<String, Strin
 }
 
 class MainActivity : ComponentActivity() {
-    /** Installs only a validated cloud database and retains a rollback copy until replacement succeeds. */
+    /** Installs a fully validated multi-file backup, rolling back changed files on failure. */
     private fun installRestoredDatabase(temp: File) {
-        val live = database.databaseFile()
-        val parent = live.parentFile ?: throw IllegalStateException("Database directory is unavailable")
-        if (!temp.isFile || temp.length() < 1000L) throw IllegalStateException("The validated restore file is missing")
-        parent.mkdirs()
-        val staged = File(parent, live.name + ".restore-staged")
-        val previous = File(parent, live.name + ".pre-restore")
-        temp.copyTo(staged, overwrite = true)
-        store.close()
-        database.close()
-        File(live.path + "-wal").delete()
-        File(live.path + "-shm").delete()
-        if (previous.exists() && !previous.delete()) {
-            staged.delete()
-            throw IllegalStateException("Could not clear the previous restore safety copy")
+        val dbDir = getDatabasePath("placeholder.db").parentFile ?: throw IllegalStateException("Database directory is unavailable")
+        if (!temp.isFile || temp.length() < 100L) throw IllegalStateException("The validated restore file is missing")
+        val header = ByteArray(4)
+        temp.inputStream().use { it.read(header) }
+        if (String(header, Charsets.US_ASCII) != "PK\u0003\u0004") {
+            val live = database.databaseFile()
+            val staged = File(dbDir, live.name + ".restore-staged")
+            val previous = File(dbDir, live.name + ".pre-restore")
+            temp.copyTo(staged, overwrite = true)
+            store.close(); database.close()
+            File(live.path + "-wal").delete(); File(live.path + "-shm").delete()
+            if (previous.exists()) previous.delete()
+            if (live.exists() && !live.renameTo(previous)) throw IllegalStateException("Could not preserve the current database before restore")
+            if (!staged.renameTo(live)) {
+                if (previous.exists()) previous.renameTo(live)
+                throw IllegalStateException("Could not install the restored database; the previous data was preserved")
+            }
+            previous.delete()
+            return
         }
-        if (live.exists() && !live.renameTo(previous)) {
-            staged.delete()
-            throw IllegalStateException("Could not preserve the current database before restore")
+        val staging = File(cacheDir, "devmonitor-restore-staging")
+        val databaseFiles = GoogleDriveBackup.extractCompleteBackup(temp, staging)
+        if (databaseFiles.isEmpty()) throw IllegalStateException("The backup contains no database files")
+        val prefFiles = File(staging, "preferences").listFiles().orEmpty().filter { it.isFile }
+        val allowedPrefs = setOf("fieldpulse_profiles.xml", "devmonitor_my_partner.xml", "devmonitor_onboarding_state.xml")
+        if (prefFiles.any { it.name !in allowedPrefs }) throw IllegalStateException("The backup contains an unsupported settings file")
+        val targets = databaseFiles.map { source ->
+            if (!source.name.endsWith(".db") || source.name.contains("/") || source.name.contains("\\"))
+                throw IllegalStateException("The backup contains an invalid database filename")
+            source to File(dbDir, source.name)
         }
-        if (!staged.renameTo(live)) {
-            if (previous.exists()) previous.renameTo(live)
-            staged.delete()
-            throw IllegalStateException("Could not install the restored database; the previous data was preserved")
-        }
-        previous.delete()
-        File(live.path + "-wal").delete()
-        File(live.path + "-shm").delete()
+        store.close(); database.close()
+        synchronized(checkerProfileStoreCache) { checkerProfileStoreCache.values.forEach { runCatching { it.close() } }; checkerProfileStoreCache.clear() }
+        synchronized(checkerHistoryStoreCache) { checkerHistoryStoreCache.values.forEach { runCatching { it.close() } }; checkerHistoryStoreCache.clear() }
+        runCatching { myDevicesDatabase.close() }
+        runCatching { partnerActivationCircleHistory.close() }
+        val rollbackDir = File(staging, "rollback").apply { mkdirs() }
+        val installed = mutableListOf<File>()
+        try {
+            targets.forEach { (_, live) ->
+                File(live.path + "-wal").delete(); File(live.path + "-shm").delete()
+                if (live.exists()) live.copyTo(File(rollbackDir, live.name), overwrite = true)
+            }
+            targets.forEach { (source, live) -> source.copyTo(live, overwrite = true); installed += live }
+            val prefsDir = File(applicationInfo.dataDir, "shared_prefs").apply { mkdirs() }
+            prefFiles.forEach { source ->
+                val live = File(prefsDir, source.name)
+                if (live.exists()) live.copyTo(File(rollbackDir, source.name), overwrite = true)
+                source.copyTo(live, overwrite = true); installed += live
+            }
+        } catch (failure: Exception) {
+            installed.asReversed().forEach { live ->
+                val backup = File(rollbackDir, live.name)
+                if (backup.exists()) backup.copyTo(live, overwrite = true) else live.delete()
+            }
+            throw IllegalStateException("Restore failed; previous data was rolled back: ${failure.message}", failure)
+        } finally { staging.deleteRecursively() }
     }
 
     // When an .xlsx file is opened from another Android app/file manager,
@@ -6350,7 +6380,7 @@ class MainActivity : ComponentActivity() {
                                 run {
                                     OperationForegroundService.start(this@MainActivity, "Google Drive backup", "Preparing database backup…")
                                     try {
-                                        GoogleDriveBackup.backup(driveAccessToken, database.databaseFile()) { phase, fraction ->
+                                        GoogleDriveBackup.backup(this@MainActivity, driveAccessToken) { phase, fraction ->
                                             cloudProgressCallback(phase, fraction)
                                             OperationForegroundService.update(this@MainActivity, "Google Drive backup", phase, (fraction * 100).toInt(), 100)
                                         }
@@ -6366,7 +6396,7 @@ class MainActivity : ComponentActivity() {
                     else if (FirebaseAuth.getInstance().currentUser == null) message = "Connect your Google account first"
                     else requestDriveAuthorization { driveAccessToken ->
                         scope.launch {
-                            val temp = File(cacheDir, "fieldpulse-cloud-restore.db")
+                            val temp = File(cacheDir, "fieldpulse-cloud-restore.backup")
                             runCatching {
                                 run {
                                     OperationForegroundService.start(this@MainActivity, "Google Drive restore", "Finding database backup…")
