@@ -115,12 +115,12 @@ public static class PartnerPromoOrsc
                 }).ToList();
         }
 
-        int? active = null;
+        int? activationValue = null;
         if (mapped.Count > 0)
         {
             var snapshots = db.DeviceSnapshots(mapped.Select(row => row.DeviceId), today)
                 .Where(snapshot => string.IsNullOrWhiteSpace(snapshot.Flag)).ToList();
-            if (snapshots.Count > 0) active = snapshots.Sum(snapshot => snapshot.ActivationValue);
+            if (snapshots.Count > 0) activationValue = snapshots.Sum(snapshot => snapshot.ActivationValue);
         }
 
         int? orscSales = null;
@@ -135,10 +135,10 @@ public static class PartnerPromoOrsc
                 row.Daily.Keys.Any(date => date.Date >= orscEnd));
         }
 
-        double? achievement = active.HasValue && promoTarget is > 0
-            ? active.Value * 100.0 / promoTarget.Value
+        double? achievement = activationValue.HasValue && promoTarget is > 0
+            ? activationValue.Value * 100.0 / promoTarget.Value
             : null;
-        return new PartnerPerformanceSnapshot(active, promoTarget, achievement, orscSales,
+        return new PartnerPerformanceSnapshot(activationValue, promoTarget, achievement, orscSales,
             orscStart, orscEnd, complete, mapped.Count);
     }
 }
