@@ -84,8 +84,9 @@ fun SmsCheckerHistoryScreen(
     val summaryColumns = listOf(
         SmsHistoryColumn("TODAY_TOTAL", "TODAY TOTAL", 100.dp),
         SmsHistoryColumn("MTD", "MTD", 82.dp),
-        SmsHistoryColumn("ACTIVE", "ACTIVE", 82.dp),
-        SmsHistoryColumn("BAR48", "BAR 48", 82.dp),
+        SmsHistoryColumn("ACTIVATION", "ACTIVATION", 96.dp),
+        SmsHistoryColumn("BAR48_LOSS", "BAR 48 LOSS", 100.dp),
+        SmsHistoryColumn("ACTIVE_STATUS", "ACTIVE STATUS", 104.dp),
         SmsHistoryColumn("BAR96", "BAR 96", 82.dp),
         SmsHistoryColumn("ATTEMPT", "ATTEMPT", 82.dp),
         SmsHistoryColumn("RESPONSES", "RESPONSES", 92.dp),
@@ -161,6 +162,8 @@ fun SmsCheckerHistoryScreen(
         }
     }
     val latestMtd = filteredRows.sumOf { latestInScope(it)?.record?.result?.mtd ?: 0 }
+    val latestActivation = filteredRows.sumOf { row -> latestInScope(row)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.let { simActivationValue(it.mtd, it.bar48) } ?: 0 }
+    val latestBar48Loss = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.bar48 ?: 0 }
     val latestActive = filteredRows.sumOf { latestInScope(it)?.record?.takeIf { record -> record.qualityWarning == null }?.result?.active ?: 0 }
 
     val tableGesture = Modifier.pointerInput(Unit) {
@@ -240,7 +243,8 @@ fun SmsCheckerHistoryScreen(
                     Divider()
                     Text("Sum of saved daily Today values: $totalToday")
                     Text("Latest MTD values: $latestMtd")
-                    Text("Latest Active values: $latestActive")
+                    Text("Latest activation values (MTD − Bar 48): $latestActivation")
+                    Text("Conversion loss (Bar 48 only): $latestBar48Loss")
                     Text("Daily columns contain each day's saved Today value. MTD and Active are latest snapshots, not added across days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
@@ -360,7 +364,7 @@ fun SmsCheckerHistoryScreen(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Today $totalToday", fontWeight = FontWeight.Bold)
-                            Text("MTD $latestMtd • Active $latestActive", style = MaterialTheme.typography.labelSmall)
+                            Text("MTD $latestMtd • Activation $latestActivation • Bar 48 loss $latestBar48Loss", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -430,8 +434,9 @@ fun SmsCheckerHistoryScreen(
                                         val value = when (column.key) {
                                             "TODAY_TOTAL" -> dailyEvents.filter { it.record.qualityWarning == null }.sumOf { it.record.result?.today ?: 0 }.toString()
                                             "MTD" -> result?.mtd?.toString() ?: "—"
-                                            "ACTIVE" -> result?.active?.toString() ?: "—"
-                                            "BAR48" -> result?.bar48?.toString() ?: "—"
+                                            "ACTIVATION" -> simActivationValue(result?.mtd, result?.bar48)?.toString() ?: "—"
+                                            "BAR48_LOSS" -> result?.bar48?.toString() ?: "—"
+                                            "ACTIVE_STATUS" -> result?.active?.toString() ?: "—"
                                             "BAR96" -> result?.bar96?.toString() ?: "—"
                                             "ATTEMPT" -> latest?.record?.attempt?.toString() ?: "—"
                                             "RESPONSES" -> latest?.record?.responseCount?.toString() ?: "—"
