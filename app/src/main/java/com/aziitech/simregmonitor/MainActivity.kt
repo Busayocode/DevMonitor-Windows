@@ -5239,7 +5239,7 @@ class MainActivity : ComponentActivity() {
                             Text("${dashboard.date} • ${dashboard.deviceCount} devices", fontWeight = FontWeight.Bold)
                             Text("Today sales: ${dashboard.todayTotal}")
                             Text("MTD sales: ${dashboard.mtdTotal}")
-                            Text("Active: ${dashboard.activeTotal}")
+                            Text("Activation: ${dashboard.activeTotal}")
                             Text("Bar 48: ${dashboard.bar48Total} • Bar 96: ${dashboard.bar96Total}")
                             Text("Company: Today ${dashboard.companyToday} • MTD ${dashboard.companyMtd}")
                             Text("Partner: Today ${dashboard.partnerToday} • MTD ${dashboard.partnerMtd}")
@@ -7326,7 +7326,7 @@ class MainActivity : ComponentActivity() {
                         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
                             Text("CONVERSION • THIS MONTH", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                             Text("${store.getSetting(SETTING_MY_DEVICES_USER_TYPE).orEmpty().ifBlank { "YOUR" }.uppercase(Locale.US)} CONVERSION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Based on the latest successful SMS Checker MTD and Active return for each saved device this calendar month.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Activation = MTD − Bar 48; conversion loss = Bar 48. Bar 96 is not included in conversion loss.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (smsConversionLoading) {
                                 Spacer(Modifier.height(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -7338,7 +7338,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) { Text("MTD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.mtd.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
-                                    Column(Modifier.weight(1f)) { Text("ACTIVE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.active.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+                                    Column(Modifier.weight(1f)) { Text("ACTIVATION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.activationValue.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
                                     Column(Modifier.weight(1f)) { Text("LOSS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.loss.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error) }
                                     Column(Modifier.weight(1f)) { Text("CONVERSION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${String.format(Locale.US, "%.1f", conversion.conversionPercent)}%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary) }
                                 }
@@ -7350,7 +7350,7 @@ class MainActivity : ComponentActivity() {
                                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1.4f)) {
                                                 Text(row.code, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                                                Text(if (row.mtd == null) "No current-month SMS result" else "MTD ${row.mtd} • Active ${row.active}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(if (row.mtd == null) "No current-month SMS result" else "MTD ${row.mtd} • Activation ${row.activationValue} • Bar 48 ${row.bar48}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(if (row.loss == null) "—" else "Loss ${row.loss}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
@@ -7825,12 +7825,13 @@ class MainActivity : ComponentActivity() {
                                     Spacer(Modifier.height(10.dp))
                                     Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     val ownCode = activeDashboardProfileForPayment?.partnerCode?.trim()?.uppercase(Locale.US).orEmpty()
-                                    val ownActive = partnerCheckerSession.records.value[ownCode]?.result?.active
+                                    val ownResult = partnerCheckerSession.records.value[ownCode]?.result
+                                    val ownActive = simActivationValue(ownResult?.mtd, ownResult?.bar48)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
                                             Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
                                             Text(
-                                                if (dashboardPartnerPromoTarget > 0) "Active achieved: ${ownActive ?: "Not available"} / $dashboardPartnerPromoTarget" else "No local target entered",
+                                                if (dashboardPartnerPromoTarget > 0) "Activation achieved: ${ownActive ?: "Not available"} / $dashboardPartnerPromoTarget" else "No local target entered",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -8834,14 +8835,14 @@ class MainActivity : ComponentActivity() {
 
                                     if (selectedTab == 6) {
                                         val target = partnerPromoTargets[code.trim().uppercase(Locale.US)] ?: 0
-                                        val achieved = result?.active
+                                        val achieved = simActivationValue(result?.mtd, result?.bar48)
                                         val achievement = if (target > 0 && achieved != null) achieved.toDouble() * 100.0 / target.toDouble() else null
                                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                 Column(Modifier.weight(1f)) {
                                                     Text("PROMO TARGET", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
                                                     Text(
-                                                        if (target > 0) "Active achieved: ${achieved?.toString() ?: "Not available"} / $target" else "No local target entered",
+                                                        if (target > 0) "Activation achieved: ${achieved?.toString() ?: "Not available"} / $target" else "No local target entered",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -8972,7 +8973,7 @@ class MainActivity : ComponentActivity() {
                                                                     add("Partner Promo Target: ${report.promoTarget?.toString() ?: "Not set"}")
                                                                     add("Partner achievement: ${report.promoActive?.toString() ?: "Unavailable"} / ${report.promoTarget?.toString() ?: "—"} (${report.promoAchievementPercent?.let { "%.1f%%".format(Locale.US, it) } ?: "—"})")
                                                                     add("")
-                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVE | TARGET CONTRIBUTION")
+                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVATION | TARGET CONTRIBUTION")
                                                                     report.devices.forEach { row ->
                                                                         add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoActiveContribution?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
                                                                     }
