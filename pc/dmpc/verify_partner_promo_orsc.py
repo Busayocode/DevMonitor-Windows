@@ -16,7 +16,7 @@ installer_version = re.search(r'#define MyAppVersion "([^"]+)"', installer)
 checks = {
     "Promo Targets are persisted in a local SQLite table": "partner_promo_targets" in helper,
     "Targets remain local to this PC installation": helper.count('AddWithValue("$p", "local")') >= 2,
-    "Target achievement uses corrected activation value divided by target": "active.Value * 100.0 / promoTarget.Value" in helper and "snapshot.ActivationValue" in helper,
+    "Target achievement uses corrected activation value divided by target": "activationValue.Value * 100.0 / promoTarget.Value" in helper and "snapshot.ActivationValue" in helper,
     "ORSC starts on the previous month's 21st": "AddMonths(-1).AddDays(20)" in helper,
     "ORSC ends on the current month's 20th": "AddDays(19)" in helper,
     "ORSC sums retained daily HQ rows": "row.Daily" in helper and "day.Key.Date >= orscStart" in helper,
