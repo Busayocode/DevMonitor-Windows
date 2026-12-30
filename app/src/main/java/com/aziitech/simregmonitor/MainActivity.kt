@@ -9355,7 +9355,7 @@ class MainActivity : ComponentActivity() {
                                                                     run {
                                     OperationForegroundService.start(this@MainActivity, "Google Drive backup", "Preparing database backup…")
                                     try {
-                                        GoogleDriveBackup.backup(driveAccessToken, database.databaseFile()) { phase, fraction ->
+                                        GoogleDriveBackup.backup(this@MainActivity, driveAccessToken) { phase, fraction ->
                                             cloudProgressCallback(phase, fraction)
                                             OperationForegroundService.update(this@MainActivity, "Google Drive backup", phase, (fraction * 100).toInt(), 100)
                                         }
