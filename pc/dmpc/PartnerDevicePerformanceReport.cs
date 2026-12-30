@@ -213,7 +213,7 @@ public static class PartnerDeviceReportExporter
         sheet.Cell(header, 1).Value = "Device Code";
         sheet.Cell(header, 2).Value = "Activation Circle";
         sheet.Cell(header, 3).Value = "ORSC SIM Sales";
-        sheet.Cell(header, 4).Value = "Promo Active Contribution";
+        sheet.Cell(header, 4).Value = "Promo Activation Contribution";
         sheet.Cell(header, 5).Value = "Promo Target Contribution (%)";
         for (var i = 0; i < report.Devices.Count; i++)
         {
