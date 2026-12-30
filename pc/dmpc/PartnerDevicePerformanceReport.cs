@@ -13,7 +13,7 @@ public sealed record PartnerDevicePerformanceRow(
     string DeviceCode,
     int? ActivationCircle,
     int? OrscSimSales,
-    int? PromoActiveContribution,
+    int? PromoActivationContribution,
     double? PromoTargetContributionPercent);
 
 public sealed record PartnerDevicePerformanceData(
@@ -23,7 +23,7 @@ public sealed record PartnerDevicePerformanceData(
     DateTime OrscStart,
     DateTime OrscThrough,
     int? PromoTarget,
-    int? PromoActive,
+    int? PromoActivation,
     double? PromoAchievementPercent,
     IReadOnlyList<PartnerDevicePerformanceRow> Devices);
 
@@ -177,21 +177,21 @@ public static class PartnerDeviceReportCalculator
         var devices = mapped.Select(row =>
         {
             var id = DevMonitorDb.Canonical(row.DeviceId);
-            int? promoActive = snapshots.TryGetValue(id, out var snapshot) && string.IsNullOrWhiteSpace(snapshot.Flag) ? snapshot.Active : null;
-            promoActive = promoActive > 0 ? promoActive : null;
+            int? promoActivation = snapshots.TryGetValue(id, out var snapshot) && string.IsNullOrWhiteSpace(snapshot.Flag) ? snapshot.ActivationValue : null;
+            promoActivation = promoActivation > 0 ? promoActivation : null;
             var activation = row.Daily.Where(day => day.Key.Date >= cycle.Start.Date && day.Key.Date <= asOf.Date)
                 .Sum(day => Math.Max(0, day.Value));
             int? activationValue = activation > 0 ? activation : null;
             var orsc = row.Daily.Where(day => day.Key.Date >= orscStart.Date && day.Key.Date <= orscDataEnd.Date)
                 .Sum(day => Math.Max(0, day.Value));
             int? orscValue = orsc > 0 ? orsc : null;
-            if (activationValue is null && orscValue is null && promoActive is null) return null;
-            return new PartnerDevicePerformanceRow(id, activationValue, orscValue, promoActive,
-                promoActive.HasValue && promoTarget is > 0 ? promoActive.Value * 100.0 / promoTarget.Value : null);
+            if (activationValue is null && orscValue is null && promoActivation is null) return null;
+            return new PartnerDevicePerformanceRow(id, activationValue, orscValue, promoActivation,
+                promoActivation.HasValue && promoTarget is > 0 ? promoActivation.Value * 100.0 / promoTarget.Value : null);
         }).Where(row => row is not null).Cast<PartnerDevicePerformanceRow>()
           .OrderByDescending(row => row.ActivationCircle ?? 0).ThenBy(row => row.DeviceCode).ToList();
-        var promoActive = devices.Where(row => row.PromoActiveContribution.HasValue).Sum(row => row.PromoActiveContribution!.Value);
-        int? activeTotal = devices.Any(row => row.PromoActiveContribution.HasValue) ? promoActive : null;
+        var promoActivation = devices.Where(row => row.PromoActivationContribution.HasValue).Sum(row => row.PromoActivationContribution!.Value);
+        int? activeTotal = devices.Any(row => row.PromoActivationContribution.HasValue) ? promoActivation : null;
         return new PartnerDevicePerformanceData(normalizedTrade, cycle.Start, asOf, orscStart, orscEnd,
             promoTarget, activeTotal, activeTotal.HasValue && promoTarget is > 0 ? activeTotal.Value * 100.0 / promoTarget.Value : null, devices);
     }
@@ -207,7 +207,7 @@ public static class PartnerDeviceReportExporter
         sheet.Cell(2, 1).Value = "Activation Circle"; sheet.Cell(2, 2).Value = $"{report.ActivationStart:yyyy-MM-dd} to {report.ActivationThrough:yyyy-MM-dd}";
         sheet.Cell(3, 1).Value = "ORSC Period"; sheet.Cell(3, 2).Value = $"{report.OrscStart:yyyy-MM-dd} to {report.OrscThrough:yyyy-MM-dd}";
         sheet.Cell(4, 1).Value = "Promo Target"; sheet.Cell(4, 2).Value = report.PromoTarget;
-        sheet.Cell(5, 1).Value = "Promo Active achieved"; sheet.Cell(5, 2).Value = report.PromoActive;
+        sheet.Cell(5, 1).Value = "Promo Activation achieved"; sheet.Cell(5, 2).Value = report.PromoActivation;
         sheet.Cell(6, 1).Value = "Partner Achievement"; sheet.Cell(6, 2).Value = report.PromoAchievementPercent;
         var header = 8;
         sheet.Cell(header, 1).Value = "Device Code";
@@ -221,7 +221,7 @@ public static class PartnerDeviceReportExporter
             sheet.Cell(targetRow, 1).Value = row.DeviceCode;
             if (row.ActivationCircle.HasValue) sheet.Cell(targetRow, 2).Value = row.ActivationCircle.Value;
             if (row.OrscSimSales.HasValue) sheet.Cell(targetRow, 3).Value = row.OrscSimSales.Value;
-            if (row.PromoActiveContribution.HasValue) sheet.Cell(targetRow, 4).Value = row.PromoActiveContribution.Value;
+            if (row.PromoActivationContribution.HasValue) sheet.Cell(targetRow, 4).Value = row.PromoActivationContribution.Value;
             if (row.PromoTargetContributionPercent.HasValue) sheet.Cell(targetRow, 5).Value = row.PromoTargetContributionPercent.Value;
         }
         sheet.Columns().AdjustToContents();
