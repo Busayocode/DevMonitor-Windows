@@ -773,10 +773,10 @@ public partial class MainWindow : Window
             dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(239,248,244)),null,new Rect(58,410,width-116,230),32,32);
             Text(estimate!=null?"CURRENT PAYMENT ESTIMATE":"ESTIMATE UNAVAILABLE",92,438,23,new SolidColorBrush(Color.FromRgb(8,127,91)),true);
             Text(estimate!=null?$"₦{estimate.Subtotal:N0}":"Activation value unavailable",88,478,66,new SolidColorBrush(Color.FromRgb(5,92,70)),true);
-            FitText(estimate!=null?$"Fixed ₦{estimate.FixedReward:N0}  •  FRC ₦{estimate.RechargeBonus:N0} (Progressively paid weekly)  •  Sunday ₦{estimate.SundayBonus:N0}":"No estimate is calculated without Active",94,565,900,22,17,new SolidColorBrush(Color.FromRgb(55,76,75)),true);
+            FitText(estimate!=null?$"Fixed ₦{estimate.FixedReward:N0}  •  FRC ₦{estimate.RechargeBonus:N0} (Progressively paid weekly)  •  Sunday ₦{estimate.SundayBonus:N0}":"No estimate is calculated without an activation value",94,565,900,22,17,new SolidColorBrush(Color.FromRgb(55,76,75)),true);
             Text("Monitoring estimate • official payment remains final",94,602,20,new SolidColorBrush(Color.FromRgb(55,76,75)));
             FitText(source+"  |  "+period,72,680,920,23,18,new SolidColorBrush(Color.FromRgb(36,81,138)),true);
-            var rows=new[]{("TODAY",today),("MONTH TO DATE",mtd),("ACTIVE",active)};double y=720;int idx=0;
+            var rows=new[]{("TODAY",today),("MONTH TO DATE",mtd),("ACTIVATION",active)};double y=720;int idx=0;
             foreach(var row in rows){var rowBg=idx%2==0?Color.FromRgb(242,248,251):Color.FromRgb(255,255,255);dc.DrawRoundedRectangle(new SolidColorBrush(rowBg),new Pen(new SolidColorBrush(Color.FromRgb(220,234,241)),1),new Rect(62,y,width-124,66),18,18);dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(24,173,104)),null,new Rect(62,y,12,66),6,6);Text(row.Item1,98,y+20,24,new SolidColorBrush(Color.FromRgb(51,72,78)),true);FitText(row.Item2?.ToString("N0")??"Not available",700,y+18,260,30,24,new SolidColorBrush(Color.FromRgb(18,61,60)),true);y+=76;idx++;}
             // Only activation count drives this graphic. It does not infer or display a payment estimate.
             var thresholds=new[]{30,50,70,100,150,200,250,300};int reached=active??0;var next=thresholds.FirstOrDefault(t=>reached<t);bool hasNext=next>0;
@@ -1538,7 +1538,7 @@ public partial class MainWindow : Window
             if(dto==null)throw new System.IO.InvalidDataException("The package could not be read.");
             if(dto.Version!="1")throw new System.IO.InvalidDataException($"Unsupported DevMonitor package version '{dto.Version}'. No data was imported.");
             if(dto.MyDevices.Count>100000||dto.PhoneResults.Count>100000||dto.Tasks.Count>50000||dto.Notes.Count>50000||dto.Notifications.Count>100000||dto.Sms.Count>100000||dto.ExtendedData.Count>100000)throw new System.IO.InvalidDataException("The package exceeds safe import limits. No data was imported.");
-            if(dto.PhoneResults.Any(q=>string.IsNullOrWhiteSpace(q.DeviceId)||q.DeviceId.Length>128||new[]{q.Today,q.Mtd,q.ActivationValue,q.Bar48,q.Bar96}.Any(n=>n.HasValue&&n.Value<0)))throw new System.IO.InvalidDataException("The package contains an invalid phone result (missing device code or negative count). No data was imported.");
+            if(dto.PhoneResults.Any(q=>string.IsNullOrWhiteSpace(q.DeviceId)||q.DeviceId.Length>128||new[]{q.Today,q.Mtd,q.Active,q.ActivationValue,q.Bar48,q.Bar96}.Any(n=>n.HasValue&&n.Value<0)))throw new System.IO.InvalidDataException("The package contains an invalid phone result (missing device code or negative count). No data was imported.");
             ValidateAndroidRecords(dto.ExtendedData);
             var syncedPhoneResults=ParseAndroidQueryResults(dto.ExtendedData);
             if(dto.MyDevices.Count>0)_db.ReplaceMyDevices(dto.MyDevices);
