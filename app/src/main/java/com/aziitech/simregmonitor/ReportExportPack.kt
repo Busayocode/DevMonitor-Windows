@@ -269,7 +269,10 @@ object ReportExportPack {
         canvas.drawRoundRect(64f, metricsStart, 1016f, metricsStart + (if (hasFork3Metrics) 430f else 300f), 30f, 30f, Paint(anti).apply { color = 0xFF0D9B78.toInt() })
         canvas.drawText("PERFORMANCE VALUES", 98f, metricsStart + 48f, Paint(white).apply { textSize = 25f })
         val parsed = Regex("(?i)(Today|MTD|B48|B96)\\s*:\\s*([^\\s]+)").findAll(metrics).associate { it.groupValues[1].uppercase(Locale.US) to it.groupValues[2] }
-        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD" to (parsed["MTD"] ?: "-"), "B48" to (parsed["B48"] ?: "-"), "B96" to (parsed["B96"] ?: "-"))
+        val mtdValue = parsed["MTD"]?.toIntOrNull()
+        val bar48Value = parsed["B48"]?.toIntOrNull()
+        val activationValue = if (mtdValue != null && bar48Value != null) (mtdValue - bar48Value).coerceAtLeast(0).toString() else "-"
+        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD SALES" to (parsed["MTD"] ?: "-"), "ACTIVATION" to activationValue, "CONVERSION LOSS" to (parsed["B48"] ?: "-"), "BAR 96" to (parsed["B96"] ?: "-"))
         metricItems.forEachIndexed { index, item ->
             val col = index % 2; val row = index / 2
             val left = 98f + col * 445f; val top = metricsStart + 78f + row * 98f
@@ -569,7 +572,7 @@ object ReportExportPack {
             "Devices observed" to d.deviceCount.toString(),
             "Today's SIMReg" to d.todayTotal.toString(),
             "MTD SIMReg" to d.mtdTotal.toString(),
-            "Active" to d.activeTotal.toString(),
+            "Activation Value" to d.activeTotal.toString(),
             "Bar 48" to d.bar48Total.toString(),
             "Bar 96" to d.bar96Total.toString(),
             "Company today / MTD" to "${d.companyToday} / ${d.companyMtd}",
@@ -608,7 +611,7 @@ object ReportExportPack {
         canvas.drawText("Date: ${d.date}", 36f, 72f, paint)
         val lines = listOf(
             "Devices observed: ${d.deviceCount}", "Today's SIMReg: ${d.todayTotal}", "MTD SIMReg: ${d.mtdTotal}",
-            "Active: ${d.activeTotal}", "Bar 48: ${d.bar48Total}", "Bar 96: ${d.bar96Total}",
+            "Activation Value: ${d.activeTotal}", "Bar 48: ${d.bar48Total}", "Bar 96: ${d.bar96Total}",
             "Company today / MTD: ${d.companyToday} / ${d.companyMtd}",
             "Partner today / MTD: ${d.partnerToday} / ${d.partnerMtd}", "Active flags: ${d.flags.size}"
         )
@@ -684,11 +687,11 @@ fun sharePartnerDevicePerformanceExcelAsync(
             if (!activationOnly) {
                 row(textCell("ORSC period"), textCell(orscPeriod))
                 row(textCell("Partner Promo Target"), textCell(promoTarget?.toString() ?: "Not set"))
-                row(textCell("Promo Active achieved"), textCell(promoActiveTotal?.toString() ?: "Unavailable"))
+                row(textCell("Promo Activation achieved"), textCell(promoActiveTotal?.toString() ?: "Unavailable"))
                 row(textCell("Partner achievement"), textCell(promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"))
             }
             if (activationOnly) row(textCell("Device Code"), textCell("Activation"))
-            else row(textCell("Device Code"), textCell("Activation Circle"), textCell("ORSC SIM Sales"), textCell("Promo Active Contribution"), textCell("Contribution to Promo Target (%)"))
+            else row(textCell("Device Code"), textCell("Activation Circle"), textCell("ORSC SIM Sales"), textCell("Promo Activation Contribution"), textCell("Contribution to Promo Target (%)"))
             rows.forEach { item ->
                 if (activationOnly) {
                     row(textCell(item.deviceCode), item.activationCircle?.let(::numberCell) ?: textCell(""))
@@ -697,7 +700,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
                         textCell(item.deviceCode),
                         item.activationCircle?.let(::numberCell) ?: textCell(""),
                         item.orscSimSales?.let(::numberCell) ?: textCell(""),
-                        item.promoActiveContribution?.let(::numberCell) ?: textCell(""),
+                        item.promoActivationContribution?.let(::numberCell) ?: textCell(""),
                         item.promoTargetContributionPercent?.let { textCell("%.2f%%".format(Locale.US, it)) } ?: textCell("")
                     )
                 }
