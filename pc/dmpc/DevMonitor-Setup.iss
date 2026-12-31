@@ -1,5 +1,5 @@
 #define MyAppName "DevMonitor"
-#define MyAppVersion "4.7.0.367"
+#define MyAppVersion "4.7.0.368"
 #define MyAppPublisher "AziiTech"
 #define MyAppExeName "DevMonitor.exe"
 
