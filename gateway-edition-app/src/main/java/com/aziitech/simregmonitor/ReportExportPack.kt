@@ -572,7 +572,7 @@ object ReportExportPack {
             "Devices observed" to d.deviceCount.toString(),
             "Today's SIMReg" to d.todayTotal.toString(),
             "MTD SIMReg" to d.mtdTotal.toString(),
-            "Active" to d.activeTotal.toString(),
+            "Activation Value" to d.activeTotal.toString(),
             "Bar 48" to d.bar48Total.toString(),
             "Bar 96" to d.bar96Total.toString(),
             "Company today / MTD" to "${d.companyToday} / ${d.companyMtd}",
@@ -611,7 +611,7 @@ object ReportExportPack {
         canvas.drawText("Date: ${d.date}", 36f, 72f, paint)
         val lines = listOf(
             "Devices observed: ${d.deviceCount}", "Today's SIMReg: ${d.todayTotal}", "MTD SIMReg: ${d.mtdTotal}",
-            "Active: ${d.activeTotal}", "Bar 48: ${d.bar48Total}", "Bar 96: ${d.bar96Total}",
+            "Activation Value: ${d.activeTotal}", "Bar 48: ${d.bar48Total}", "Bar 96: ${d.bar96Total}",
             "Company today / MTD: ${d.companyToday} / ${d.companyMtd}",
             "Partner today / MTD: ${d.partnerToday} / ${d.partnerMtd}", "Active flags: ${d.flags.size}"
         )
