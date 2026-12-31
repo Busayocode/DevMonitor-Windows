@@ -9,7 +9,7 @@
 | Loaded SIMReg Report orientation | Fresh launch portrait; native Android rotation in report viewer; close returns portrait | Same behaviour added; native Android rotation suggestion, no custom switch | Resizable Windows window; no Android orientation control | Emulator rotation test pending for Gateway |
 | Native 3030 inbox / thread reconciliation | Platform-specific: native SMS inbox/thread access and sequential recovery | Not included: remote-only Gateway Edition; worker owns SMS transport | Not included: PC receives phone-delivered structured results and does not send/read SMS | Preserve platform boundaries; do not copy native SMS permissions or receivers |
 
-**Release status:** Source changes are committed on `experiment/busayos-perspective`; neither Gateway Edition v382 nor PC v4.7.0.368 is marked release-verified until its own workflow, package checks and published assets succeed. Full v397 remains a separate build gate. 
+**Release status:** PC v4.7.0.368 passed its release workflow, Windows build, installer packaging and asset publication. Gateway Edition v382 is in final CI verification. Full v397 remains a separate build gate. All source work stays on `experiment/busayos-perspective`. 
 
 ---
 
