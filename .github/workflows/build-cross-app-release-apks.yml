@@ -1,5 +1,5 @@
-# v380 — Gateway Edition API 24 compatibility with Firebase startup protections.
-name: DevMonitor Gateway Edition — Startup Protection Regression (APK only)
+# v382 — Gateway Edition 5.1 parity: MTD−Bar48, reports and native orientation.
+name: DevMonitor Gateway Edition 5.1 — Parity Release (APK only)
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - devmonitor-menu-profile-isolation-admin-v369
       - feature/device-partner-code-rules-all-apps
       - experiment/sms-3030-independent-reconciliation
+      - experiment/busayos-perspective
     paths:
       - 'gateway-edition-app/**'
       - 'hybrid-core/**'
@@ -123,7 +124,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition v380 release configuration
+      - name: Verify Gateway Edition v382 release configuration
         shell: bash
         run: |
           set -euo pipefail
