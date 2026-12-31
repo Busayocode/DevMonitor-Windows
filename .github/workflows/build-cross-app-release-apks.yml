@@ -1,4 +1,4 @@
-# v382 — Gateway Edition 5.1 parity: MTD−Bar48, reports and native orientation.
+# v383 — Gateway Edition dashboard: focused 3030 SMS operations.
 name: DevMonitor Gateway Edition 5.1 — Parity Release (APK only)
 
 on:
@@ -124,7 +124,7 @@ jobs:
             echo "ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD=$KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
-      - name: Verify Gateway Edition v382 release configuration
+      - name: Verify Gateway Edition v383 release configuration
         shell: bash
         run: |
           set -euo pipefail
