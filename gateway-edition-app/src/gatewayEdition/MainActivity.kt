@@ -8006,7 +8006,7 @@ class MainActivity : ComponentActivity() {
                                                                     add("")
                                                                     add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVATION | TARGET CONTRIBUTION")
                                                                     report.devices.forEach { row ->
-                                                                        add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoActiveContribution?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
+                                                                        add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoActivationContribution?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
                                                                     }
                                                                 }.joinToString("\n")
                                                                 ReportExportPack.sharePartnerDevicePerformanceCardAsync(
