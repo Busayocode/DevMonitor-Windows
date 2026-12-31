@@ -1016,6 +1016,7 @@ class MainActivity : ComponentActivity() {
         var refreshingMonthToMonthComparison by remember { mutableStateOf(false) }
         var monthToMonthComparison by remember { mutableStateOf<StoredMonthToMonthComparison?>(null) }
         var smsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
+        var previousSmsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
         var smsConversionLoading by remember { mutableStateOf(false) }
         var showSmsConversionDevices by remember { mutableStateOf(false) }
         var dashboardSearchQuery by remember { mutableStateOf("") }
@@ -1487,9 +1488,12 @@ class MainActivity : ComponentActivity() {
                     addAll(deviceSmsHistoryStore.allDailySnapshots())
                     addAll(partnerSmsHistoryStore.allDailySnapshots())
                 }
-                SmsConversionMetrics.calculate(events, codes, YearMonth.now())
+                val currentMonth = YearMonth.now()
+                SmsConversionMetrics.calculate(events, codes, currentMonth) to
+                    SmsConversionMetrics.calculate(events, codes, currentMonth.minusMonths(1))
             }
-            smsConversionSummary = next
+            smsConversionSummary = next.first
+            previousSmsConversionSummary = next.second
             smsConversionLoading = false
         }
 
@@ -6369,9 +6373,9 @@ class MainActivity : ComponentActivity() {
                         // Current-calendar-month SMS conversion; isolated from protected payment/MOM calculations.
                         val conversion = smsConversionSummary
                         AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
-                            Text("CONVERSION • THIS MONTH", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                            Text("ACTIVATION & CONVERSION • THIS MONTH", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                             Text("${store.getSetting(SETTING_MY_DEVICES_USER_TYPE).orEmpty().ifBlank { "YOUR" }.uppercase(Locale.US)} CONVERSION", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                            Text("Based on the latest successful SMS Checker MTD and Active return for each saved device this calendar month.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("SIM sales = MTD. Activation value = MTD − Bar 48. Conversion loss = Bar 48 only. Conversion rate = activation value ÷ MTD. Bar 96 is excluded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (smsConversionLoading) {
                                 Spacer(Modifier.height(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -6383,10 +6387,22 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) { Text("MTD", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.mtd.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
-                                    Column(Modifier.weight(1f)) { Text("ACTIVE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.active.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
-                                    Column(Modifier.weight(1f)) { Text("LOSS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.loss.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error) }
+                                    Column(Modifier.weight(1f)) { Text("ACTIVATION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.activationValue.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
+                                    Column(Modifier.weight(1f)) { Text("BAR 48 LOSS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.loss.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error) }
                                     Column(Modifier.weight(1f)) { Text("CONVERSION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${String.format(Locale.US, "%.1f", conversion.conversionPercent)}%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary) }
                                 }
+                                previousSmsConversionSummary?.takeIf { it.deviceCount > 0 }?.let { previous ->
+                                    Spacer(Modifier.height(10.dp))
+                                    HorizontalDivider()
+                                    Text("PREVIOUS MONTH • SAME DEVICE PROFILE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.secondary)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(Modifier.weight(1f)) { Text("MTD SALES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(previous.mtd.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                                        Column(Modifier.weight(1f)) { Text("ACTIVATION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(previous.activationValue.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                                        Column(Modifier.weight(1f)) { Text("BAR 48 LOSS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(previous.loss.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) }
+                                        Column(Modifier.weight(1f)) { Text("CONVERSION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${String.format(Locale.US, "%.1f", previous.conversionPercent)}%", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                                    }
+                                    Text("Previous-month results available for ${previous.devicesWithResults} of ${previous.deviceCount} devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } ?: Text("No previous-month SMS snapshots are available for this device profile.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("Results available for ${conversion.devicesWithResults} of ${conversion.deviceCount} devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { showSmsConversionDevices = !showSmsConversionDevices }) { Text(if (showSmsConversionDevices) "Hide device conversion" else "View device conversion") }
                                 if (showSmsConversionDevices) {
@@ -6395,10 +6411,10 @@ class MainActivity : ComponentActivity() {
                                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1.4f)) {
                                                 Text(row.code, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
-                                                Text(if (row.mtd == null) "No current-month SMS result" else "MTD ${row.mtd} • Active ${row.active}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(if (row.mtd == null) "No current-month SMS result" else "MTD sales ${row.mtd} • Activation ${row.activationValue} • Bar 48 loss ${row.bar48}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
-                                                Text(if (row.loss == null) "—" else "Loss ${row.loss}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                                                Text(if (row.loss == null) "—" else "Bar 48 loss ${row.loss}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                                                 Text(if (row.conversionPercent == null) "—" else "${String.format(Locale.US, "%.1f", row.conversionPercent)}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                             }
                                         }
