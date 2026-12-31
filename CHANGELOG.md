@@ -2,6 +2,7 @@
 
 - Set the app's fresh-launch orientation to portrait, regardless of the orientation used in a previous session.
 - The Loaded Report viewer temporarily releases the Activity's fixed portrait request so Android can apply its own rotation policy and native rotation suggestion UI when auto-rotate is locked. No app-drawn rotation icon or switch is added.
+- The Activity handles orientation and screen-size configuration changes without recreation, preserving the open report and its in-memory viewer state while Android rotates the display.
 - Closing the Loaded Report viewer restores the portrait request. Other app screens remain portrait.
 - Advanced Full Android to versionCode 397 / versionName 5.1.0. Source change recorded; release build and device behaviour verification are pending.
 
