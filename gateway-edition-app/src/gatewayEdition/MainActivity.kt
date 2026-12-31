@@ -16,6 +16,7 @@ import com.google.firebase.auth.FirebaseUser
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
 import android.content.pm.Signature
 import android.database.sqlite.SQLiteDatabase
 import android.content.Intent
@@ -397,6 +398,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Every fresh launch starts in portrait; the report viewer temporarily releases orientation to Android.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
         // Third-party SDK startup must never prevent the app shell from opening.
         // Some devices do not have the Xiaomi billing service or fully available
@@ -5762,7 +5765,10 @@ class MainActivity : ComponentActivity() {
             "dark" -> true
             else -> isSystemInDarkTheme()
         }
-        LaunchedEffect(showSimRegReport) { if (showSimRegReport) selectedTab = 5 }
+        LaunchedEffect(showSimRegReport) {
+            requestedOrientation = if (showSimRegReport) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (showSimRegReport) selectedTab = 5
+        }
 
         val rawDashboard = dashboardSummary
         val visibleFlags = remember(rawDashboard, showSensitiveFlags) {
