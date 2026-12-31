@@ -867,6 +867,39 @@ public partial class MainWindow : Window
                 })
             }}
         ),Brushes.MediumPurple));
+
+        // Match Android MOM's SMS conversion panel using the latest successful phone snapshot
+        // per device in each calendar month. Windows remains a receiver; it never sends SMS.
+        (int Mtd, int Activation, int Bar48, int Devices) SmsMonthSummary(DateTime month)
+        {
+            var wanted = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var latest = _db.PhoneResultsForMonth(month)
+                .Where(x => wanted.Contains(DevMonitorDb.Canonical(x.DeviceId)))
+                .Where(x => x.Status.Equals("OK", StringComparison.OrdinalIgnoreCase) || x.Status.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase))
+                .Where(x => x.Mtd.HasValue && x.Bar48.HasValue)
+                .GroupBy(x => DevMonitorDb.Canonical(x.DeviceId), StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.OrderByDescending(x => x.ResultAt).First())
+                .ToList();
+            return (
+                latest.Sum(x => x.Mtd ?? 0),
+                latest.Sum(x => Math.Max(0, (x.Mtd ?? 0) - (x.Bar48 ?? 0))),
+                latest.Sum(x => x.Bar48 ?? 0),
+                latest.Count);
+        }
+        var currentSms = SmsMonthSummary(currentMonth);
+        var previousSms = SmsMonthSummary(previousMonth);
+        string SmsConversionLine(string label, DateTime month, (int Mtd, int Activation, int Bar48, int Devices) value) =>
+            $"{label} {month:MMMM yyyy}: MTD sales {value.Mtd:N0} • Activation {value.Activation:N0} • Bar 48 conversion loss {value.Bar48:N0} • Conversion {(value.Mtd > 0 ? value.Activation * 100.0 / value.Mtd : 0):0.0}% • Devices {value.Devices:N0}/{ids.Count:N0}";
+        var smsPanel = new StackPanel();
+        smsPanel.Children.Add(H("SMS CONVERSION — MONTH ON MONTH", 20));
+        smsPanel.Children.Add(P("Uses each device's latest successful phone result in the selected calendar month. MTD is SIM sales; activation = MTD − Bar 48; conversion loss = Bar 48 only."));
+        smsPanel.Children.Add(P(SmsConversionLine("Current", currentMonth, currentSms)));
+        if (previousSms.Devices == 0)
+            smsPanel.Children.Add(P($"No previous-month SMS snapshots are available for {previousMonth:MMMM yyyy}."));
+        else
+            smsPanel.Children.Add(P(SmsConversionLine("Previous", previousMonth, previousSms)));
+        root.Children.Add(Card(smsPanel, Brushes.SteelBlue));
+
         var role = (_db.GetSetting("profile_role") ?? "AGENT").Trim().ToUpperInvariant();
         var target = role == "AGENT" ? 150 : int.TryParse(_db.GetSetting("profile_monthly_target"), out var configuredTarget) ? configuredTarget : 0;
         var profileName = (_db.GetSetting("profile_name") ?? "").Trim();
