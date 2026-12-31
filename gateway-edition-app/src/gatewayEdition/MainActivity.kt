@@ -7992,7 +7992,7 @@ class MainActivity : ComponentActivity() {
                                                                     context, code, report.devices,
                                                                     "${report.activationStart} – ${report.activationEnd}",
                                                                     "${report.orscStart} – ${report.orscEnd}",
-                                                                    report.promoTarget, report.promoAchievementPercent, report.promoActive
+                                                                    report.promoTarget, report.promoAchievementPercent, report.promoActivation
                                                                 ) { ok ->
                                                                     if (!ok) android.widget.Toast.makeText(context, "Could not create the partner Excel report.", android.widget.Toast.LENGTH_LONG).show()
                                                                 }
@@ -8002,9 +8002,9 @@ class MainActivity : ComponentActivity() {
                                                                     add("Activation circle: ${report.activationStart} – ${report.activationEnd}")
                                                                     add("ORSC SIM sales: ${report.orscStart} – ${report.orscEnd}")
                                                                     add("Partner Promo Target: ${report.promoTarget?.toString() ?: "Not set"}")
-                                                                    add("Partner achievement: ${report.promoActive?.toString() ?: "Unavailable"} / ${report.promoTarget?.toString() ?: "—"} (${report.promoAchievementPercent?.let { "%.1f%%".format(Locale.US, it) } ?: "—"})")
+                                                                    add("Partner achievement: ${report.promoActivation?.toString() ?: "Unavailable"} / ${report.promoTarget?.toString() ?: "—"} (${report.promoAchievementPercent?.let { "%.1f%%".format(Locale.US, it) } ?: "—"})")
                                                                     add("")
-                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVE | TARGET CONTRIBUTION")
+                                                                    add("DEVICE CODE | ACTIVATION | ORSC SIM SALES | PROMO ACTIVATION | TARGET CONTRIBUTION")
                                                                     report.devices.forEach { row ->
                                                                         add("${row.deviceCode} | ${row.activationCircle?.toString() ?: "—"} | ${row.orscSimSales?.toString() ?: "—"} | ${row.promoActiveContribution?.toString() ?: "—"} | ${row.promoTargetContributionPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "—"}")
                                                                     }
