@@ -1017,6 +1017,9 @@ class MainActivity : ComponentActivity() {
         var monthToMonthComparison by remember { mutableStateOf<StoredMonthToMonthComparison?>(null) }
         var smsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
         var previousSmsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
+        var staffPerformanceSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
+        var staffPerformanceAsOf by remember { mutableStateOf<LocalDate?>(null) }
+        var staffPerformanceLoading by remember { mutableStateOf(false) }
         var smsConversionLoading by remember { mutableStateOf(false) }
         var showSmsConversionDevices by remember { mutableStateOf(false) }
         var dashboardSearchQuery by remember { mutableStateOf("") }
@@ -1477,6 +1480,39 @@ class MainActivity : ComponentActivity() {
             }
             monthToMonthSearchHits = hits
             monthToMonthSearchLoading = false
+        }
+
+        LaunchedEffect(activeProfileId, lastCheckedSmsCode, running) {
+            val profile = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+            if (profile == null || !profile.userType.equals("STAFF", ignoreCase = true)) {
+                staffPerformanceSummary = null
+                staffPerformanceAsOf = null
+                return@LaunchedEffect
+            }
+            staffPerformanceLoading = true
+            val codes = profile.codes.map(::canonicalDeviceCode).filter { it.isNotBlank() }.distinct()
+            val nowDate = LocalDate.now()
+            val allowedThrough = if (java.time.LocalTime.now().isAfter(java.time.LocalTime.of(18, 0))) nowDate else nowDate.minusDays(1)
+            val result = withContext(Dispatchers.IO) {
+                val events = buildList {
+                    addAll(deviceSmsHistoryStore.allDailySnapshots())
+                    addAll(partnerSmsHistoryStore.allDailySnapshots())
+                }
+                val codeSet = codes.map { it.uppercase(Locale.US) }.toSet()
+                val latestOperatingDate = events.asSequence()
+                    .filter { it.record.status == AttemptStatus.SUCCESS }
+                    .filter { canonicalDeviceCode(it.record.code).uppercase(Locale.US) in codeSet }
+                    .mapNotNull { runCatching { LocalDate.parse(it.activityDate) }.getOrNull() }
+                    .filter { !it.isAfter(allowedThrough) }
+                    .maxOrNull()
+                if (latestOperatingDate == null || codes.isEmpty()) null
+                else latestOperatingDate to SmsConversionMetrics.calculate(
+                    events, codes, YearMonth.from(latestOperatingDate), latestOperatingDate
+                )
+            }
+            staffPerformanceAsOf = result?.first
+            staffPerformanceSummary = result?.second
+            staffPerformanceLoading = false
         }
 
         LaunchedEffect(showMonthToMonthComparison, activeProfileId) {
@@ -6646,6 +6682,59 @@ class MainActivity : ComponentActivity() {
                                             Text("${activeProfile.userType.lowercase().replaceFirstChar { it.uppercase() }} profile", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         TextButton(onClick = { profileEditorNew = false; profileEditorId = activeProfile.id; showMyDevicesProfile = true }) { Text("Edit") }
+                                    }
+                                }
+                            }
+                            if (activeProfile.userType.equals("STAFF", ignoreCase = true)) {
+                                item {
+                                    val performance = staffPerformanceSummary
+                                    val target = activeProfile.monthlyTarget
+                                    val targetPercent = if (target > 0 && performance != null) performance.activationValue * 100.0 / target else null
+                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+                                        Text("MY PERFORMANCE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
+                                        Text(
+                                            staffPerformanceAsOf?.let { "As at $it" } ?: "As at latest eligible SMS operating day",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("TARGET ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    when {
+                                                        staffPerformanceLoading -> "Updating…"
+                                                        targetPercent != null -> String.format(Locale.US, "%.1f%%", targetPercent)
+                                                        target <= 0 -> "Target not set"
+                                                        else -> "No SMS result"
+                                                    },
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = AuroraBlue
+                                                )
+                                                Text(
+                                                    if (performance != null && target > 0) "${performance.activationValue} / $target activations" else "Activation against monthly target",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                Text("CONVERSION ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    performance?.let { String.format(Locale.US, "%.1f%%", it.conversionPercent) }
+                                                        ?: if (staffPerformanceLoading) "Updating…" else "—",
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = AuroraEmerald
+                                                )
+                                                Text("Same conversion rate as MOM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        if (performance != null) {
+                                            Text("SMS results available for ${performance.devicesWithResults} of ${performance.deviceCount} devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        } else if (!staffPerformanceLoading) {
+                                            Text("No successful SMS operation is available for the reporting date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
