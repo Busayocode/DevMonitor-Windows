@@ -331,7 +331,7 @@ public partial class MainWindow : Window
         };
         PageTitle.Text=page switch {
             "Sms"=>"SMS Checker","Gateway"=>"Gateway Workspace","Devices"=>"My Devices","Report"=>"Load Report",
-            "Earnings"=>"Earning Progress","Monitor"=>"Device Monitor","MonthOnMonth"=>"Month-on-Month","Agents"=>"Agents & Partners","MyPartner"=>"My Partners","ShareCards"=>"Share Earnings Cards","Tasks"=>"Tasks & Follow-ups","Notes"=>"Notes","Activity"=>"Device Activity Timeline","Inbox"=>"Notifications / Inbox","Exports"=>"Export Centre","LoadedReport"=>"Loaded Report","Trends"=>"Trends & Insights","ActionCentre"=>"Action Centre","Profile"=>"Profile & Company","Exchange"=>"Pair Phone ↔ PC","AndroidData"=>"Android Data Archive","Settings"=>"Settings",_=>"Dashboard"
+            "Earnings"=>"Earning Progress","Monitor"=>"Device Monitor","MonthOnMonth"=>"Performance Tracker","Agents"=>"Agents & Partners","MyPartner"=>"My Partners","ShareCards"=>"Share Earnings Cards","Tasks"=>"Tasks & Follow-ups","Notes"=>"Notes","Activity"=>"Device Activity Timeline","Inbox"=>"Notifications / Inbox","Exports"=>"Export Centre","LoadedReport"=>"Loaded Report","Trends"=>"Trends & Insights","ActionCentre"=>"Action Centre","Profile"=>"Profile & Company","Exchange"=>"Pair Phone ↔ PC","AndroidData"=>"Android Data Archive","Settings"=>"Settings",_=>"Dashboard"
         };
         PageEyebrow.Text=page=="Dashboard"?"CONTROL CENTRE":page.ToUpperInvariant();
         BackButton.IsEnabled = _pageHistory.Count > 0 || page != "Dashboard";
@@ -379,7 +379,7 @@ public partial class MainWindow : Window
         tiles.Children.Add(ActionTile("Reports","Load or review a report","Open reports",()=>Render("Report"),"03"));
         tiles.Children.Add(ActionTile("Device Monitor","Review monitoring activity","Open monitor",()=>Render("Monitor"),"04"));
         tiles.Children.Add(ActionTile("Earning Progress","Review earning figures","View earnings",()=>Render("Earnings"),"05"));
-        tiles.Children.Add(ActionTile("Month-on-Month","Compare monthly performance","Compare months",()=>Render("MonthOnMonth"),"06"));
+        tiles.Children.Add(ActionTile("Performance Tracker","Track monthly results and conversion","Open tracker",()=>Render("MonthOnMonth"),"06"));
         tiles.Children.Add(ActionTile("Tasks and Notes","Keep follow-ups organised","Open tasks",()=>Render("Tasks"),"07"));
         tiles.Children.Add(ActionTile("Action Centre","Find items needing attention","Review actions",()=>Render("ActionCentre"),"08"));
         tiles.Children.Add(ActionTile("Pair Phone and PC","Manage your paired workspace","Manage pairing",()=>Render("Exchange"),"09"));
@@ -856,12 +856,12 @@ public partial class MainWindow : Window
         }
         var grid=new DataGrid{ItemsSource=data.Select(x=>new{Device=x.Device,Current=x.Current,Previous=x.Previous,Change=x.Change,Trend=x.Change>0?"Up":x.Change<0?"Down":"Flat"}).ToList(),IsReadOnly=true,AutoGenerateColumns=true,Height=480};
         root.Children.Add(Card(Stack(
-            H("Month-on-Month"),
-            P($"User-scoped comparison through the available report cutoff. Current cutoff: day {currentCutoff}; previous-month cutoff: day {previousCutoff}. Missing historical coverage is not treated as zero. Rows: {data.Count:N0}."),
+            H("Performance Tracker"),
+            P($"Your current-month performance compared with the same period last month, using available report coverage. Current cutoff: day {currentCutoff}; previous-month cutoff: day {previousCutoff}. Missing historical coverage is not treated as zero. Rows: {data.Count:N0}."),
             new TextBlock{Text=$"Current: {currentMonth:MMMM yyyy}  •  Previous: {previousMonth:MMMM yyyy}",FontSize=18,FontWeight=FontWeights.Bold},
             new WrapPanel{Children={
-                B("Refresh comparison",(_,_)=>Render("MonthOnMonth")),
-                B("Export comparison CSV",(_,_)=>{
+                B("Refresh tracker",(_,_)=>Render("MonthOnMonth")),
+                B("Export tracker CSV",(_,_)=>{
                     var lines=data.Select(x=>$"{Csv(x.Device)},{x.Current},{x.Previous},{x.Change},{(x.Change>0?"Up":x.Change<0?"Down":"Flat")}");
                     SaveCsv($"DevMonitor_MonthOnMonth_{currentMonth:yyyy_MM}.csv","Device,CurrentMonth,PreviousMonth,Change,Trend",lines);
                 })
@@ -891,7 +891,7 @@ public partial class MainWindow : Window
         string SmsConversionLine(string label, DateTime month, (int Mtd, int Activation, int Bar48, int Devices) value) =>
             $"{label} {month:MMMM yyyy}: MTD sales {value.Mtd:N0} • Activation {value.Activation:N0} • Bar 48 conversion loss {value.Bar48:N0} • Conversion {(value.Mtd > 0 ? value.Activation * 100.0 / value.Mtd : 0):0.0}% • Devices {value.Devices:N0}/{ids.Count:N0}";
         var smsPanel = new StackPanel();
-        smsPanel.Children.Add(H("SMS CONVERSION — MONTH ON MONTH", 20));
+        smsPanel.Children.Add(H("ACTIVATION & CONVERSION — PERFORMANCE TRACKER", 20));
         smsPanel.Children.Add(P("Uses each device's latest successful phone result in the selected calendar month. MTD is SIM sales; activation = MTD − Bar 48; conversion loss = Bar 48 only."));
         smsPanel.Children.Add(P(SmsConversionLine("Current", currentMonth, currentSms)));
         if (previousSms.Devices == 0)
