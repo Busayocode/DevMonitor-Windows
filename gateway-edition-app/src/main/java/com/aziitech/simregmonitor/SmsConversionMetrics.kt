@@ -1,6 +1,7 @@
 package com.aziitech.simregmonitor
 
 import java.time.YearMonth
+import java.time.LocalDate
 import java.util.Locale
 
 /** Activation is the MTD sales total less Bar 48. Bar 48 alone is conversion loss. */
@@ -35,10 +36,11 @@ data class SmsConversionSummary(
 
 /** Current-calendar-month conversion based on each device's latest successful saved SMS return. */
 object SmsConversionMetrics {
-    fun calculate(events: List<SmsCheckerHistoryEvent>, deviceCodes: List<String>, month: YearMonth = YearMonth.now()): SmsConversionSummary {
+    fun calculate(events: List<SmsCheckerHistoryEvent>, deviceCodes: List<String>, month: YearMonth = YearMonth.now(), asOfDate: LocalDate? = null): SmsConversionSummary {
         val wanted = deviceCodes.map(::canonicalDeviceCode).filter { it.isNotBlank() }.distinctBy { it.uppercase(Locale.US) }
         val latestByCode = events.asSequence()
             .filter { it.activityDate.startsWith(month.toString()) }
+            .filter { asOfDate == null || runCatching { LocalDate.parse(it.activityDate) }.getOrNull()?.let { date -> !date.isAfter(asOfDate) } == true }
             .filter { it.record.status == AttemptStatus.SUCCESS }
             .mapNotNull { event ->
                 val result = event.record.result ?: return@mapNotNull null
