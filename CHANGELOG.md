@@ -1,3 +1,11 @@
+## 2026-12-31 — Performance Tracker update releases
+
+- Full Android versionCode/versionName advanced to 398 for in-place installation over v397.
+- Gateway Edition versionCode/versionName advanced to 385 for in-place installation over v384.
+- DevMonitor PC version advanced to 4.7.0.369.
+- No package IDs or signing configuration changed; Android upgrades require the existing release signing certificate.
+- Build and release verification pending.
+
 ## 2026-12-31 — Gateway Edition v384 Staff performance dashboard
 
 - Staff Profile dashboard now displays Target Achievement (activation achieved against the profile's monthly target) and Conversion Achievement (the same activation-to-MTD conversion percentage used by the MOM SMS conversion panel).
