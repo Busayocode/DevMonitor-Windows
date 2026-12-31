@@ -596,7 +596,7 @@ class MainActivity : ComponentActivity() {
                         simRegLoadingProgress = 0.94f
                         simRegImportMessage = summary
                     }
-                    // Import is storage-only. Do not refresh My Devices, Month-on-Month,
+                    // Import is storage-only. Do not refresh My Devices, Performance Tracker,
                     // payment progression, dashboards, estimations, or other derived
                     // calculations here. Those operations are explicitly user initiated.
                     DevMonitorLogger.import("import persistence complete reportId=${imported.reportId}; monthly HQ snapshot stored only")
@@ -1644,7 +1644,7 @@ class MainActivity : ComponentActivity() {
             if (monthToMonthDeviceLoading) return
             monthToMonthDeviceLoading = true
             scope.launch {
-                // Device-level Month-on-Month is scoped to the user's saved My Devices list.
+                // Device-level Performance Tracker is scoped to the user's saved My Devices list.
                 // Do not hide this workflow based on profile labels: profile values can vary
                 // between role naming conventions, while the saved device list is the actual scope.
                 val codes = savedMyDevices()
@@ -6299,7 +6299,7 @@ class MainActivity : ComponentActivity() {
                 onDismissRequest = { profileDeleteTarget = null },
                 title = { Text("Delete profile?") },
                 text = {
-                    Text("Delete '${target.name}' and its saved My Devices data? This cannot be undone. Other profiles and the shared Month-on-Month history will remain intact.")
+                    Text("Delete '${target.name}' and its saved My Devices data? This cannot be undone. Other profiles and the shared Performance Tracker history will remain intact.")
                 },
                 confirmButton = {
                     TextButton(onClick = { deleteProfile(target) }) { Text("Delete") }
@@ -6312,7 +6312,7 @@ class MainActivity : ComponentActivity() {
             val hit = monthToMonthSelectedSearchHit!!
             AlertDialog(
                 onDismissRequest = { if (!monthToMonthDetailLoading) monthToMonthSelectedSearchHit = null },
-                title = { Text("Month-on-Month • ${hit.label}") },
+                title = { Text("Performance Tracker • ${hit.label}") },
                 text = {
                     Column(
                         Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
@@ -6978,7 +6978,7 @@ class MainActivity : ComponentActivity() {
                             )
                             if (store.getSetting(SETTING_MY_DEVICES_SETUP) == "true") {
                                 NavigationDrawerItem(
-                                    label = { Text("My Month-on-Month Performance", fontWeight = FontWeight.SemiBold) },
+                                    label = { Text("Performance Tracker", fontWeight = FontWeight.SemiBold) },
                                     selected = false,
                                     icon = { Text("↕") },
                                     onClick = {
@@ -7065,7 +7065,7 @@ class MainActivity : ComponentActivity() {
                         title = {
                             if (showMonthToMonthComparison) {
                                 Text(
-                                    "Month-on-Month Comparison",
+                                    "Performance Tracker",
                                     color = Color.White,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -7121,7 +7121,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 modifier = Modifier.semantics {
-                                    contentDescription = if (showMonthToMonthComparison) "Back from Month-on-Month Comparison" else "Open DevMonitor menu"
+                                    contentDescription = if (showMonthToMonthComparison) "Back from Performance Tracker" else "Open DevMonitor menu"
                                 }
                             ) {
                                 Text(
@@ -7331,13 +7331,13 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Text(
-                            "MONTH-ON-MONTH COMPARISON",
+                            "PERFORMANCE TRACKER",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Your performance for the current month compared with the same period last month.",
+                            "Track your current-month results against the same period last month, including activation and conversion.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -7442,7 +7442,7 @@ class MainActivity : ComponentActivity() {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
                                 CircularProgressIndicator()
                                 Spacer(Modifier.height(10.dp))
-                                Text("Calculating month-on-month performance…", fontWeight = FontWeight.SemiBold)
+                                Text("Calculating performance tracker performance…", fontWeight = FontWeight.SemiBold)
                             }
                         } else {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
@@ -7506,7 +7506,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !monthToMonthDeviceLoading
                             ) {
-                                if (monthToMonthDeviceLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("View Month-on-Month by Device")
+                                if (monthToMonthDeviceLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("View Performance by Device")
                             }
                         }
 
@@ -7514,7 +7514,7 @@ class MainActivity : ComponentActivity() {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraCyan) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                    Text("Calculating device month-on-month performance…", fontWeight = FontWeight.SemiBold)
+                                    Text("Calculating device performance tracker performance…", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -7536,8 +7536,8 @@ class MainActivity : ComponentActivity() {
 
                         if (canShowChildren && (currentStaffLevel == "CLUSTER HEAD" || currentStaffLevel == "REGIONAL MANAGER") && monthToMonthChildComparisons.isEmpty() && monthToMonthChildLevel.isBlank()) {
                             val buttonText = when (currentStaffLevel) {
-                                "CLUSTER HEAD" -> "View Regional Manager Month-on-Month"
-                                "REGIONAL MANAGER" -> "View Cluster Manager Month-on-Month"
+                                "CLUSTER HEAD" -> "View Regional Manager Performance"
+                                "REGIONAL MANAGER" -> "View Cluster Manager Performance"
                                 else -> ""
                             }
                             DevMonitorButton(
@@ -7553,7 +7553,7 @@ class MainActivity : ComponentActivity() {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraViolet) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                    Text("Calculating ${if (monthToMonthSelectedParent.isBlank()) "hierarchy" else "lower-level"} month-on-month performance…", fontWeight = FontWeight.SemiBold)
+                                    Text("Calculating ${if (monthToMonthSelectedParent.isBlank()) "hierarchy" else "lower-level"} performance tracker performance…", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -7981,7 +7981,7 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.weight(1f)) {
                                         Text("VISUAL TRENDS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraEmerald)
                                         Spacer(Modifier.height(4.dp))
-                                        Text("Month-on-month performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                        Text("Performance Tracker performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                                         Text(
                                             if (trendPoints.isEmpty()) "Refresh when you want to inspect performance movement." else "Latest trend data: ${trendPoints.last().date}",
                                             style = MaterialTheme.typography.bodySmall,
@@ -8092,7 +8092,7 @@ class MainActivity : ComponentActivity() {
                             val comparison = monthToMonthComparison
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
                                 Text(
-                                    "MONTH-ON-MONTH COMPARISON",
+                                    "PERFORMANCE TRACKER",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -8106,7 +8106,7 @@ class MainActivity : ComponentActivity() {
                                 if (comparison == null) {
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        if (refreshingMonthToMonthComparison) "Updating your available comparison…" else "No Month-on-Month result is loaded yet.",
+                                        if (refreshingMonthToMonthComparison) "Updating your available comparison…" else "No Performance Tracker result is loaded yet.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -9612,31 +9612,31 @@ class MainActivity : ComponentActivity() {
                     floatingTitle = "Opening MOM result…"
                     floatingStep = "Preparing the selected comparison"
                     floatingProgress = 0.90f
-                    floatingDetail = "Month-on-Month"
+                    floatingDetail = "Performance Tracker"
                 }
                 monthToMonthSearchLoading -> {
                     floatingTitle = "Searching MOM data…"
                     floatingStep = "Searching the two monthly HQ stores"
                     floatingProgress = 0.55f
-                    floatingDetail = "Month-on-Month"
+                    floatingDetail = "Performance Tracker"
                 }
                 refreshingMonthToMonthComparison -> {
                     floatingTitle = "Refreshing MOM comparison…"
                     floatingStep = "Refreshing the selected comparison"
                     floatingProgress = 0.75f
-                    floatingDetail = "Month-on-Month"
+                    floatingDetail = "Performance Tracker"
                 }
                 monthToMonthChildLoading -> {
                     floatingTitle = "Building MOM team comparison…"
                     floatingStep = "Preparing the selected team view"
                     floatingProgress = 0.70f
-                    floatingDetail = "Month-on-Month"
+                    floatingDetail = "Performance Tracker"
                 }
                 monthToMonthDeviceLoading -> {
                     floatingTitle = "Building device comparison…"
                     floatingStep = "Preparing the selected device view"
                     floatingProgress = 0.70f
-                    floatingDetail = "Month-on-Month"
+                    floatingDetail = "Performance Tracker"
                 }
                 dashboardCycleLoading -> {
                     floatingTitle = "Updating payment progression…"
@@ -9893,9 +9893,9 @@ class MainActivity : ComponentActivity() {
             val reason = workflowRecoveryReason
             val title = if (reason == "MOM_PROFILE") "Set up your profile first" else "Build the history needed"
             val body = if (reason == "MOM_PROFILE") {
-                "Month-on-Month uses your saved My Devices ownership profile. Create or complete your profile first, then return here."
+                "Performance Tracker uses your saved My Devices ownership profile. Create or complete your profile first, then return here."
             } else {
-                "Month-on-Month needs imported historical activation data. Load the company SIMReg/Activations report for the relevant month(s), then return here and refresh the comparison."
+                "Performance Tracker needs imported historical activation data. Load the company SIMReg/Activations report for the relevant month(s), then return here and refresh the comparison."
             }
             AlertDialog(
                 onDismissRequest = { workflowRecoveryReason = null },
@@ -9904,7 +9904,7 @@ class MainActivity : ComponentActivity() {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(body)
                         Text(
-                            if (reason == "MOM_PROFILE") "Next step: Profile → save your details and device list." else "Next step: Loaded Report → Load SIMReg Report File. The imported data is then stored in the Month-on-Month databases at import time.",
+                            if (reason == "MOM_PROFILE") "Next step: Profile → save your details and device list." else "Next step: Loaded Report → Load SIMReg Report File. The imported data is then stored in the Performance Tracker databases at import time.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
