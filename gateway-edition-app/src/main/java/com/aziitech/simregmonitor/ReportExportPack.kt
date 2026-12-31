@@ -686,11 +686,11 @@ fun sharePartnerDevicePerformanceExcelAsync(
             if (!activationOnly) {
                 row(textCell("ORSC period"), textCell(orscPeriod))
                 row(textCell("Partner Promo Target"), textCell(promoTarget?.toString() ?: "Not set"))
-                row(textCell("Promo Active achieved"), textCell(promoActiveTotal?.toString() ?: "Unavailable"))
+                row(textCell("Promo Activation achieved"), textCell(promoActiveTotal?.toString() ?: "Unavailable"))
                 row(textCell("Partner achievement"), textCell(promoAchievementPercent?.let { "%.2f%%".format(Locale.US, it) } ?: "Unavailable"))
             }
             if (activationOnly) row(textCell("Device Code"), textCell("Activation"))
-            else row(textCell("Device Code"), textCell("Activation Circle"), textCell("ORSC SIM Sales"), textCell("Promo Active Contribution"), textCell("Contribution to Promo Target (%)"))
+            else row(textCell("Device Code"), textCell("Activation Circle"), textCell("ORSC SIM Sales"), textCell("Promo Activation Contribution"), textCell("Contribution to Promo Target (%)"))
             rows.forEach { item ->
                 if (activationOnly) {
                     row(textCell(item.deviceCode), item.activationCircle?.let(::numberCell) ?: textCell(""))
@@ -699,7 +699,7 @@ fun sharePartnerDevicePerformanceExcelAsync(
                         textCell(item.deviceCode),
                         item.activationCircle?.let(::numberCell) ?: textCell(""),
                         item.orscSimSales?.let(::numberCell) ?: textCell(""),
-                        item.promoActiveContribution?.let(::numberCell) ?: textCell(""),
+                        item.promoActivationContribution?.let(::numberCell) ?: textCell(""),
                         item.promoTargetContributionPercent?.let { textCell("%.2f%%".format(Locale.US, it)) } ?: textCell("")
                     )
                 }
