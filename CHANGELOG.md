@@ -1,3 +1,10 @@
+## 2026-12-31 — DevMonitor Full Android 5.1 (v397): native orientation support
+
+- Set the app's fresh-launch orientation to portrait, regardless of the orientation used in a previous session.
+- The Loaded Report viewer temporarily releases the Activity's fixed portrait request so Android can apply its own rotation policy and native rotation suggestion UI when auto-rotate is locked. No app-drawn rotation icon or switch is added.
+- Closing the Loaded Report viewer restores the portrait request. Other app screens remain portrait.
+- Advanced Full Android to versionCode 397 / versionName 5.1.0. Source change recorded; release build and device behaviour verification are pending.
+
 ## 2026-12-26 — Android SMS Checker History MTD cumulative correction
 
 - Replaced MONTH CUMULATIVE's sum of daily Today values with an as-of-date sum of each filtered device's latest available MTD snapshot within that calendar month. Earlier snapshots are carried forward until a newer result is saved; MTD values from different dates are never added together.
