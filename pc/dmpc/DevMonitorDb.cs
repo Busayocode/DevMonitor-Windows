@@ -216,6 +216,15 @@ public sealed class DevMonitorDb : IDisposable
         while(r.Read()) list.Add(new PhoneQueryResult(r.GetString(0),r.GetString(1),r.IsDBNull(2)?null:r.GetInt32(2),r.IsDBNull(3)?null:r.GetInt32(3),r.IsDBNull(4)?null:r.GetInt32(4),r.IsDBNull(5)?null:r.GetInt32(5),r.IsDBNull(6)?null:r.GetInt32(6),DateTime.Parse(r.GetString(7)),r.GetString(8)));
         return list;
     }
+    public List<PhoneQueryResult> PhoneResultsForMonth(DateTime month)
+    {
+        using var c=_db.CreateCommand();
+        c.CommandText="SELECT device_id,status,today,mtd,active,bar48,bar96,result_at,raw FROM phone_query_results WHERE substr(result_at,1,7)=$month ORDER BY result_at DESC";
+        c.Parameters.AddWithValue("$month",month.ToString("yyyy-MM"));
+        using var r=c.ExecuteReader(); var list=new List<PhoneQueryResult>();
+        while(r.Read()) list.Add(new PhoneQueryResult(r.GetString(0),r.GetString(1),r.IsDBNull(2)?null:r.GetInt32(2),r.IsDBNull(3)?null:r.GetInt32(3),r.IsDBNull(4)?null:r.GetInt32(4),r.IsDBNull(5)?null:r.GetInt32(5),r.IsDBNull(6)?null:r.GetInt32(6),DateTime.Parse(r.GetString(7)),r.GetString(8)));
+        return list;
+    }
     public void ClearPhoneResults(){using var c=_db.CreateCommand();c.CommandText="DELETE FROM phone_query_results";c.ExecuteNonQuery();}
     public void AddSms(string sender,string body)=>AddSms(sender,body,DateTime.Now);
     public void AddSms(string sender,string body,DateTime received){
