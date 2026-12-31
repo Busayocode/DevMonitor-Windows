@@ -55,7 +55,7 @@ class SmsConversionMetricsTest {
         )
         assertEquals(1000, summary.mtd)
         assertEquals(600, summary.activationValue)
-        assertEquals(40.0, summary.conversionPercent, 0.1)
+        assertEquals(60.0, summary.conversionPercent, 0.1)
     }
 
     @Test
