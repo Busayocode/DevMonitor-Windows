@@ -13,7 +13,7 @@ required_window = [
     "monthStart.AddDays(24)",
     "if(asOf.Day>=26)",
     "baseline through the 25th",
-    "post-25th Active result",
+    "no successful post-25th activation-value result yet",
 ]
 missing = [x for x in required_rules if x not in rules] + [x for x in required_window if x not in window]
 if missing:
