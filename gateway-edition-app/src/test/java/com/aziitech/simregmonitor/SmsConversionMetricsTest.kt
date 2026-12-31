@@ -17,6 +17,48 @@ class SmsConversionMetricsTest {
     }
 
     @Test
+    fun reportingCutoffExcludesSmsSnapshotsAfterTheSelectedOperatingDay() {
+        val code = "GLO-GD-0001"
+        fun event(date: String, at: Long, mtd: Int, bar48: Int) = SmsCheckerHistoryEvent(
+            activityDate = date,
+            completedAt = at,
+            record = QueryRecord(
+                code = code,
+                type = QueryType.DEVICE,
+                attempt = 1,
+                repetitionsSent = 1,
+                status = AttemptStatus.SUCCESS,
+                result = SimRegResult(
+                    code = code,
+                    type = QueryType.DEVICE,
+                    receivedAt = date + "T18:30:00Z",
+                    today = 10,
+                    mtd = mtd,
+                    active = 9999,
+                    bar48 = bar48,
+                    bar96 = 100,
+                    duplicates = 0,
+                    monthlyTarget = 2000,
+                    status = AttemptStatus.SUCCESS,
+                    raw = ""
+                )
+            )
+        )
+        val summary = SmsConversionMetrics.calculate(
+            events = listOf(
+                event("2026-12-30", 1L, 1000, 400),
+                event("2026-12-31", 2L, 1542, 529)
+            ),
+            deviceCodes = listOf(code),
+            month = YearMonth.of(2026, 12),
+            asOfDate = java.time.LocalDate.of(2026, 12, 30)
+        )
+        assertEquals(1000, summary.mtd)
+        assertEquals(600, summary.activationValue)
+        assertEquals(40.0, summary.conversionPercent, 0.1)
+    }
+
+    @Test
     fun monthlySummaryUsesLatestSuccessfulSnapshotAndSeparatesBar48Loss() {
         val code = "GLO-GD-0001"
         fun event(at: Long, status: AttemptStatus, mtd: Int, bar48: Int) = SmsCheckerHistoryEvent(
