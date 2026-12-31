@@ -8,11 +8,11 @@ import java.time.YearMonth
  *
  * Loaded Report progression is calculated only from the month-aware normalized
  * Loaded Reports databases (current and previous calendar month). Device Monitor progression is calculated from SMS
- * Active data and may consult Loaded Reports only to reconstruct the historical
- * calendar-month baseline needed to turn a cumulative Active counter into a
+ * activation-value data and may consult Loaded Reports only to reconstruct the historical
+ * calendar-month baseline needed to turn a cumulative activation value counter into a
  * 26th-to-25th payment-cycle value.
  */
-/** Whether the current calendar month needs a cumulative Active baseline at the 25th. */
+/** Whether the current calendar month needs a cumulative activation value baseline at the 25th. */
 internal fun requiresCurrentMonthBaseline(asOf: LocalDate): Boolean = asOf.dayOfMonth >= 26
 
 object PaymentEngine {
@@ -76,7 +76,7 @@ object PaymentEngine {
 
             // Device Monitor and Loaded Reports have separate calculators. The only
             // shared point here is evidence selection: a Loaded Report can establish
-            // a historical baseline when the cumulative SMS Active baseline is absent.
+            // a historical baseline when the cumulative SMS activation-value baseline is absent.
             val previousPortionStart = cycleStart
             val previousPortionEnd = minOf(asOf, previousMonth.atEndOfMonth())
             val previousPortion = if (previousPortionStart <= previousPortionEnd && companyStore != null) {
@@ -90,7 +90,7 @@ object PaymentEngine {
             val monthStart = currentMonth.atDay(1)
             val boundary = cycleStart.minusDays(1)
             val allSms = deviceStore.observationsBetween(code, monthStart, asOf)
-                .filter { it.active != null }
+                .filter { it.mtd != null && it.bar48 != null }
                 .sortedBy { it.date }
             val latestSms = allSms.lastOrNull()
             val boundarySms = if (requiresCurrentMonthBaseline(asOf)) {
@@ -99,19 +99,19 @@ object PaymentEngine {
             val reportImportedAt = companyStore?.latestReportImportedAtCovering(asOf)
 
             if (requiresCurrentMonthBaseline(asOf)) {
-                // The payment cycle begins on the 26th, but SMS Active is cumulative
+                // The payment cycle begins on the 26th, but SMS MTD-derived activation value is cumulative
                 // from the 1st of the calendar month. Therefore the only correct
                 // current-cycle calculation is:
                 //
-                //     latest Active after the 25th - Active at the 25th
+                //     latest activation value after the 25th - activation value at the 25th
                 //
-                // The baseline may come from the latest Device Monitor Active known
+                // The baseline may come from the latest Device Monitor activation value known
                 // by the 25th, or from a Loaded Report that covers the calendar month
                 // through the 25th. Never substitute MTD or zero.
                 val baselineFromReports = if (boundarySms == null && companyStore != null) {
                     companyStore.paymentBaselineActiveFromLoadedReport(code, monthStart, boundary)
                 } else null
-                val baseline = boundarySms?.active ?: baselineFromReports
+                val baseline = boundarySms?.let { activationValue(it.mtd, it.bar48) } ?: baselineFromReports
                 val baselineDate = boundarySms?.let { LocalDate.parse(it.date) } ?: if (baselineFromReports != null) boundary else null
 
                 if (latestSms == null) {
@@ -122,43 +122,43 @@ object PaymentEngine {
                         if (baseline == null) {
                             "Insufficient historical data: establish the activation value through $boundary from Device Monitor or a Loaded Report, then refresh Device Monitor."
                         } else {
-                            "No current Device Monitor Active observation is available after the 25th."
+                            "No current Device Monitor activation value observation is available after the 25th."
                         }
                     )
                 }
 
                 // If the current SMS was received after the report snapshot, it is the
-                // authoritative live calendar-month Active value. If the report is newer,
+                // authoritative live calendar-month activation value. If the report is newer,
                 // the Loaded Report may remain the current evidence source rather than
                 // incorrectly presenting an older SMS as fresher.
                 val latestSmsReceivedAt = parseReceivedAt(latestSms.receivedAt)
                 val smsIsNewerThanReport = reportImportedAt == null ||
                     latestSmsReceivedAt == null || latestSmsReceivedAt > reportImportedAt
                 DevMonitorLogger.payment(
-                    "Device Monitor live Active freshness device=$code asOf=$asOf " +
+                    "Device Monitor live activation-value freshness device=$code asOf=$asOf " +
                         "smsReceived=$latestSmsReceivedAt reportCoveringAsOfImportedAt=$reportImportedAt " +
                         "smsIsNewer=$smsIsNewerThanReport"
                 )
 
-                // A current-month cumulative Active value is not a valid payment-cycle
+                // A current-month cumulative activation value value is not a valid payment-cycle
                 // progression unless the historical baseline through the 25th exists.
                 // Do not silently substitute zero: keep the estimate unavailable until
                 // Device Monitor or a qualifying Loaded Report establishes that baseline.
                 if (baseline == null) {
                     return Progression(
                         cycleStart, cycleEnd, asOf, null, LocalDate.parse(latestSms.date), false,
-                        sources.distinct().joinToString(" + ").ifBlank { "Device Monitor Active" },
+                        sources.distinct().joinToString(" + ").ifBlank { "Device Monitor activation value" },
                         null, null,
-                        "Payment progression is unavailable: historical Active through $boundary is missing. Record the 25th (or load a report covering it), then refresh."
+                        "Payment progression is unavailable: historical activation value through $boundary is missing. Record the 25th (or load a report covering it), then refresh."
                     )
                 }
 
-                val currentActive = if (smsIsNewerThanReport) latestSms.active else null
-                if (currentActive != null) {
-                    val progression = (currentActive - baseline).coerceAtLeast(0)
+                val currentActivationValue = if (smsIsNewerThanReport) activationValue(latestSms.mtd, latestSms.bar48) else null
+                if (currentActivationValue != null) {
+                    val progression = (currentActivationValue - baseline).coerceAtLeast(0)
                     total += progression
                     availableThrough = LocalDate.parse(latestSms.date)
-                    sources += "Device Monitor Active ${latestSms.date} − baseline ${baselineDate ?: boundary}"
+                    sources += "Device Monitor activation value ${latestSms.date} − baseline ${baselineDate ?: boundary}"
                     return Progression(
                         cycleStart, cycleEnd, asOf, total, availableThrough,
                         availableThrough?.let { date -> date.isAfter(asOf) || date == asOf } == true,
@@ -195,23 +195,23 @@ object PaymentEngine {
 
                 return Progression(
                     cycleStart, cycleEnd, asOf, null, availableThrough, false,
-                    "Device Monitor Active",
+                    "Device Monitor activation value",
                     baselineDate ?: boundary, baseline,
                     "A current payment-cycle value is not available yet. Keep monitoring or load a report covering the 26th onward."
                 )
             }
 
             // Before the 26th, the payment cycle's current-month contribution is the
-            // calendar-month cumulative Active value. This is still Device Monitor's
-            // calculator; Loaded Reports are only a fallback when no SMS Active exists.
+            // calendar-month cumulative activation value value. This is still Device Monitor's
+            // calculator; Loaded Reports are only a fallback when no SMS activation-value observation exists.
             if (latestSms != null) {
-                total += latestSms.active!!.coerceAtLeast(0)
+                total += activationValue(latestSms.mtd, latestSms.bar48)!!.coerceAtLeast(0)
                 availableThrough = LocalDate.parse(latestSms.date)
-                sources += "Device Monitor Active ${latestSms.date}"
+                sources += "Device Monitor activation value ${latestSms.date}"
                 return Progression(
                     cycleStart, cycleEnd, asOf, total, availableThrough,
                     availableThrough?.let { date -> date.isAfter(asOf) || date == asOf } == true,
-                    sources.distinct().joinToString(" + ").ifBlank { "Device Monitor Active" },
+                    sources.distinct().joinToString(" + ").ifBlank { "Device Monitor activation value" },
                     null, 0,
                     if (availableThrough?.let { date -> date.isBefore(asOf) } == true) "Device Monitor progression is current through $availableThrough." else null
                 )
@@ -227,7 +227,7 @@ object PaymentEngine {
                         cycleStart, cycleEnd, asOf, total, availableThrough, false,
                         sources.distinct().joinToString(" + "),
                         null, 0,
-                        "No Device Monitor Active observation is available; current-month progression is report-backed only."
+                        "No Device Monitor activation value observation is available; current-month progression is report-backed only."
                     )
                 }
             }
@@ -237,9 +237,11 @@ object PaymentEngine {
                 availableThrough, false,
                 sources.distinct().joinToString(" + ").ifBlank { "Device Monitor" },
                 null, 0,
-                "No Device Monitor Active observation is available for the current month."
+                "No Device Monitor activation value observation is available for the current month."
             )
         }
+
+        private fun activationValue(mtd: Int?, bar48: Int?): Int? = simActivationValue(mtd, bar48)
 
         private fun parseReceivedAt(value: String): Long? = runCatching {
             java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).parse(value)?.time
