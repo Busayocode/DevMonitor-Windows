@@ -1,3 +1,11 @@
+## Windows/PC v4.7.0.368 — Full-app conversion and MOM parity (2026-12-31)
+
+- Added the Month-on-Month SMS conversion comparison using each device's latest successful phone snapshot for the current and previous calendar months, scoped to the active My Devices list.
+- Shows MTD SIM sales, Activation Value (MTD − Bar 48), Bar 48 conversion loss, conversion percentage and device coverage. Missing previous-month snapshots are explicitly reported rather than represented as zero.
+- Preserved the PC's receiver-only SMS boundary: Windows stores phone-delivered results and does not send SMS or read a phone inbox.
+- Retained the corrected Device Monitor and Partner Promo Target calculations, partner device-performance/ORSC reports, and existing 26th–25th payment-cycle rules.
+- Added a release regression guard for activation, conversion-loss and MOM snapshot semantics. Build and installer verification pending.
+
 ## Windows/PC v4.7.0.366 — Partner Promo Target and ORSC release
 
 - Packages the existing Partner Promo Target and ORSC SIM Sales implementation for Windows.
