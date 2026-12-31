@@ -1,3 +1,18 @@
+# Cross-platform parity update — 2026-12-31 (Full v397 baseline)
+
+| Feature | Full Android | Gateway Edition | DevMonitor PC | Release gate |
+|---|---|---|---|---|
+| SMS sales / activation / conversion loss | MTD sales; Activation = MTD − Bar 48; loss = Bar 48 | Ported into MOM metrics, payment progression, XLSX and share card | Device Monitor, partner calculations and MOM phone-snapshot panel use MTD − Bar 48; loss is Bar 48 | Gateway v382 and PC v4.7.0.368 CI pending |
+| Month-on-Month SMS conversion | Current and previous month latest successful device snapshots | Same metric definition and monthly comparison; remote-worker result history only | Latest successful phone-delivered snapshots for the active My Devices scope | Validate month cutoffs, missing prior snapshots and profile scoping |
+| Partner Promo Target / ORSC | Current activation value, Promo Target and 21st–20th ORSC; current device report and prior-circle report | Existing partner stores/reports retained; calculation inputs now use corrected activation value | Existing local target, ORSC and device-performance reports retained; corrected activation model | Compare fixture outputs across all three products |
+| Report export labels | MTD sales, Activation Value, Bar 48 conversion loss | XLSX and partner share-card labels updated | Device Monitor/partner reports expose activation and Bar 48 loss separately | Inspect generated XLSX/card output |
+| Loaded SIMReg Report orientation | Fresh launch portrait; native Android rotation in report viewer; close returns portrait | Same behaviour added; native Android rotation suggestion, no custom switch | Resizable Windows window; no Android orientation control | Emulator rotation test pending for Gateway |
+| Native 3030 inbox / thread reconciliation | Platform-specific: native SMS inbox/thread access and sequential recovery | Not included: remote-only Gateway Edition; worker owns SMS transport | Not included: PC receives phone-delivered structured results and does not send/read SMS | Preserve platform boundaries; do not copy native SMS permissions or receivers |
+
+**Release status:** Source changes are committed on `experiment/busayos-perspective`; neither Gateway Edition v382 nor PC v4.7.0.368 is marked release-verified until its own workflow, package checks and published assets succeed. Full v397 remains a separate build gate. 
+
+---
+
 ## Agents database — editable contact import, photos, and location picker (2026-10-22)
 
 - Requirement source: user-approved scope tracked in GitHub issue #1.
