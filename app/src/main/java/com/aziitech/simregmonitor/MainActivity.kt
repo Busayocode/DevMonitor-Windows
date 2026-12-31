@@ -7347,7 +7347,8 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.weight(1f)) { Text("ACTIVATION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.activationValue.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold) }
                                     Column(Modifier.weight(1f)) { Text("BAR 48 LOSS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(conversion.loss.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.error) }
                                     Column(Modifier.weight(1f)) { Text("CONVERSION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant); Text("${String.format(Locale.US, "%.1f", conversion.conversionPercent)}%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary) }
-                                }                                previousSmsConversionSummary?.takeIf { it.deviceCount > 0 }?.let { previous ->
+                                }
+                                previousSmsConversionSummary?.takeIf { it.deviceCount > 0 }?.let { previous ->
                                     Spacer(Modifier.height(10.dp))
                                     HorizontalDivider()
                                     Text("PREVIOUS MONTH • SAME DEVICE PROFILE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.secondary)
