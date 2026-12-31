@@ -1,5 +1,5 @@
 # Release-set rebuild trigger: package the current DevMonitor PC source from the shared feature branch.
-name: DevMonitor PC v4.7.0.366 Release Build
+name: DevMonitor PC v4.7.0.368 Parity Release Build
 
 on:
   push:
@@ -56,6 +56,9 @@ jobs:
       - name: Verify local partner Promo Target and ORSC logic
         working-directory: pc/dmpc
         run: python verify_partner_promo_orsc.py
+      - name: Verify MTD minus Bar 48 activation and MOM conversion parity
+        working-directory: pc/dmpc
+        run: python scripts/verify_activation_value.py
 
       - name: Restore dependencies
         working-directory: pc/dmpc
