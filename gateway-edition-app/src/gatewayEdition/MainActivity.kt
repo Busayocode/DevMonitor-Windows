@@ -4369,7 +4369,7 @@ class MainActivity : ComponentActivity() {
                             Text("${dashboard.date} • ${dashboard.deviceCount} devices", fontWeight = FontWeight.Bold)
                             Text("Today sales: ${dashboard.todayTotal}")
                             Text("MTD sales: ${dashboard.mtdTotal}")
-                            Text("Active: ${dashboard.activeTotal}")
+                            Text("Activation: ${dashboard.activeTotal}")
                             Text("Bar 48: ${dashboard.bar48Total} • Bar 96: ${dashboard.bar96Total}")
                             Text("Company: Today ${dashboard.companyToday} • MTD ${dashboard.companyMtd}")
                             Text("Partner: Today ${dashboard.partnerToday} • MTD ${dashboard.partnerMtd}")
@@ -6989,7 +6989,7 @@ class MainActivity : ComponentActivity() {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 AuroraMetricCard("MTD SALES", liveDashboard.mtdTotal.toString(), Modifier.weight(1f), AuroraBlue)
-                                AuroraMetricCard("ACTIVE", liveDashboard.activeTotal.toString(), Modifier.weight(1f), AuroraEmerald)
+                                AuroraMetricCard("ACTIVATION", liveDashboard.activeTotal.toString(), Modifier.weight(1f), AuroraEmerald)
                             }
                         }
                         item {
