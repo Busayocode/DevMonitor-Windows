@@ -242,3 +242,6 @@ jobs:
 
 # Rebuild all release outputs from the synchronized metadata branch (2026-12-15).
 # Dispatch nudge: start the v378 Gateway Edition release build from this branch.
+
+# Dashboard naming — Performance Tracker
+- Renamed the user-facing Month-on-Month section to **Performance Tracker** across Full Android, Gateway Edition, and DevMonitor PC. Updated navigation, page titles, loading states, and supporting prompts; internal storage keys and calculation logic remain unchanged.
