@@ -1,3 +1,11 @@
+## 2026-12-31 — Gateway Edition v382 and DevMonitor PC v4.7.0.368 parity pass
+
+- Gateway Edition now uses the Full app's approved SMS conversion definitions: MTD is SIM sales, Activation Value = MTD − Bar 48, and conversion loss = Bar 48 only. Updated its MOM evidence selection, payment progression, Excel export and share-card metrics while retaining remote-only SMS operation.
+- Gateway Edition Loaded SIMReg Report now releases orientation control to Android while open, allowing the native system rotation suggestion; fresh launch and closing the report return to portrait.
+- PC Month-on-Month now includes the current/previous month SMS conversion panel from the latest successful phone snapshots for the active device profile. PC remains receiver-only for SMS.
+- Added CI checks for PC activation/conversion semantics and enabled the Gateway Edition workflow on the parity branch. No native SMS transport was added to Gateway Edition or PC.
+- Gateway Edition build: v382. PC build: v4.7.0.368. Both releases await CI verification.
+
 ## 2026-12-31 — DevMonitor Full Android 5.1 (v397): native orientation support
 
 - Set the app's fresh-launch orientation to portrait, regardless of the orientation used in a previous session.
