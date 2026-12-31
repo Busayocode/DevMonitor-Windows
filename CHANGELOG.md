@@ -1,3 +1,10 @@
+## 2026-12-31 — Gateway Edition v383 dashboard reorganization
+
+- Removed only the dashboard shortcut/summary tiles marked for removal: Load Report, Earnings, MTD Sales, Activation, Company, Partner, Visual Trends, Batch Control, and My Devices. Their underlying screens and functions remain available through the app's existing navigation.
+- Renamed the SMS Checker dashboard tile to **3030 SMS Device Operations** and expanded it to full width.
+- Renamed the My Partners dashboard tile to **3030 SMS Partner Operation**. Its partner workspace and saved data remain unchanged.
+- Gateway Edition release version advanced to v383. Build and release verification pending.
+
 ## 2026-12-31 — Gateway Edition v382 and DevMonitor PC v4.7.0.368 parity pass
 
 - Gateway Edition now uses the Full app's approved SMS conversion definitions: MTD is SIM sales, Activation Value = MTD − Bar 48, and conversion loss = Bar 48 only. Updated its MOM evidence selection, payment progression, Excel export and share-card metrics while retaining remote-only SMS operation.
