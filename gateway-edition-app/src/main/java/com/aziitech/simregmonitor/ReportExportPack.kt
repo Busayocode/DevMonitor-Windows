@@ -269,7 +269,10 @@ object ReportExportPack {
         canvas.drawRoundRect(64f, metricsStart, 1016f, metricsStart + (if (hasFork3Metrics) 430f else 300f), 30f, 30f, Paint(anti).apply { color = 0xFF0D9B78.toInt() })
         canvas.drawText("PERFORMANCE VALUES", 98f, metricsStart + 48f, Paint(white).apply { textSize = 25f })
         val parsed = Regex("(?i)(Today|MTD|B48|B96)\\s*:\\s*([^\\s]+)").findAll(metrics).associate { it.groupValues[1].uppercase(Locale.US) to it.groupValues[2] }
-        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD" to (parsed["MTD"] ?: "-"), "B48" to (parsed["B48"] ?: "-"), "B96" to (parsed["B96"] ?: "-"))
+        val mtdValue = parsed["MTD"]?.toIntOrNull()
+        val bar48Value = parsed["B48"]?.toIntOrNull()
+        val activationValue = if (mtdValue != null && bar48Value != null) (mtdValue - bar48Value).coerceAtLeast(0).toString() else "-"
+        val metricItems = listOf("TODAY" to (parsed["TODAY"] ?: "-"), "MTD SALES" to (parsed["MTD"] ?: "-"), "ACTIVATION" to activationValue, "CONVERSION LOSS (BAR 48)" to (parsed["B48"] ?: "-"))
         metricItems.forEachIndexed { index, item ->
             val col = index % 2; val row = index / 2
             val left = 98f + col * 445f; val top = metricsStart + 78f + row * 98f
