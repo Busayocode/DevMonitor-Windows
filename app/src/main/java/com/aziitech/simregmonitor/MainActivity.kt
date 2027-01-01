@@ -7656,7 +7656,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                        }
                             if (activeProfile.userType.equals("STAFF", ignoreCase = true)) {
                                 item {
                                     val performance = staffPerformanceSummary
@@ -7710,6 +7709,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
                         if (profiles.isEmpty()) {
                         item {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
