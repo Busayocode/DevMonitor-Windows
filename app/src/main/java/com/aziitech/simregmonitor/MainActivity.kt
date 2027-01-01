@@ -1178,6 +1178,9 @@ class MainActivity : ComponentActivity() {
         var monthToMonthComparison by remember { mutableStateOf<StoredMonthToMonthComparison?>(null) }
         var smsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
         var previousSmsConversionSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
+        var staffPerformanceSummary by remember { mutableStateOf<SmsConversionSummary?>(null) }
+        var staffPerformanceAsOf by remember { mutableStateOf<LocalDate?>(null) }
+        var staffPerformanceLoading by remember { mutableStateOf(false) }
         var smsConversionLoading by remember { mutableStateOf(false) }
         var showSmsConversionDevices by remember { mutableStateOf(false) }
         var dashboardSearchQuery by remember { mutableStateOf("") }
@@ -1598,6 +1601,39 @@ class MainActivity : ComponentActivity() {
             }
             monthToMonthSearchHits = hits
             monthToMonthSearchLoading = false
+        }
+
+        LaunchedEffect(activeProfileId, lastCheckedSmsCode, running) {
+            val profile = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+            if (profile == null || !profile.userType.equals("STAFF", ignoreCase = true)) {
+                staffPerformanceSummary = null
+                staffPerformanceAsOf = null
+                return@LaunchedEffect
+            }
+            staffPerformanceLoading = true
+            val codes = profile.codes.map(::canonicalDeviceCode).filter { it.isNotBlank() }.distinct()
+            val nowDate = LocalDate.now()
+            val allowedThrough = if (java.time.LocalTime.now().isAfter(java.time.LocalTime.of(18, 0))) nowDate else nowDate.minusDays(1)
+            val result = withContext(Dispatchers.IO) {
+                val events = buildList {
+                    addAll(deviceSmsHistoryStore.allDailySnapshots())
+                    addAll(partnerSmsHistoryStore.allDailySnapshots())
+                }
+                val codeSet = codes.map { it.uppercase(Locale.US) }.toSet()
+                val latestOperatingDate = events.asSequence()
+                    .filter { it.record.status == AttemptStatus.SUCCESS }
+                    .filter { canonicalDeviceCode(it.record.code).uppercase(Locale.US) in codeSet }
+                    .mapNotNull { runCatching { LocalDate.parse(it.activityDate) }.getOrNull() }
+                    .filter { !it.isAfter(allowedThrough) }
+                    .maxOrNull()
+                if (latestOperatingDate == null || codes.isEmpty()) null
+                else latestOperatingDate to SmsConversionMetrics.calculate(
+                    events, codes, YearMonth.from(latestOperatingDate), latestOperatingDate
+                )
+            }
+            staffPerformanceAsOf = result?.first
+            staffPerformanceSummary = result?.second
+            staffPerformanceLoading = false
         }
 
         LaunchedEffect(showMonthToMonthComparison, activeProfileId) {
@@ -6911,7 +6947,7 @@ class MainActivity : ComponentActivity() {
                             )
                             if (showMyPartnersCard) {
                                 NavigationDrawerItem(
-                                    label = { Text("My Partners", fontWeight = FontWeight.SemiBold) },
+                                    label = { Text("3030 SMS Partner Operation", fontWeight = FontWeight.SemiBold) },
                                     selected = selectedTab == 6,
                                     icon = { Text("✉") },
                                     onClick = {
@@ -7621,6 +7657,59 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                            if (activeProfile.userType.equals("STAFF", ignoreCase = true)) {
+                                item {
+                                    val performance = staffPerformanceSummary
+                                    val target = activeProfile.monthlyTarget
+                                    val targetPercent = if (target > 0 && performance != null) performance.activationValue * 100.0 / target else null
+                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
+                                        Text("MY PERFORMANCE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
+                                        Text(
+                                            staffPerformanceAsOf?.let { "As at $it" } ?: "As at latest eligible SMS operating day",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("TARGET ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    when {
+                                                        staffPerformanceLoading -> "Updating…"
+                                                        targetPercent != null -> String.format(Locale.US, "%.1f%%", targetPercent)
+                                                        target <= 0 -> "Target not set"
+                                                        else -> "No SMS result"
+                                                    },
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = AuroraBlue
+                                                )
+                                                Text(
+                                                    if (performance != null && target > 0) "${performance.activationValue} / $target activations" else "Activation against monthly target",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Column(Modifier.weight(1f)) {
+                                                Text("CONVERSION ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    performance?.let { String.format(Locale.US, "%.1f%%", it.conversionPercent) }
+                                                        ?: if (staffPerformanceLoading) "Updating…" else "—",
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = AuroraEmerald
+                                                )
+                                                Text("Same conversion rate as MOM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                        }
+                                        if (performance != null) {
+                                            Text("SMS results available for ${performance.devicesWithResults} of ${performance.deviceCount} devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        } else if (!staffPerformanceLoading) {
+                                            Text("No successful SMS operation is available for the reporting date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
                         if (profiles.isEmpty()) {
                         item {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
@@ -7785,35 +7874,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         item {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(
-                                    Triple("SMS CHECKER", "Check current standing through SMS", { selectedTab = 1 }),
-                                                                        Triple("MY DEVICES", "View and manage your saved devices", { openCheckMyDevices() }),
-                                    Triple("LOAD REPORT", "Import and review HQ/SIMReg reports", { openLoadedReportViewer() }),
-                                    Triple("EARNING PROGRESS", "Track your progress toward earnings", { selectedTab = 3 })
-                                ).chunked(2).forEach { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        row.forEach { (title, subtitle, action) ->
-                                            val accent = when (title) {
-                                                "MY DEVICES" -> AuroraEmerald
-                                                "EARNING PROGRESS" -> AuroraGreen
-                                                "LOAD REPORT" -> AuroraViolet
-                                                else -> AuroraBlue
-                                            }
-                                            val dashboardKey = when (title) {
-                                                "SMS CHECKER" -> "sms"
-                                                "MY DEVICES" -> "my_devices"
-                                                "LOAD REPORT" -> "load_report"
-                                                "EARNING PROGRESS" -> "earning"
-                                                else -> title.lowercase(Locale.US)
-                                            }
-                                            AuroraGlassCard(Modifier.weight(1f).clickable { action() }, accent) {
-                                                Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, maxLines = 2)
-                                                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    }
-                                }
+                            AuroraGlassCard(Modifier.fillMaxWidth().clickable { selectedTab = 1 }, AuroraBlue) {
+                                Text("3030 SMS DEVICE OPERATIONS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                                Spacer(Modifier.height(4.dp))
+                                Text("Check device codes and review their 3030 SMS results", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         // Payment Cycle is an Agent/Partner dashboard feature. Staff profiles
@@ -7964,35 +8028,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AuroraMetricCard("MTD SALES", liveDashboard.mtdTotal.toString(), Modifier.weight(1f), AuroraBlue)
-                                AuroraMetricCard("ACTIVATION", liveDashboard.activeTotal.toString(), Modifier.weight(1f), AuroraEmerald)
-                            }
-                        }
-                        item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AuroraMetricCard("COMPANY", liveDashboard.companyMtd.toString(), Modifier.weight(1f), AuroraViolet, "MTD")
-                                AuroraMetricCard("PARTNER", liveDashboard.partnerMtd.toString(), Modifier.weight(1f), AuroraGreen, "MTD")
-                            }
-                        }
-                        item {
-                            AuroraGlassCard(Modifier.fillMaxWidth(), AuroraEmerald) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("VISUAL TRENDS", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraEmerald)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text("Performance Tracker performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                                        Text(
-                                            if (trendPoints.isEmpty()) "Refresh when you want to inspect performance movement." else "Latest trend data: ${trendPoints.last().date}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    DevMonitorOutlinedButton(onClick = { showVisualTrends = true }) { Text("Open") }
-                                }
-                            }
-                        }
-                        item {
                             AuroraGlassCard(Modifier.fillMaxWidth(), if (liveDashboard.flags.isEmpty()) AuroraCyan else MaterialTheme.colorScheme.error) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -8012,45 +8047,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         item {
-                            AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("BATCH CONTROL", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(if (permissionOk) "SMS access ready" else "SMS permission required", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                                        Text("Destination $destination", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    Box(Modifier.size(42.dp).background(AuroraBlue.copy(alpha=.10f), CircleShape), contentAlignment = Alignment.Center) {
-                                        Text("→", color = AuroraBlue, fontWeight = FontWeight.ExtraBold)
-                                    }
-                                }
-                                Spacer(Modifier.height(14.dp))
-                                DevMonitorButton(
-                                    onClick = {
-                                        selectedTab = 1
-
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Open Device Monitor") }
-                            }
-                        }
-                        item {
-                            AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-                                Text("MY DEVICES", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.height(4.dp))
-                                Text("Check My Devices", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                                Text(
-                                    if (savedMyDevices().isEmpty()) "Set up your profile once, then check your devices from here." else "${savedMyDevices().size} saved device${if (savedMyDevices().size == 1) "" else "s"} ready to check.",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                DevMonitorButton(onClick = { openCheckMyDevices() }, modifier = Modifier.fillMaxWidth(), enabled = !checkingMyDevices) {
-                                    if (checkingMyDevices) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Check My Devices")
-                                }
-                            }
-                        }
-
-                        item {
                             AuroraGlassCard(Modifier.fillMaxWidth(), AuroraViolet) {
                                 Text("HQ REPORT INTELLIGENCE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.secondary)
                                 Spacer(Modifier.height(4.dp))
@@ -8064,19 +8060,19 @@ class MainActivity : ComponentActivity() {
                             item {
                                 AuroraGlassCard(Modifier.fillMaxWidth(), AuroraViolet) {
                                     Text(
-                                        "MY PARTNERS",
+                                        "3030 SMS PARTNER OPERATION",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = AuroraViolet
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "Partner code checks and saved history",
+                                        "Check partner codes and review their 3030 SMS results",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
-                                        "Independent workspace with its own saved data",
+                                        "Dedicated partner operations workspace with separate saved history",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -8084,7 +8080,7 @@ class MainActivity : ComponentActivity() {
                                     DevMonitorButton(
                                         onClick = { deviceMonitorPaymentCode = null; selectedTab = 6 },
                                         modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Open My Partners") }
+                                    ) { Text("Open 3030 SMS Partner Operation") }
                                 }
                             }
                         }
