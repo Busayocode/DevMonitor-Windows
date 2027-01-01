@@ -1,3 +1,11 @@
+## 2027-01-01 — Full Android v399 dashboard reorganization and PC v4.7.0.369 installer fix
+
+- Applied the previously agreed Full Android dashboard reorganization: replaced the dashboard shortcut grid with one full-width **3030 SMS Device Operations** entry; removed the duplicate MTD Sales, Activation, Company, Partner, Visual Trends, Batch Control and My Devices dashboard cards while retaining Attention Centre and HQ Report Intelligence.
+- Renamed the My Partners entry to **3030 SMS Partner Operation** in the drawer and dashboard.
+- Added Staff Profile Target Achievement and Conversion Achievement cards. Both use the same latest eligible successful SMS operating date: yesterday until after 6:00 PM, then today only when a successful SMS operation exists today. Conversion uses the same calculation as Performance Tracker.
+- Advanced Full Android to versionCode 399 / v399 so the corrected APK installs as an update over v398.
+- Corrected the PC Inno Setup installer metadata to 4.7.0.369 so it matches the project and portable executable version.
+
 ## 2026-12-31 — Performance Tracker update releases
 
 - Full Android versionCode/versionName advanced to 398 for in-place installation over v397.
