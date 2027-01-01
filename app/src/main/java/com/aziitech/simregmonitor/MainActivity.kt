@@ -1628,7 +1628,7 @@ class MainActivity : ComponentActivity() {
                     .maxOrNull()
                 if (latestOperatingDate == null || codes.isEmpty()) null
                 else latestOperatingDate to SmsConversionMetrics.calculate(
-                    events, codes, YearMonth.from(latestOperatingDate), latestOperatingDate
+                    events, codes, YearMonth.from(latestOperatingDate)
                 )
             }
             staffPerformanceAsOf = result?.first
