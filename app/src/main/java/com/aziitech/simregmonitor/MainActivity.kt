@@ -7698,7 +7698,7 @@ class MainActivity : ComponentActivity() {
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = AuroraEmerald
                                                 )
-                                                Text("Same conversion rate as MOM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text("Same conversion rate as Performance Tracker", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                         if (performance != null) {
