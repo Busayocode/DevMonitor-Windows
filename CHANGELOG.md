@@ -1,3 +1,9 @@
+## 2027-01-02 — Full Android v400 integrated Staff performance hero
+
+- Moved Staff Profile Target Achievement and Conversion Achievement into the existing Live Monitor hero tile; removed the separate My Performance tile so the dashboard has no additional performance card.
+- Preserved the existing reporting-date selection, target calculation and Performance Tracker conversion formula. The two performance figures now appear within the Live Monitor card below today's operations.
+- Advanced Full Android to versionCode 400 / v400 for an in-place update over v399.
+
 ## 2027-01-01 — Full Android v399 dashboard reorganization and PC v4.7.0.369 installer fix
 
 - Applied the previously agreed Full Android dashboard reorganization: replaced the dashboard shortcut grid with one full-width **3030 SMS Device Operations** entry; removed the duplicate MTD Sales, Activation, Company, Partner, Visual Trends, Batch Control and My Devices dashboard cards while retaining Attention Centre and HQ Report Intelligence.
