@@ -7643,7 +7643,13 @@ class MainActivity : ComponentActivity() {
                                     if (staffProfile?.userType.equals("STAFF", ignoreCase = true)) {
                                         val performance = staffPerformanceSummary
                                         val target = staffProfile?.monthlyTarget ?: 0
-                                        val targetPercent = if (target > 0 && performance != null) performance.activationValue * 100.0 / target else null
+                                        val reportingDate = staffPerformanceAsOf
+                                        val expectedToDate = if (target > 0 && reportingDate != null) {
+                                            kotlin.math.ceil(target.toDouble() * reportingDate.dayOfMonth / reportingDate.lengthOfMonth().coerceAtLeast(1)).toInt()
+                                        } else 0
+                                        val targetPercent = if (expectedToDate > 0 && performance != null) {
+                                            performance.activationValue * 100.0 / expectedToDate
+                                        } else null
                                         Spacer(Modifier.height(18.dp))
                                         HorizontalDivider(color = Color.White.copy(alpha = .18f))
                                         Spacer(Modifier.height(12.dp))
@@ -7669,7 +7675,7 @@ class MainActivity : ComponentActivity() {
                                                     color = Color.White
                                                 )
                                                 Text(
-                                                    if (performance != null && target > 0) "${performance.activationValue} / $target activations" else "Activation against monthly target",
+                                                    if (performance != null && expectedToDate > 0) "${performance.activationValue} / $expectedToDate expected-to-date activations" else "Activation against expected-to-date target",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = Color.White.copy(alpha = .72f)
                                                 )
