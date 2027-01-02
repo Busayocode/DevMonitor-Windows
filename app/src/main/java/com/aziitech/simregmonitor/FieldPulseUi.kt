@@ -259,7 +259,8 @@ fun AuroraHero(
     value: String,
     subtitle: String,
     meta: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraContent: @Composable ColumnScope.() -> Unit = {}
 ) {
     val reducedMotion = devMonitorReducedMotion()
     val transition = rememberInfiniteTransition(label = "hero-glow")
@@ -295,7 +296,8 @@ fun AuroraHero(
                         CircleShape
                     )
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(92.dp)
@@ -336,6 +338,8 @@ fun AuroraHero(
                     Spacer(Modifier.height(4.dp))
                     Text(meta, color = Color.White.copy(alpha = .56f), style = MaterialTheme.typography.labelSmall)
                 }
+                }
+                extraContent()
             }
         }
     }
