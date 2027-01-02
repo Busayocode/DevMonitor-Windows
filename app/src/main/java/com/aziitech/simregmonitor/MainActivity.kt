@@ -7637,7 +7637,64 @@ class MainActivity : ComponentActivity() {
                                 value = liveDashboard.todayTotal.toString(),
                                 subtitle = "SIM registrations today",
                                 meta = "${liveDashboard.date}  •  ${liveDashboard.deviceCount} monitored devices",
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                extraContent = {
+                                    val staffProfile = activeProfileId?.let { id -> profiles.firstOrNull { it.id == id } }
+                                    if (staffProfile?.userType.equals("STAFF", ignoreCase = true)) {
+                                        val performance = staffPerformanceSummary
+                                        val target = staffProfile?.monthlyTarget ?: 0
+                                        val targetPercent = if (target > 0 && performance != null) performance.activationValue * 100.0 / target else null
+                                        Spacer(Modifier.height(18.dp))
+                                        HorizontalDivider(color = Color.White.copy(alpha = .18f))
+                                        Spacer(Modifier.height(12.dp))
+                                        Text("MY PERFORMANCE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraCyan)
+                                        Text(
+                                            staffPerformanceAsOf?.let { "As at $it" } ?: "As at latest eligible SMS operating day",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = .65f)
+                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("TARGET ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = .72f))
+                                                Text(
+                                                    when {
+                                                        staffPerformanceLoading -> "Updating…"
+                                                        targetPercent != null -> String.format(Locale.US, "%.1f%%", targetPercent)
+                                                        target <= 0 -> "Target not set"
+                                                        else -> "No SMS result"
+                                                    },
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color.White
+                                                )
+                                                Text(
+                                                    if (performance != null && target > 0) "${performance.activationValue} / $target activations" else "Activation against monthly target",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.White.copy(alpha = .72f)
+                                                )
+                                            }
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("CONVERSION ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = .72f))
+                                                Text(
+                                                    performance?.let { String.format(Locale.US, "%.1f%%", it.conversionPercent) }
+                                                        ?: if (staffPerformanceLoading) "Updating…" else "—",
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = AuroraCyan
+                                                )
+                                                Text("Same conversion rate as Performance Tracker", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = .72f))
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            if (performance != null) "SMS results available for ${performance.devicesWithResults} of ${performance.deviceCount} devices."
+                                            else if (!staffPerformanceLoading) "No successful SMS operation is available for the reporting date." else " ",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = .62f)
+                                        )
+                                    }
+                                }
                             )
                         }
                         activeProfileId?.let { id -> profiles.firstOrNull { it.id == id } }?.let { activeProfile ->
@@ -7656,59 +7713,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (activeProfile.userType.equals("STAFF", ignoreCase = true)) {
-                                item {
-                                    val performance = staffPerformanceSummary
-                                    val target = activeProfile.monthlyTarget
-                                    val targetPercent = if (target > 0 && performance != null) performance.activationValue * 100.0 / target else null
-                                    AuroraGlassCard(Modifier.fillMaxWidth(), AuroraBlue) {
-                                        Text("MY PERFORMANCE", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = AuroraBlue)
-                                        Text(
-                                            staffPerformanceAsOf?.let { "As at $it" } ?: "As at latest eligible SMS operating day",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("TARGET ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                                Text(
-                                                    when {
-                                                        staffPerformanceLoading -> "Updating…"
-                                                        targetPercent != null -> String.format(Locale.US, "%.1f%%", targetPercent)
-                                                        target <= 0 -> "Target not set"
-                                                        else -> "No SMS result"
-                                                    },
-                                                    style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = AuroraBlue
-                                                )
-                                                Text(
-                                                    if (performance != null && target > 0) "${performance.activationValue} / $target activations" else "Activation against monthly target",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Column(Modifier.weight(1f)) {
-                                                Text("CONVERSION ACHIEVEMENT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                                Text(
-                                                    performance?.let { String.format(Locale.US, "%.1f%%", it.conversionPercent) }
-                                                        ?: if (staffPerformanceLoading) "Updating…" else "—",
-                                                    style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = AuroraEmerald
-                                                )
-                                                Text("Same conversion rate as Performance Tracker", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                        if (performance != null) {
-                                            Text("SMS results available for ${performance.devicesWithResults} of ${performance.deviceCount} devices.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        } else if (!staffPerformanceLoading) {
-                                            Text("No successful SMS operation is available for the reporting date.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
-                            }
+
                         }
                         if (profiles.isEmpty()) {
                         item {
