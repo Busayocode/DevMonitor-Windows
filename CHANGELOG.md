@@ -1,3 +1,9 @@
+## 2027-01-02 — Full Android v401 Staff target achievement alignment
+
+- Corrected the Staff Profile target achievement shown inside Live Monitor to use the established Performance Tracker expected-to-date calculation: actual activations divided by the prorated monthly target through the reporting date, rounded up.
+- The displayed count now uses actual activations / expected-to-date activations (rather than actual / full-month target), so the percentage matches Performance Tracker. Conversion continues to use the existing Performance Tracker conversion calculation.
+- Advanced Full Android to versionCode 401 / v401 for an in-place update over v400.
+
 ## 2027-01-02 — Full Android v400 integrated Staff performance hero
 
 - Moved Staff Profile Target Achievement and Conversion Achievement into the existing Live Monitor hero tile; removed the separate My Performance tile so the dashboard has no additional performance card.
